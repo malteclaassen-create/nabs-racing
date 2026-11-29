@@ -3,8 +3,10 @@
 // catalogue: each entry reads one number out of the precomputed career inputs
 // (built in cockpitService.buildAchievementInputs) and unlocks at `target`.
 // Progress = value/target, so countable ones ("7/10 podiums") come for free.
-// Hidden entries show as "???" until unlocked. Person-wide (linked rows of the
-// driver's own series), so milestones survive season and handle changes.
+// Hidden entries show as "???" until unlocked. Person-wide: the linked rows of
+// every public championship the driver races in, so milestones survive season
+// and handle changes and a Sunday race counts for a driver who also runs
+// Fridays. The inputs are built per series and added up below.
 // ---------------------------------------------------------------------------
 
 export const ACHIEVEMENT_CATEGORIES = [
@@ -69,6 +71,26 @@ export const ACHIEVEMENTS = [
   { key: "last-to-points", cat: "special", name: "Through the Field", tagline: "Score points from the back row", target: 1, hidden: true, value: (s) => s.pointsFromBackRow },
   { key: "photo-finish", cat: "special", name: "Photo Finish", tagline: "Finish within a second of the car ahead", target: 1, hidden: true, value: (s) => s.photoFinishes },
 ];
+
+// One person's inputs out of several series, as one. Counts add up; a best
+// (biggest comeback, longest streak) is the best of any one series, because a
+// run of results belongs to the championship it was driven in; circuits won at
+// are counted once however many series visited them. Pure.
+const BEST_OF = new Set(["bestComeback", "longestPointsStreak", "longestPodiumStreak"]);
+export function mergeAchievementInputs(list) {
+  const all = (list || []).filter(Boolean);
+  if (all.length <= 1) return all[0] || {};
+  const out = {};
+  for (const inputs of all) {
+    for (const [key, v] of Object.entries(inputs)) {
+      if (typeof v !== "number") continue;
+      out[key] = BEST_OF.has(key) ? Math.max(out[key] ?? 0, v) : (out[key] ?? 0) + v;
+    }
+  }
+  out.winTracks = [...new Set(all.flatMap((i) => i.winTracks || []))];
+  out.distinctWinTracks = out.winTracks.length;
+  return out;
+}
 
 // Full state for one driver's inputs: [{ ...meta, unlocked, value, progress }].
 // Hidden entries keep their name/tagline server-side until unlocked — the
