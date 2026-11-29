@@ -12,14 +12,14 @@ import { getSeasonScoring, getActiveSeason } from "./seasonService.js";
 import { getDriverRatings } from "./driverRatingsService.js";
 import { getLinkedDriverIds, getNameOverrides, getPersonGroups, getIdentityOverrides } from "../lib/persons.js";
 import { personPhotoFor } from "../lib/cardPhoto.js";
-import { seasonSeriesMap } from "../lib/series.js";
+import { seasonSeriesMap, dbListSeries } from "../lib/series.js";
 import { isSeasonComplete, seasonConcluded } from "../lib/seasonComplete.js";
 import { telemetryForDriver, telemetryForRace } from "../lib/telemetryRead.js";
 import { readManualFastestLaps, readPoleHolders } from "../lib/raceHonours.js";
 import { readParentIds, readSprintChildren } from "../lib/sprintRaces.js";
 import { groupKeyFor, displayNameFor, countryFor } from "../lib/trackKeys.js";
 import { raceKickoff } from "../lib/raceKickoff.js";
-import { achievementStateFor } from "../lib/achievements.js";
+import { achievementStateFor, mergeAchievementInputs } from "../lib/achievements.js";
 import { hasRaced, finishesOf, startsOf } from "../lib/standingsRow.js";
 import { findArchiveFor, analyzeRaceFor, raceInsightsFor } from "../lib/cockpitArchive.js";
 
@@ -59,7 +59,31 @@ export async function cockpitContext(prisma, driverId) {
     )
     .sort((a, b) => (a.season?.number ?? 0) - (b.season?.number ?? 0));
 
-  return { driver, rows, ownSeriesId, privateSeasonIds };
+  return { driver, rows, ownSeriesId, privateSeasonIds, linkedRows, bySeries };
+}
+
+// The same person in the league's OTHER championships: one context per series
+// they also have rows in, shaped like the one above so a builder that takes a
+// context can be run once per series. Public seasons of public championship
+// series only, the rule the career page keeps (services/careerService.js); a
+// one-off event series is left out the way a special event is.
+async function otherSeriesContexts(prisma, ctx) {
+  const series = new Map((await dbListSeries(prisma, { includePrivate: true })).map((s) => [s.id, s]));
+  const groups = new Map();
+  for (const r of ctx.linkedRows) {
+    if (!r.seasonId || ctx.privateSeasonIds.has(r.seasonId)) continue;
+    const seriesId = ctx.bySeries.get(r.seasonId) ?? null;
+    if (seriesId === ctx.ownSeriesId) continue;
+    const s = series.get(seriesId);
+    if (!s || !s.isPublic || s.kind !== "championship") continue;
+    if (!groups.has(seriesId)) groups.set(seriesId, []);
+    groups.get(seriesId).push(r);
+  }
+  return [...groups].map(([ownSeriesId, rows]) => ({
+    ...ctx,
+    ownSeriesId,
+    rows: rows.sort((a, b) => (a.season?.number ?? 0) - (b.season?.number ?? 0)),
+  }));
 }
 
 // Per-request standings cache so several builders can share one computation.
@@ -611,7 +635,9 @@ export async function getCockpitDuels(prisma, driverId) {
 
 // --- achievements -------------------------------------------------------------
 
-// Career-wide inputs for the achievements catalogue (person-scoped, own series).
+// Career inputs for the achievements catalogue out of ONE series: the rows of
+// `ctx`. The Cockpit's career tab reads them for the driver's own series; the
+// achievements add every series up (getCockpitAchievements below).
 export async function buildAchievementInputs(prisma, ctx, { standings } = {}) {
   const getStandings = standings || standingsCache(prisma);
   const ids = ctx.rows.map((r) => r.id);
@@ -772,6 +798,8 @@ export async function buildAchievementInputs(prisma, ctx, { standings } = {}) {
     winsFromP6: wins.filter((r) => r.grid != null && r.grid >= 6).length,
     bestComeback: Math.max(0, ...finished.filter((r) => r.grid != null).map((r) => r.grid - r.position)),
     distinctWinTracks: new Set(wins.map((r) => groupKeyFor(r.race.track))).size,
+    // The circuits themselves, so two series' wins can be counted as one list.
+    winTracks: [...new Set(wins.map((r) => groupKeyFor(r.race.track)))],
     overtakes,
     lapsLed,
     laps,
@@ -789,8 +817,16 @@ export async function buildAchievementInputs(prisma, ctx, { standings } = {}) {
 export async function getCockpitAchievements(prisma, driverId) {
   const ctx = await cockpitContext(prisma, driverId);
   if (!ctx) return null;
-  const inputs = await buildAchievementInputs(prisma, ctx);
-  const state = achievementStateFor(inputs);
+  // An achievement is the person's, whichever of the league's championships
+  // it was earned in: a driver signed in through their Friday row who gains
+  // ten places on a Sunday has made that comeback. Each series is counted on
+  // its own (a streak never runs from one championship into another) and the
+  // results are added up.
+  const perSeries = [await buildAchievementInputs(prisma, ctx)];
+  for (const other of await otherSeriesContexts(prisma, ctx)) {
+    perSeries.push(await buildAchievementInputs(prisma, other));
+  }
+  const state = achievementStateFor(mergeAchievementInputs(perSeries));
 
   let pinned = [];
   try {
