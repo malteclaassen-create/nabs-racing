@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { useApi } from "../site.jsx";
+import { useApi, useSite } from "../site.jsx";
+import { api } from "../api.js";
 import { Loading, ErrorBox, Empty, DriverName, TeamName, Position, TeamDot, SeriesBadge, rise } from "../components/ui.jsx";
 import Signup from "../components/Signup.jsx";
 import Countdown from "../components/Countdown.jsx";
@@ -278,6 +279,8 @@ export default function RacePage() {
 
       {race.poll && !done && <ComboVote poll={race.poll} color={series.color} linkRound={false} onChange={reload} />}
 
+      {race.ballast?.drivers.length > 0 && <BallastCard race={race} />}
+
       {race.past && !done && <Empty>No results on record for this round.</Empty>}
 
       {tabs.length > 1 && (
@@ -332,6 +335,81 @@ function SignupList({ signups }) {
             </div>
           );
         })}
+      </div>
+    </section>
+  );
+}
+
+// Who carries success ballast (and a restrictor) in this round, from the
+// championship before it or the round before. The admin can copy the lines
+// for the server's entry_list.ini.
+function BallastCard({ race }) {
+  const { me } = useSite();
+  const [copied, setCopied] = useState(null);
+  const { mode, basedOn, drivers } = race.ballast;
+  const anyRestrictor = drivers.some((d) => d.restrictor > 0);
+  const anyTeam = drivers.some((d) => d.team);
+  const basis =
+    mode === "LAST_ROUND"
+      ? `by the result of round ${basedOn[0]}`
+      : `by the championship after round${basedOn.length > 1 ? "s" : ""} ${basedOn.length > 1 ? `1–${basedOn[basedOn.length - 1]}` : basedOn[0]}`;
+
+  async function copy() {
+    setCopied(null);
+    try {
+      const data = await api.get(`/admin/races/${race.id}/ballast`);
+      await navigator.clipboard.writeText(data.entryList);
+      setCopied("Copied. Paste each block under the driver's [CAR_n] in entry_list.ini.");
+    } catch (e) {
+      setCopied(e.message);
+    }
+  }
+
+  return (
+    <section className="card p-6">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="h2">Success ballast</h2>
+          <p className="text-sm text-muted">Carried in this round, {basis}.</p>
+        </div>
+        {me.isAdmin && (
+          <button type="button" className="btn border border-line text-sm" onClick={copy}>
+            Copy for entry_list.ini
+          </button>
+        )}
+      </div>
+      {copied && <p className="mb-3 text-xs text-muted">{copied}</p>}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs uppercase tracking-wider text-muted">
+              <th className="py-2 pr-3">{mode === "LAST_ROUND" ? "Last round" : "Champ."}</th>
+              <th className="py-2 pr-3">Driver</th>
+              {anyTeam && <th className="py-2 pr-3">Team</th>}
+              <th className="py-2 pr-3 text-right">Ballast</th>
+              {anyRestrictor && <th className="py-2 text-right">Restrictor</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {drivers.map((d) => (
+              <tr key={d.driver.id} className="border-t border-line">
+                <td className="py-2 pr-3">
+                  <Position value={d.position} />
+                </td>
+                <td className="py-2 pr-3">
+                  <DriverName driver={d.driver} season={race.season.id} />
+                </td>
+                {anyTeam && (
+                  <td className="py-2 pr-3">
+                    <TeamName team={d.team} />
+                  </td>
+                )}
+                <td className="py-2 pr-3 text-right font-mono font-bold tabular">{d.kg ? `${d.kg} kg` : "—"}</td>
+                {anyRestrictor && <td className="py-2 text-right font-mono tabular">{d.restrictor ? `${d.restrictor} %` : "—"}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );

@@ -334,6 +334,20 @@ html {
   width: 100%;
   height: 100%;
 }
+/* the plain fade (Settings: page transition) */
+.wipe-fade {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--bg));
+  opacity: 0;
+  transition: opacity 280ms ease-out;
+}
+.wipe[data-phase="in"] .wipe-fade,
+.wipe[data-phase="intro"] .wipe-fade {
+  opacity: 1;
+  transition-duration: 200ms;
+  transition-timing-function: ease-in;
+}
 /* while the streaks come in, the header's blur is not worked out again for every frame */
 .wiping header {
   backdrop-filter: none;
@@ -367,4 +381,21 @@ html {
   .wipe {
     display: none;
   }
+}
+
+/* ---- A member's own settings (prefs.js: classes on <html>) --------------- */
+/* the background rain standing still, or gone */
+.rain-still .streaks-near,
+.rain-still .streaks-far {
+  animation: none;
+}
+.rain-off .streaks {
+  display: none;
+}
+/* calm: no animated entrances, things are simply there */
+.calm main *:not(.streaks-near):not(.streaks-far),
+.calm main *::before,
+.calm main *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
 }

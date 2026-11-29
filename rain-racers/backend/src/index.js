@@ -7,6 +7,7 @@ import { attachAuth } from "./auth.js";
 import publicRoutes from "./routes/public.js";
 import authRoutes from "./routes/auth.js";
 import adminRoutes from "./routes/admin.js";
+import liveryRoutes from "./routes/liveries.js";
 import { attachLive } from "./live/relay.js";
 import { publicSettings } from "./lib/settings.js";
 import prisma from "./db.js";
@@ -43,6 +44,7 @@ app.use(express.json({ limit: "15mb" }));
 app.use("/api", attachAuth);
 app.use("/api", authRoutes);
 app.use("/api", publicRoutes);
+app.use("/api", liveryRoutes);
 app.use("/api", adminRoutes);
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found." }));
 

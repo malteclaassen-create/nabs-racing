@@ -89,6 +89,24 @@ export default function SettingsAdmin({ part = "settings" }) {
             </div>
           </Section>
 
+          <Section title="Page transition">
+            <p className="mb-4 text-sm text-muted">How the site moves from one page to the next, unless a signed-in member picks their own in the menu under their name. Visitors who asked their system for less motion always get none.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Between pages (the default)">
+                <select className="input" value={f.pageTransition} onChange={set("pageTransition")}>
+                  <option value="rain">Rain: the logo's streaks pour over the screen</option>
+                  <option value="fade">Fade: a quick fade out and in</option>
+                  <option value="none">None: the new page shows at once</option>
+                </select>
+              </Field>
+              <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                <input type="checkbox" checked={!!f.introLogo} disabled={f.pageTransition === "none"} onChange={set("introLogo")} />
+                Open the first visit with the logo
+              </label>
+            </div>
+            <p className="mt-3 text-xs text-muted">Save, then click around the site to see it.</p>
+          </Section>
+
           <Section title="Default points">
             <p className="mb-4 text-sm text-muted">Every season uses these unless it sets its own (Series &amp; seasons), and a round can have its own table too.</p>
             <div className="grid gap-4 sm:grid-cols-2">

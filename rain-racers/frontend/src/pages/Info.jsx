@@ -1,5 +1,5 @@
 import { useSite, useApi } from "../site.jsx";
-import { PageHeader, Empty, rise } from "../components/ui.jsx";
+import { PageHeader, rise } from "../components/ui.jsx";
 import { fileSize } from "../format.js";
 
 // The rules text from the admin. Deliberately tiny "markdown": "# " heading,
@@ -54,19 +54,20 @@ export default function Info() {
         <section className="card rise p-6 sm:p-8">
           {settings.rules?.trim() ? <Rules text={settings.rules} /> : <p className="text-muted">No rules written yet.</p>}
         </section>
-        <section>
-          <h2 className="h2 mb-3">Downloads</h2>
+        {/* a card the same height as the rules, its heading inside like theirs */}
+        <section className="card rise flex flex-col p-6 sm:p-8" style={{ "--d": "70ms" }}>
+          <h2 className="h2 text-xl">Downloads</h2>
           {!downloads ? null : downloads.length === 0 ? (
-            <Empty>Nothing to download yet.</Empty>
+            <p className="flex flex-1 items-center justify-center py-6 text-sm text-muted">Nothing to download yet.</p>
           ) : (
-            <ul className="space-y-3">
+            <ul className="mt-4 space-y-3">
               {downloads.map((d, i) => (
                 <li key={d.id} {...rise(i + 1, 70)}>
                   <a
                     href={d.url}
                     target={d.isFile ? undefined : "_blank"}
                     rel="noopener noreferrer"
-                    className="card lift flex items-center gap-4 p-4"
+                    className="lift flex items-center gap-4 rounded-xl border border-line p-4 hover:border-ink/40"
                   >
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
                       <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

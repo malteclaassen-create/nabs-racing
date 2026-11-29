@@ -14,6 +14,7 @@ import { UPLOAD_DIR } from "../config.js";
 import { restartLive, probeServer } from "../live/relay.js";
 import { loadHistory } from "../lib/history.js";
 import { pollOut, comboName, POLL_INCLUDE, MIN_OPTIONS, MAX_OPTIONS } from "../lib/polls.js";
+import { ballastFor, entryListLines, BALLAST_MODES } from "../lib/ballast.js";
 
 const router = Router();
 router.use("/admin", requireAdmin);
@@ -300,6 +301,9 @@ router.put("/admin/seasons/:id", wrap(async (req, res) => {
   if (b.dropWorst != null) data.dropWorst = Math.max(0, Math.min(20, optInt(b.dropWorst) ?? 0));
   if (b.championId !== undefined) data.championId = optInt(b.championId);
   if (b.championNote !== undefined) data.championNote = optText(b.championNote, 300);
+  if (b.ballastMode !== undefined) data.ballastMode = BALLAST_MODES.includes(b.ballastMode) ? b.ballastMode : "OFF";
+  if (b.ballastTable !== undefined) data.ballastTable = tableJson(b.ballastTable);
+  if (b.restrictorTable !== undefined) data.restrictorTable = tableJson(b.restrictorTable);
   const season = await prisma.season.update({ where: { id: id(req.params.id) }, data });
   if (b.isCurrent) await makeCurrent(season);
   res.json(season);
@@ -621,6 +625,20 @@ router.put("/admin/races/:id", wrap(async (req, res) => {
     if (highest > data.raceCount) throw fail(409, `Race ${highest} has results. Delete them first, then take the race out.`);
   }
   res.json(await prisma.race.update({ where: { id: id(req.params.id) }, data }));
+}));
+
+// The ballast of a round, with the lines for the server's entry_list.ini
+// (by Steam id, which the public API never shows).
+router.get("/admin/races/:id/ballast", wrap(async (req, res) => {
+  const race = await prisma.race.findUnique({ where: { id: id(req.params.id) }, include: { season: true } });
+  if (!race) throw fail(404, "Race not found.");
+  const ballast = ballastFor(race, await seasonRaces(race.seasonId), await getSettings(), {
+    season: race.season,
+    manualPoints: await prisma.manualPoints.findMany({ where: { seasonId: race.seasonId } }),
+  });
+  const drivers = await prisma.driver.findMany({ where: { id: { in: ballast.drivers.map((d) => d.driver.id) } }, select: { id: true, steamGuid: true } });
+  const guid = new Map(drivers.map((d) => [d.id, d.steamGuid]));
+  res.json({ ...ballast, entryList: entryListLines(ballast, (driverId) => guid.get(driverId) || null) });
 }));
 
 router.delete("/admin/races/:id", wrap(async (req, res) => {

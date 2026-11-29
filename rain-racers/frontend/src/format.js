@@ -1,3 +1,4 @@
+import { getPrefs } from "./prefs.js";
 // 1:58.076
 export function lapTime(ms) {
   if (ms == null) return "—";
@@ -64,9 +65,12 @@ export function dayShort(iso) {
   const d = new Date(iso);
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
+// "20:00", or "8:00 PM" for a member who picked the 12-hour clock
 export function clock(iso) {
   const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const min = String(d.getMinutes()).padStart(2, "0");
+  if (getPrefs().clock === "12h") return `${d.getHours() % 12 || 12}:${min} ${d.getHours() < 12 ? "AM" : "PM"}`;
+  return `${String(d.getHours()).padStart(2, "0")}:${min}`;
 }
 export function monthYear(iso) {
   const d = new Date(iso);

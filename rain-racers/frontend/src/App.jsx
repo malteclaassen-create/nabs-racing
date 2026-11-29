@@ -11,11 +11,13 @@ import Teams from "./pages/Teams.jsx";
 import Races from "./pages/Races.jsx";
 import RacePage from "./pages/RacePage.jsx";
 import Transfers from "./pages/Transfers.jsx";
+import Liveries from "./pages/Liveries.jsx";
 import Live from "./pages/Live.jsx";
 import Info from "./pages/Info.jsx";
 import History from "./pages/History.jsx";
 import NotFound from "./pages/NotFound.jsx";
-import { useRainTransition, RainOverlay } from "./components/RainTransition.jsx";
+import { useRainTransition, RainOverlay, setTransitionPrefs, useTransitionPrefs, TRANSITION_STYLES } from "./components/RainTransition.jsx";
+import { usePrefs, changePref, loadPrefs, resetPrefs } from "./prefs.js";
 import DiscordButton from "./components/DiscordButton.jsx";
 import PhoneMenu from "./components/PhoneMenu.jsx";
 
@@ -34,29 +36,183 @@ function useSeriesLinks() {
     ...(series.hasTeams ? [{ to: seriesPath("/teams"), label: "Teams" }] : []),
     { to: seriesPath("/races"), label: "Races" },
     ...(series.hasTeams ? [{ to: seriesPath("/transfers"), label: "Transfers" }] : []),
+    { to: seriesPath("/liveries"), label: "Liveries" },
   ];
 }
 
+function Avatar({ user }) {
+  return user.avatar ? (
+    <img src={user.avatar} alt="" className="h-8 w-8 rounded-full border border-line" />
+  ) : (
+    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-line text-xs font-bold">{user.name[0]}</span>
+  );
+}
+
+// The member's settings: what they set is kept on their account, so it
+// follows them to every device they sign in on.
+// A row of buttons, the picked one lit. `options` are [value, label].
+// `wide`: the value whose button takes a whole row (the "default" one).
+function Choice({ label, value, options, onPick, wide }) {
+  const inRows = options.filter(([id]) => id !== wide).length;
+  return (
+    <fieldset>
+      <legend className="label mb-1.5">{label}</legend>
+      <div className={`grid gap-1.5 ${inRows === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+        {options.map(([id, name]) => (
+          <button
+            key={id ?? "default"}
+            type="button"
+            aria-pressed={value === id}
+            onClick={() => value !== id && onPick(id)}
+            className={`rounded-lg border px-2 py-1.5 text-xs font-semibold ${
+              value === id ? "border-accent bg-accent text-accent-ink" : "border-line hover:border-ink"
+            } ${id === wide ? "col-span-full" : ""}`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function MemberSettings({ onSignOut }) {
+  const { me, reload, seriesList } = useSite();
+  const { siteStyle } = useTransitionPrefs();
+  const prefs = usePrefs();
+  const [error, setError] = useState(null);
+  const label = (id) => TRANSITION_STYLES.find(([s]) => s === id)?.[1] ?? id;
+  const pick = (key) => async (value) => {
+    setError(null);
+    try {
+      await changePref(key, value);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+  const running = seriesList.filter((s) => !s.archived);
+
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="flex items-center gap-3">
+        <Avatar user={me.user} />
+        <div className="min-w-0">
+          <div className="truncate font-bold">{me.user.name}</div>
+          {me.user.driver ? (
+            <Link to={`/drivers/${me.user.driver.id}`} className="text-xs text-muted hover:text-ink">
+              Driver: {me.user.driver.name}
+            </Link>
+          ) : (
+            <div className="text-xs text-muted">Not linked to a driver yet</div>
+          )}
+        </div>
+      </div>
+      <Choice
+        label="Page transition"
+        value={prefs.pageTransition}
+        wide={null}
+        options={[[null, `Site default (${label(siteStyle)})`], ...TRANSITION_STYLES]}
+        onPick={pick("pageTransition")}
+      />
+      <Choice
+        label="Background rain"
+        value={prefs.backgroundRain}
+        options={[
+          ["moving", "Moving"],
+          ["still", "Still"],
+          ["off", "Off"],
+        ]}
+        onPick={pick("backgroundRain")}
+      />
+      <Choice
+        label="Animations"
+        value={prefs.motion}
+        options={[
+          ["full", "Full"],
+          ["calm", "Calm"],
+        ]}
+        onPick={pick("motion")}
+      />
+      <Choice
+        label="Clock"
+        value={prefs.clock}
+        options={[
+          ["24h", "20:00"],
+          ["12h", "8:00 PM"],
+        ]}
+        onPick={pick("clock")}
+      />
+      {running.length > 1 && (
+        <label className="block">
+          <span className="label mb-1.5 block">My series (the site opens on it)</span>
+          <select className="input py-1.5 text-xs" value={prefs.homeSeries ?? ""} onChange={(e) => pick("homeSeries")(e.target.value || null)}>
+            <option value="">The last one I looked at</option>
+            {running.map((s) => (
+              <option key={s.slug} value={s.slug}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {error && <p className="text-xs text-red-300">{error}</p>}
+      <button
+        type="button"
+        className="w-full rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:border-red-400/60 hover:text-red-300"
+        onClick={async () => {
+          await api.post("/auth/logout");
+          resetPrefs();
+          onSignOut?.();
+          reload();
+        }}
+      >
+        Sign out
+      </button>
+    </div>
+  );
+}
+
 function Account({ floating }) {
-  const { me, reload } = useSite();
+  const { me } = useSite();
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  // a click outside or Escape closes it
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => !box.current?.contains(e.target) && setOpen(false);
+    const esc = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
   if (me.user) {
+    // in the phone menu the settings show in place
+    if (!floating) return <MemberSettings />;
     return (
-      <div className="flex items-center gap-2">
-        {me.user.avatar ? (
-          <img src={me.user.avatar} alt="" className="h-8 w-8 rounded-full border border-line" />
-        ) : (
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-line text-xs font-bold">{me.user.name[0]}</span>
-        )}
-        <span className="hidden text-sm font-semibold xl:inline">{me.user.name}</span>
+      <div ref={box} className="relative">
         <button
-          className="text-xs text-muted hover:text-ink"
-          onClick={async () => {
-            await api.post("/auth/logout");
-            reload();
-          }}
+          type="button"
+          aria-haspopup="true"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className="flex items-center gap-2 rounded-full py-0.5 pl-0.5 pr-2 hover:bg-white/5"
         >
-          Sign out
+          <Avatar user={me.user} />
+          <span className="hidden text-sm font-semibold xl:inline">{me.user.name}</span>
+          <svg viewBox="0 0 20 20" className={`h-4 w-4 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true">
+            <path fill="currentColor" d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4z" />
+          </svg>
+          <span className="sr-only">Your settings</span>
         </button>
+        {open && (
+          <div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-line bg-bg p-4 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.9)]">
+            <MemberSettings onSignOut={() => setOpen(false)} />
+          </div>
+        )}
       </div>
     );
   }
@@ -212,7 +368,7 @@ function Footer() {
             © {new Date().getFullYear()} {settings?.leagueName}
           </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           {settings?.discordInvite && (
             <a href={settings.discordInvite} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-ink">
               <SocialIcon name="discord" />
@@ -245,10 +401,26 @@ function ToSeries({ sub }) {
 function Shell({ transition }) {
   const { settings } = useSite();
   // the page shown follows the address once the streaks cover the screen
-  const { display, displayKey, phase, enter } = transition;
+  const { display, displayKey, phase, enter, style } = transition;
   useEffect(() => {
     if (settings?.leagueName) document.title = settings.leagueName;
   }, [settings?.leagueName]);
+  // the admin's page transition (Settings), once the settings are in
+  useEffect(() => {
+    if (settings?.pageTransition) setTransitionPrefs(settings);
+  }, [settings?.pageTransition, settings?.introLogo]);
+  // A signed-in member's own settings (the menu under their name) come with
+  // their account; signed out (or the session ran out), the defaults. (`me`
+  // has loaded once the settings have: they come in together.)
+  const { me } = useSite();
+  const accountPrefs = me.user ? JSON.stringify(me.user.prefs ?? null) : null;
+  useEffect(() => {
+    if (!settings) return;
+    if (accountPrefs) loadPrefs(JSON.parse(accountPrefs));
+    else resetPrefs();
+  }, [!!settings, accountPrefs]);
+  // the pages are drawn again when a setting changes (the clock, say)
+  usePrefs();
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -268,6 +440,7 @@ function Shell({ transition }) {
               <Route path="/series/:slug/teams" element={<Teams />} />
               <Route path="/series/:slug/races" element={<Races />} />
               <Route path="/series/:slug/transfers" element={<Transfers />} />
+              <Route path="/series/:slug/liveries" element={<Liveries />} />
               <Route path="/drivers" element={<ToSeries sub="/drivers" />} />
               <Route path="/teams" element={<ToSeries sub="/teams" />} />
               <Route path="/races" element={<ToSeries sub="/races" />} />
@@ -284,7 +457,7 @@ function Shell({ transition }) {
         )}
       </main>
       <Footer />
-      <RainOverlay phase={phase} />
+      <RainOverlay phase={phase} style={style} />
     </div>
   );
 }

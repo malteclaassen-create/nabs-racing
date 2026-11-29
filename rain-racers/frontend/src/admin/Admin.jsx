@@ -17,6 +17,7 @@ import DownloadsAdmin from "./DownloadsAdmin.jsx";
 import SettingsAdmin from "./SettingsAdmin.jsx";
 import LiveAdmin from "./LiveAdmin.jsx";
 import VotesAdmin from "./VotesAdmin.jsx";
+import LiveriesAdmin from "./LiveriesAdmin.jsx";
 
 // The admin ("League office"). From the top:
 //
@@ -34,6 +35,7 @@ const PAGES = {
   races: RacesAdmin,
   attendance: AttendanceAdmin,
   votes: VotesAdmin,
+  liveries: LiveriesAdmin,
   series: SeriesAdmin,
   entries: EntriesAdmin,
   teams: TeamsAdmin,

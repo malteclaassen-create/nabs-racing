@@ -29,6 +29,7 @@ export const TAB_GROUPS = [
     label: "Community",
     tabs: [
       { id: "members", label: "Members" },
+      { id: "liveries", label: "Liveries", scoped: true },
       { id: "live", label: "Live timing" },
     ],
   },
@@ -58,6 +59,7 @@ export const JOBS = [
   { tab: "votes", title: "Race the winning combo", words: "vote winner result combo apply round car track tie closed" },
   { tab: "series", title: "New series or season", words: "series season new create start add" },
   { tab: "series", title: "Points rules of a season", words: "points table reverse back to front qualifying points drop worst rounds sprint feature races" },
+  { tab: "series", title: "Success ballast and restrictor", words: "ballast weight kg restrictor success handicap balance entry_list" },
   { tab: "series", title: "Champion, manual points", words: "champion manual points pole award deduction" },
   { tab: "series", title: "Banner, colour, archive a series", words: "banner picture colour color archive past history schedule description" },
   { tab: "entries", title: "Entry list: who drives, team, number", words: "entry list driver team number add season" },
@@ -65,6 +67,7 @@ export const JOBS = [
   { tab: "teams", title: "Teams and their colours", words: "team colour color logo add" },
   { tab: "drivers", title: "Drivers: name, number, country, Steam id", words: "driver rename number country flag steam guid merge" },
   { tab: "members", title: "Link a Discord account to a driver", words: "member discord account link user login" },
+  { tab: "liveries", title: "Check the liveries drivers sent in", words: "livery liveries skin skins paint design approve reject submit download" },
   { tab: "live", title: "Live timing servers, one per series", words: "live timing server servers socket wss race control emperor second two series" },
   { tab: "raceinfo", title: "Race Info text and rules", words: "race info rules text regulations" },
   { tab: "downloads", title: "Downloads: mods, cars, tracks, files", words: "download mod car track file link upload content" },

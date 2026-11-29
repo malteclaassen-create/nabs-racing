@@ -2,7 +2,8 @@ import { Router } from "express";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import prisma from "../db.js";
 import { ADMIN_PIN, ADMIN_PIN_IS_PLACEHOLDER, DISCORD, DISCORD_ENABLED, IS_PROD } from "../config.js";
-import { readCookies, signIn, signInAdmin, signOut } from "../auth.js";
+import { readCookies, signIn, signInAdmin, signOut, requireUser } from "../auth.js";
+import { readPrefs, cleanPrefs } from "../lib/memberPrefs.js";
 
 const router = Router();
 
@@ -50,11 +51,35 @@ router.get("/me", (req, res) => {
   const u = req.user;
   res.json({
     user: u
-      ? { id: u.id, name: u.name, avatar: u.avatar, driver: u.driver ? { id: u.driver.id, name: u.driver.name } : null }
+      ? {
+          id: u.id,
+          name: u.name,
+          avatar: u.avatar,
+          driver: u.driver ? { id: u.driver.id, name: u.driver.name } : null,
+          prefs: readPrefs(u.prefs),
+        }
       : null,
     isAdmin: req.isAdmin,
     discordEnabled: DISCORD_ENABLED,
   });
+});
+
+// The member's own settings (the menu under their name). null goes back to
+// the site's default.
+router.put("/me/prefs", requireUser, async (req, res) => {
+  const { prefs, error } = cleanPrefs(req.body);
+  if (error) return res.status(400).json({ error });
+  try {
+    if (prefs.homeSeries && !(await prisma.series.findFirst({ where: { slug: prefs.homeSeries } }))) {
+      return res.status(400).json({ error: "Unknown series." });
+    }
+    const next = { ...readPrefs(req.user.prefs), ...prefs };
+    await prisma.user.update({ where: { id: req.user.id }, data: { prefs: JSON.stringify(next) } });
+    res.json(next);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Something went wrong." });
+  }
 });
 
 // ---- Discord login ---------------------------------------------------------

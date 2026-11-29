@@ -281,6 +281,9 @@ function Rules() {
       dropWorst: currentSeason.dropWorst,
       championId: currentSeason.championId ?? "",
       championNote: currentSeason.championNote ?? "",
+      ballastMode: currentSeason.ballastMode || "OFF",
+      ballastTable: list(currentSeason.ballastTable),
+      restrictorTable: list(currentSeason.restrictorTable),
     });
   }, [currentSeason]);
   if (!currentSeason || !f) return null;
@@ -377,6 +380,31 @@ function Rules() {
         <Field label="Note shown with the champion">
           <input className="input" placeholder="Title decided by the stewards' ruling" value={f.championNote} onChange={set("championNote")} />
         </Field>
+        <div className="rounded-xl border border-line p-3 sm:col-span-2">
+          <span className="label">Success ballast</span>
+          <p className="mb-3 text-xs text-muted">
+            The drivers who did well carry weight in the next round. It shows on each round's page, with the lines for the server's entry_list.ini to copy.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Who carries it">
+              <select className="input" value={f.ballastMode} onChange={set("ballastMode")}>
+                <option value="OFF">No ballast</option>
+                <option value="STANDINGS">By championship position</option>
+                <option value="LAST_ROUND">By the result of the round before</option>
+              </select>
+            </Field>
+            {f.ballastMode !== "OFF" && (
+              <>
+                <Field label="kg for P1, P2, …">
+                  <input className="input font-mono" placeholder="30, 20, 15, 10, 5" value={f.ballastTable} onChange={set("ballastTable")} />
+                </Field>
+                <Field label="Restrictor % for P1, P2, … (optional)">
+                  <input className="input font-mono" placeholder="10, 5" value={f.restrictorTable} onChange={set("restrictorTable")} />
+                </Field>
+              </>
+            )}
+          </div>
+        </div>
         <div className="flex items-center gap-3 sm:col-span-2">
           <button className="btn-accent" disabled={busy}>
             Save season

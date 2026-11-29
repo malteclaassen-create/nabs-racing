@@ -10,6 +10,7 @@ import { liveSeries } from "../live/relay.js";
 import { serverLinks } from "../live/links.js";
 import { seasonNumbers } from "../lib/seasonNumbers.js";
 import { pollOut, POLL_INCLUDE } from "../lib/polls.js";
+import { ballastFor } from "../lib/ballast.js";
 
 const router = Router();
 
@@ -276,6 +277,10 @@ router.get("/races/:id", async (req, res) => {
   };
   const pole = poleDriverId(race);
   const poll = await prisma.poll.findUnique({ where: { raceId: race.id }, include: POLL_INCLUDE });
+  const ballast = ballastFor(race, await seasonRaces(race.seasonId), settings, {
+    season: race.season,
+    manualPoints: await prisma.manualPoints.findMany({ where: { seasonId: race.seasonId } }),
+  });
   res.json({
     id: race.id,
     round: race.round,
@@ -308,6 +313,7 @@ router.get("/races/:id", async (req, res) => {
     mySignup: mine?.status ?? null,
     signupOpen: race.results.length === 0 && !isOver(race),
     poll: poll ? pollOut(poll, { userId: req.user?.id }) : null,
+    ballast,
   });
 });
 

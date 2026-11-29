@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { prefersLessMotion } from "./ui.jsx";
 import { useSite } from "../site.jsx";
+import { getPrefs, subscribePrefs } from "../prefs.js";
 
 // Page changes as a downpour of the logo's streaks.
 //
@@ -28,13 +29,83 @@ const INTRO_HOLD = 650; // the opening: how long the logo shows before the rain 
 const ENTER_AFTER_INTRO = "720ms";
 const ENTER_AFTER_SWAP = "160ms";
 
+// The fade: the page fades to the background colour and back.
+const FADE_IN_MS = 200;
+const FADE_OUT_MS = 280;
+
 // One "page" for the transition: the admin's tabs count as one.
 const pageKey = (loc) => (loc.pathname.startsWith("/admin") ? "/admin" : loc.pathname);
 
+// Which transition: `style` is "rain", "fade" or "none", `intro` whether the
+// first visit opens with the logo. The admin sets the site's default
+// (Settings); a signed-in member can pick their own (prefs.js, the menu under
+// their name). The transition starts before the settings have loaded, so the
+// last default seen is kept in the browser, to start with.
+export const TRANSITION_STYLES = [
+  ["rain", "Rain"],
+  ["fade", "Fade"],
+  ["none", "None"],
+];
+const SITE_KEY = "rr.transition";
+const DEFAULT_PREFS = { style: "rain", intro: true };
+const load = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key) || "null") ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+const keep = (key, value) => {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // not kept: the next visit starts with the default again
+  }
+};
+const isStyle = (s) => TRANSITION_STYLES.some(([id]) => id === s);
+let site = { ...DEFAULT_PREFS, ...load(SITE_KEY, {}) };
+// the member's own style, or null for the site's
+const own = () => (isStyle(getPrefs().pageTransition) ? getPrefs().pageTransition : null);
+const effective = () => ({ style: own() || site.style, intro: site.intro, own: own(), siteStyle: site.style });
+let prefs = effective();
+const listeners = new Set();
+const changed = () => {
+  const next = effective();
+  if (next.style === prefs.style && next.intro === prefs.intro && next.own === prefs.own && next.siteStyle === prefs.siteStyle) return;
+  prefs = next;
+  listeners.forEach((fn) => fn());
+};
+subscribePrefs(changed);
+
+// the site's default, from the settings
+export function setTransitionPrefs({ pageTransition, introLogo }) {
+  const next = { style: pageTransition || DEFAULT_PREFS.style, intro: introLogo ?? DEFAULT_PREFS.intro };
+  if (next.style === site.style && next.intro === site.intro) return;
+  site = next;
+  keep(SITE_KEY, site);
+  changed();
+}
+
+export function useTransitionPrefs() {
+  return useSyncExternalStore(
+    (fn) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    () => prefs,
+  );
+}
+
+const showsIntro = () => !prefersLessMotion() && prefs.intro && prefs.style !== "none";
+
 export function useRainTransition(location) {
+  const { style } = useTransitionPrefs();
+  const styleRef = useRef(style);
+  styleRef.current = style;
   const [display, setDisplay] = useState(location);
-  const [phase, setPhase] = useState(() => (prefersLessMotion() ? "idle" : "intro"));
-  const [enter, setEnter] = useState(() => (prefersLessMotion() ? "0ms" : ENTER_AFTER_INTRO));
+  const [phase, setPhase] = useState(() => (showsIntro() ? "intro" : "idle"));
+  const [enter, setEnter] = useState(() => (showsIntro() ? ENTER_AFTER_INTRO : "0ms"));
   const timers = useRef([]);
   const frame = useRef(0);
   const enterTimer = useRef(null);
@@ -50,20 +121,35 @@ export function useRainTransition(location) {
   useEffect(() => {
     if (phase !== "intro") return undefined;
     // (unless a page change has taken over the overlay meanwhile)
-    const t = setTimeout(() => setPhase((p) => (p === "intro" ? "idle" : p)), INTRO_HOLD + OUT_MS);
+    const fade = styleRef.current === "fade";
+    const t = [
+      setTimeout(() => setPhase((p) => (p === "intro" ? (fade ? "out" : "idle") : p)), fade ? INTRO_HOLD + 300 : INTRO_HOLD + OUT_MS),
+    ];
+    if (fade) t.push(setTimeout(() => setPhase((p) => (p === "out" ? "idle" : p)), INTRO_HOLD + 300 + FADE_OUT_MS));
     delayEnter(ENTER_AFTER_INTRO, 2600);
-    return () => clearTimeout(t);
+    return () => t.forEach(clearTimeout);
   }, []); // the first render only
+
+  // The settings arrive after the opening has started: if the admin turned
+  // the opening off, it ends at once.
+  useEffect(() => {
+    if (phase === "intro" && !showsIntro()) {
+      setPhase("idle");
+      delayEnter("0ms", 0);
+    }
+  }, [style, phase]);
 
   useEffect(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
     cancelAnimationFrame(frame.current);
-    if (pageKey(location) === pageKey(display) || prefersLessMotion()) {
+    if (pageKey(location) === pageKey(display) || prefersLessMotion() || style === "none") {
       setDisplay(location);
       if (pageKey(location) !== pageKey(display)) window.scrollTo({ top: 0, behavior: "instant" });
+      if (style === "none") setPhase("idle");
       return;
     }
+    const fade = style === "fade";
     setPhase("in");
     timers.current.push(
       setTimeout(() => {
@@ -76,10 +162,10 @@ export function useRainTransition(location) {
         frame.current = requestAnimationFrame(() => {
           frame.current = requestAnimationFrame(() => {
             setPhase("out");
-            timers.current.push(setTimeout(() => setPhase("idle"), OUT_MS));
+            timers.current.push(setTimeout(() => setPhase("idle"), fade ? FADE_OUT_MS : OUT_MS));
           });
         });
-      }, IN_MS + 40),
+      }, fade ? FADE_IN_MS + 20 : IN_MS + 40),
     );
   }, [location]); // when the address changes; `display` is read, not watched
 
@@ -98,7 +184,7 @@ export function useRainTransition(location) {
     [],
   );
 
-  return { display, phase, enter, displayKey: pageKey(display) };
+  return { display, phase, enter, style, displayKey: pageKey(display) };
 }
 
 // The rain is drawn on one canvas: hundreds of drops as a few filled paths a
@@ -275,16 +361,17 @@ function paint(ctx, scene, size, t, outAt) {
   return moving;
 }
 
-export function RainOverlay({ phase }) {
+export function RainOverlay({ phase, style = "rain" }) {
   const { settings } = useSite();
   const canvas = useRef(null);
   const scene = useRef(null);
+  const fade = style === "fade";
 
   useEffect(() => {
     const el = canvas.current;
     const ctx = el?.getContext("2d");
     if (!ctx) return undefined;
-    if (phase === "idle") {
+    if (phase === "idle" || fade) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, el.width, el.height);
       scene.current = null;
@@ -320,11 +407,12 @@ export function RainOverlay({ phase }) {
     };
     frame(now);
     return () => cancelAnimationFrame(raf);
-  }, [phase]);
+  }, [phase, fade]);
 
   return (
-    <div className="wipe" data-phase={phase} aria-hidden="true">
+    <div className="wipe" data-phase={phase} data-style={style} aria-hidden="true">
       <canvas ref={canvas} className="wipe-canvas" />
+      {fade && <div className="wipe-fade" />}
       {phase === "intro" && <img src={settings?.logoUrl || "/brand/logo.png"} alt="" className="wipe-logo" />}
     </div>
   );

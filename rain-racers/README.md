@@ -19,6 +19,13 @@ teams, if it has any):
 - **Driver profiles**: season stats, form chart, head-to-head against any
   other driver, and a career across every series
 - **Transfers**: each driver's team round by round, and the moves
+- **Success ballast**: per season, the drivers who did well carry kg (and
+  a restrictor) in the next round, by championship position or by the
+  round before; each round's page shows who carries what, and the admin
+  copies the lines for the server's `entry_list.ini`
+- **Liveries**: drivers send in their skin (packed skin folder and a
+  picture) on the series' Liveries page, the admin downloads, approves or
+  sends it back with a note, and approved ones show in the gallery
 - **Sign-ups** for the next races with Discord
 - **Combo votes**: the league puts up a few car and track combos for a
   round nobody knows yet (Sahara Saturdays), the members vote, and the

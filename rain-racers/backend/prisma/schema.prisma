@@ -66,8 +66,16 @@ model Season {
   // Champion named by hand (a title decided by the league's own rule).
   championId        Int?
   championNote      String?
+  // Success ballast for the next round: OFF, STANDINGS (by the championship
+  // position before the round) or LAST_ROUND (by the result of the round
+  // before). ballastTable = kg for P1, P2, ... as JSON; restrictorTable =
+  // restrictor % for P1, P2, ... as JSON (null = none).
+  ballastMode       String         @default("OFF")
+  ballastTable      String?
+  restrictorTable   String?
   createdAt         DateTime       @default(now())
   races             Race[]
+  liveries          Livery[]
   entries           Entry[]
   transfers         Transfer[]
   manualPoints      ManualPoints[]
@@ -104,6 +112,7 @@ model Driver {
   results      Result[]
   qualifying   QualiResult[]
   manualPoints ManualPoints[]
+  liveries     Livery[]
   createdAt    DateTime       @default(now())
 }
 
@@ -141,9 +150,12 @@ model User {
   discordId String   @unique
   name      String
   avatar    String?
+  // the member's own settings (the menu under their name) as JSON; null = the defaults
+  prefs     String?
   driver    Driver?
   signups   Signup[]
   votes     PollVote[]
+  liveries  Livery[]
   createdAt DateTime @default(now())
 }
 
@@ -295,4 +307,33 @@ model Download {
   sizeBytes   Int?
   order       Int      @default(0)
   createdAt   DateTime @default(now())
+}
+
+// A driver's livery (skin) for a season: the skin folder as a zip and a
+// picture of the car, sent in by the driver and checked by the admin. One
+// per driver and season; sending a new one replaces it (and needs a new
+// check).
+model Livery {
+  id           Int      @id @default(autoincrement())
+  seasonId     Int
+  season       Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  driverId     Int
+  driver       Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  // who sent it in (the member signed in with Discord)
+  userId       Int?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // the zip, stored under a random name in uploads/liveries (admin only)
+  fileName     String
+  originalName String
+  sizeBytes    Int
+  // the picture ("/api/uploads/images/...")
+  previewUrl   String
+  car          String?
+  note         String?
+  status       String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewNote   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([seasonId, driverId])
 }

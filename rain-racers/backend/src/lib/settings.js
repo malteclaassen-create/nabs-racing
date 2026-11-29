@@ -30,7 +30,13 @@ export const DEFAULTS = {
   // with the origin https://<server-manager>. Empty = no live timing.
   liveWsUrl: "",
   liveOrigin: "",
+  // How the site changes pages: "rain" (the logo's streaks), "fade" or
+  // "none". And whether the first visit opens with the logo.
+  pageTransition: "rain",
+  introLogo: true,
 };
+
+export const PAGE_TRANSITIONS = ["rain", "fade", "none"];
 
 const PUBLIC_KEYS = [
   "leagueName",
@@ -44,6 +50,8 @@ const PUBLIC_KEYS = [
   "fastestLapPoints",
   "fastestLapTopN",
   "dnfScores",
+  "pageTransition",
+  "introLogo",
 ];
 
 let cache = null;
@@ -140,7 +148,11 @@ export function cleanSettings(input) {
         break;
       }
       case "dnfScores":
+      case "introLogo":
         out[key] = !!value;
+        break;
+      case "pageTransition":
+        out[key] = PAGE_TRANSITIONS.includes(value) ? value : DEFAULTS.pageTransition;
         break;
       default:
         break;

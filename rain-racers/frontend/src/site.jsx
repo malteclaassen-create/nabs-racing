@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { matchPath, useLocation } from "react-router-dom";
 import { api } from "./api.js";
 import { hexToRgb } from "./format.js";
+import { usePrefs } from "./prefs.js";
 
 // What every page needs: the league's settings, who is signed in, the series
 // with their seasons, which series is being looked at (from the address, else
@@ -44,11 +45,13 @@ export function SiteProvider({ children, location: shown = null }) {
   // The series on screen: the one in the address, else the running one looked
   // at last, else the first running one. Between seasons (nothing running)
   // there is none outside a series' own pages, so the menu shows no series.
+  // A member's own series (their settings menu) comes before the last one.
+  const { homeSeries } = usePrefs();
   const series = useMemo(() => {
     const running = seriesList.filter((s) => !s.archived);
     if (routeSlug) return seriesList.find((s) => s.slug === routeSlug) || null;
-    return running.find((s) => s.slug === readLast()) || running[0] || null;
-  }, [seriesList, routeSlug]);
+    return running.find((s) => s.slug === homeSeries) || running.find((s) => s.slug === readLast()) || running[0] || null;
+  }, [seriesList, routeSlug, homeSeries]);
 
   // A link may name the season (?season=<id>, e.g. from the history). The
   // season picked stays while moving between a series' own pages; coming to
