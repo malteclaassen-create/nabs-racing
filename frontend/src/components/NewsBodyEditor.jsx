@@ -1,20 +1,37 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { MoveDiagonal2, Trash2 } from "lucide-react";
 import { NewsPicture, PictureRow } from "./NewsBody.jsx";
-import { PICTURE_MIN_WIDTH, fitsOneRow, joinNewsBody, newsPictures, setNewsPicture, splitNewsBody } from "./newsText.mjs";
+import {
+  PICTURE_MIN_WIDTH,
+  joinNewsBody,
+  movePictureBeside,
+  movePictureToGap,
+  newsPictures,
+  paragraphGaps,
+  pictureRowsOfSegs,
+  removePictureSeg,
+  setNewsPicture,
+  splitNewsBody,
+} from "./newsText.mjs";
 
 // The news desk's writing field. It reads like one text box, but the pictures
 // stand in it where they will stand in the article, at their real size, and
-// are worked right there: drag a picture sideways, drag its pink corner to
-// make it bigger or smaller, type the caption under it, switch its frame, take
-// it out. No picture address shows and nobody types braces: every change
-// rewrites that picture's line in the article text (newsText.mjs) behind it.
+// are worked right there with the mouse:
 //
-// Two pictures put in one after the other, with nothing written between them,
-// jump side by side as soon as they are small enough to fit one line together
-// (two at half the width, three at a third), exactly as the article will show
-// them. "Text beside" on a picture lets the writing after it flow next to it
-// in the article; the Preview tab shows how that reads.
+//   * take a picture and drop it on the left or right half of another one:
+//     the two stand side by side (a third can join them), each getting an
+//     equal share of the line if they would not fit otherwise
+//   * drop it between two paragraphs: it moves to that place in the text
+//   * a picture standing alone that is narrower than the text slides sideways
+//     while it is dragged along its own line
+//   * the pink corner makes it bigger or smaller
+//   * the caption is typed under it; the little bar on it switches the frame,
+//     lets the text flow beside it ("Text beside", shown in the Preview tab)
+//     and takes the picture out
+//
+// A pink bar or line shows where a dragged picture will land. No picture
+// address shows and nobody types braces: every change rewrites the article
+// text behind it (newsText.mjs).
 //
 // The text is cut at its pictures (splitNewsBody) into pieces of writing with
 // a picture between each two. The pieces live here while somebody types, so a
@@ -66,28 +83,75 @@ function Writing({ value, onChange, onCaret, areaRef, placeholder, last }) {
       placeholder={placeholder}
       aria-label="Article text"
       className={`block w-full resize-none overflow-hidden bg-transparent px-3 py-2 font-mono text-sm leading-relaxed text-dark placeholder:text-light focus:outline-none ${
-        last ? "min-h-[6rem] flex-1" : ""
+        last ? "min-h-[6rem] grow" : ""
       }`}
     />
   );
 }
 
-// One picture, standing in the writing as it will in the article. Dragging
-// the image slides it sideways through the room beside it (it catches at the
-// left edge, the middle and the right edge); dragging the corner handle makes
-// it wider or narrower. The handle sits on the corner that is free to move:
-// bottom right, or bottom left once the picture stands in the right half.
-// Touch works the same way, and an up or down swipe still scrolls the page.
-// One of several side by side (`rowOf`) keeps its place in the row: there is
-// only its size to change.
-function Picture({ p, onChange, onRemove, rowOf = 0 }) {
+// Where on the screen a picture could be dropped into a piece of writing: one
+// place above its first paragraph, one between every two, one under its last
+// (paragraphGaps). A text box does not say where its lines are, so the words
+// are laid out once more in a hidden copy of it and the places read off there.
+function measureGaps(el, text) {
+  const gaps = paragraphGaps(text);
+  const rect = el.getBoundingClientRect();
+  if (gaps[0].kind === "only") return [{ offset: 0, y: rect.top + Math.min(rect.height, 40) / 2 }];
+  const cs = getComputedStyle(el);
+  const copy = document.createElement("div");
+  Object.assign(copy.style, {
+    position: "absolute",
+    visibility: "hidden",
+    left: "-9999px",
+    top: "0",
+    boxSizing: "border-box",
+    width: `${el.clientWidth}px`,
+    padding: cs.padding,
+    fontFamily: cs.fontFamily,
+    fontSize: cs.fontSize,
+    fontWeight: cs.fontWeight,
+    lineHeight: cs.lineHeight,
+    letterSpacing: cs.letterSpacing,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+  });
+  const marks = [];
+  let done = 0;
+  for (const g of gaps) {
+    copy.append(text.slice(done, g.mark));
+    const mark = document.createElement("span");
+    mark.textContent = "​";
+    copy.append(mark);
+    marks.push(mark);
+    done = g.mark;
+  }
+  copy.append(text.slice(done));
+  document.body.append(copy);
+  const line = parseFloat(cs.lineHeight) || 22;
+  const out = gaps.map((g, k) => {
+    const top = rect.top + marks[k].offsetTop;
+    // Between two paragraphs: the middle of the empty line. Otherwise just
+    // above the first line or just under the last.
+    return { offset: g.offset, y: g.kind === "between" ? top + line / 2 : g.kind === "start" ? top - 3 : top + line + 3 };
+  });
+  copy.remove();
+  return out;
+}
+
+// One picture, standing in the writing as it will in the article. The image
+// is what the mouse takes to move it (`onGrab`, the field above does the
+// rest); the corner handle makes it wider or narrower. The handle sits on the
+// corner that is free to move: bottom right, or bottom left once the picture
+// stands in the right half. One of several side by side (`rowOf`) grows to
+// both sides, as the row stays in the middle.
+function Picture({ p, onChange, onRemove, onGrab, stageRef, rowOf = 0, dropSide = null, dragging = false }) {
   const stage = useRef(null);
   const drag = useRef(null);
   const inRow = rowOf > 1;
   const handleLeft = !inRow && p.x > 50;
-  const movable = !inRow && p.width < 100;
+  const besideable = !inRow && p.width < 100;
 
-  const start = (mode) => (e) => {
+  const startSize = (e) => {
     if (e.button != null && e.button !== 0) return;
     // The room the picture can use is the row it stands in, not the padded
     // strip around it.
@@ -100,40 +164,35 @@ function Picture({ p, onChange, onRemove, rowOf = 0 }) {
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
     } catch {
-      /* a pointer the browser no longer knows: the drag still works while it stays over the picture */
+      /* a pointer the browser no longer knows: the drag still works while it stays over the handle */
     }
-    drag.current = { mode, from: e.clientX, box: box.width, fig: fig.width, left: fig.left - box.left, x: p.x, handleLeft, inRow };
+    drag.current = { from: e.clientX, box: box.width, fig: fig.width, x: p.x, handleLeft, inRow };
   };
-  const move = (e) => {
+  const moveSize = (e) => {
     const d = drag.current;
     if (!d || !d.box) return;
-    const dx = e.clientX - d.from;
-    if (d.mode === "size") {
-      // How far the free corner travels per percent of width depends on where
-      // the picture stands, so the corner stays under the pointer.
-      // A row stays in the middle, so its pictures grow to both sides.
-      const reach = d.inRow ? 0.5 : d.handleLeft ? -(d.x / 100) : 1 - d.x / 100;
-      let width = ((d.fig + dx / reach) / d.box) * 100;
-      if (width > 97) width = 100;
-      onChange({ width });
-    } else {
-      const room = d.box - d.fig;
-      if (room < 4) return;
-      let x = ((d.left + dx) / room) * 100;
-      for (const stop of [0, 50, 100]) if (Math.abs(x - stop) < 3) x = stop;
-      onChange({ x });
-    }
+    // How far the free corner travels per percent of width depends on where
+    // the picture stands, so the corner stays under the pointer.
+    const reach = d.inRow ? 0.5 : d.handleLeft ? -(d.x / 100) : 1 - d.x / 100;
+    let width = ((d.fig + (e.clientX - d.from) / reach) / d.box) * 100;
+    if (width > 97) width = 100;
+    onChange({ width });
   };
-  const end = () => {
+  const endSize = () => {
     drag.current = null;
   };
-  const grab = (mode) => ({ onPointerDown: start(mode), onPointerMove: move, onPointerUp: end, onPointerCancel: end });
   // The buttons on the picture are pressed, not dragged.
   const press = { onPointerDown: (e) => e.stopPropagation() };
   const chip = "rounded-md px-2 py-1 text-[11px] font-bold leading-none transition";
 
   return (
-    <div ref={stage} className={inRow ? "contents" : "px-3 py-2"}>
+    <div
+      ref={(el) => {
+        stage.current = el;
+        stageRef(el);
+      }}
+      className={inRow ? "contents" : "px-3 py-2"}
+    >
       <NewsPicture
         src={p.src}
         alt={p.alt}
@@ -141,8 +200,8 @@ function Picture({ p, onChange, onRemove, rowOf = 0 }) {
         x={p.x}
         frame={p.frame}
         rowOf={rowOf}
-        imageClassName={`select-none touch-pan-y ${movable ? "cursor-grab active:cursor-grabbing" : ""}`}
-        imageProps={movable ? grab("move") : undefined}
+        imageClassName={`select-none touch-pan-y cursor-grab active:cursor-grabbing transition-opacity ${dragging ? "opacity-50" : ""}`}
+        imageProps={{ onPointerDown: (e) => onGrab(e, stage.current?.querySelector("figure")), title: "Drag to move this picture" }}
         caption={
           <input
             value={p.alt}
@@ -153,6 +212,10 @@ function Picture({ p, onChange, onRemove, rowOf = 0 }) {
           />
         }
       >
+        {/* Where a dragged picture will land beside this one. */}
+        {dropSide && (
+          <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 w-2 bg-brand ${dropSide === "before" ? "left-0" : "right-0"}`} />
+        )}
         <div className="absolute right-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1 rounded-lg bg-black/70 p-1" {...press}>
           <span className="px-1.5 font-mono text-[11px] font-bold text-white" aria-hidden="true">
             {p.width}%
@@ -166,7 +229,7 @@ function Picture({ p, onChange, onRemove, rowOf = 0 }) {
           >
             Frame
           </button>
-          {movable && (
+          {besideable && (
             <button
               type="button"
               aria-pressed={p.wrap}
@@ -188,7 +251,10 @@ function Picture({ p, onChange, onRemove, rowOf = 0 }) {
           </button>
         </div>
         <span
-          {...grab("size")}
+          onPointerDown={startSize}
+          onPointerMove={moveSize}
+          onPointerUp={endSize}
+          onPointerCancel={endSize}
           role="slider"
           tabIndex={0}
           title="Drag to make the picture bigger or smaller"
@@ -213,13 +279,25 @@ function Picture({ p, onChange, onRemove, rowOf = 0 }) {
   );
 }
 
+const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+
 const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, placeholder = "Write the story…" }, ref) {
   const [segs, setSegs] = useState(() => splitNewsBody(value));
   // The text as this field last sent it up. Anything else arriving from the
   // page (the article loading, a generated report) is cut up afresh.
   const sent = useRef(value);
-  const areas = useRef({});
+  const box = useRef(null);
+  const areas = useRef({}); // the text boxes, by place in `segs`
+  const stages = useRef({}); // the pictures, by place in `segs`
   const caret = useRef(null); // { i, at }: the piece and place the cursor was last in
+  // A picture on its way somewhere: which one, where it would land (`drop`),
+  // and the small copy of it that follows the pointer (`ghost`).
+  const move = useRef(null);
+  const [dragging, setDragging] = useState(null);
+  const [drop, setDrop] = useState(null);
+  const [ghost, setGhost] = useState(null);
+  // The pointer's handlers outlive the render they were made in.
+  const now = useRef({});
 
   useEffect(() => {
     if (value === sent.current) return;
@@ -229,11 +307,21 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
   }, [value]);
 
   const commit = (next) => {
+    if (next === now.current.segs) return;
+    now.current.segs = next;
     setSegs(next);
     const body = joinNewsBody(next);
     sent.current = body;
     onChange(body);
   };
+  const setText = (i, text) => commit(now.current.segs.map((s, j) => (j === i ? { type: "text", text } : s)));
+  const setPicture = (i, change) =>
+    commit(now.current.segs.map((s, j) => (j === i && s.type === "img" ? { type: "img", line: setNewsPicture(s.line, 0, change) } : s)));
+  const removePicture = (i) => {
+    commit(removePictureSeg(now.current.segs, i));
+    caret.current = null;
+  };
+  now.current = { segs, commit, setPicture };
 
   // Where to put something new: at the cursor's last place, else at the end.
   const place = () => {
@@ -267,59 +355,128 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
     },
   }));
 
-  const setText = (i, text) => commit(segs.map((s, j) => (j === i ? { type: "text", text } : s)));
-  const setPicture = (i, change) => commit(segs.map((s, j) => (j === i ? { type: "img", line: setNewsPicture(s.line, 0, change) } : s)));
-  // Out goes the picture; the writing above and below it becomes one piece.
-  const removePicture = (i) => {
-    const joined = [segs[i - 1]?.text, segs[i + 1]?.text].filter((t) => t?.trim()).join("\n\n");
-    commit([...segs.slice(0, i - 1), { type: "text", text: joined }, ...segs.slice(i + 2)]);
-    caret.current = null;
-  };
-
-  // Which pictures stand side by side: runs of pictures with nothing written
-  // between them, as long as they fit one line (the article's own rule,
-  // newsText.mjs). `rows` has each row under its first picture; `inRowWith`
-  // is everything else those rows swallow, the empty pieces between included.
-  const rows = new Map();
-  const inRowWith = new Set();
-  const pictureAt = (i) => (segs[i]?.type === "img" ? newsPictures(segs[i].line)[0] : null);
-  const joins = (p) => !!p && !p.wrap && p.width < 100;
-  for (let i = 0; i < segs.length; i++) {
-    if (!joins(pictureAt(i))) continue;
-    const row = [i];
-    while (!segs[row.at(-1) + 1]?.text?.trim() && joins(pictureAt(row.at(-1) + 2))) {
-      const next = row.at(-1) + 2;
-      if (!fitsOneRow([...row, next].map((j) => pictureAt(j).width))) break;
-      row.push(next);
-    }
-    if (row.length > 1) {
-      rows.set(row[0], row);
-      for (let j = row[0] + 1; j <= row.at(-1); j++) inRowWith.add(j);
-      i = row.at(-1);
-    }
+  // Which pictures stand side by side (the article's own rule). `rowAt` has
+  // each row under its first picture; `swallowed` is everything else those
+  // rows take in, the empty pieces between their pictures included.
+  const rowAt = new Map();
+  const swallowed = new Set();
+  const rowSize = new Map();
+  for (const row of pictureRowsOfSegs(segs)) {
+    rowAt.set(row[0], row);
+    for (let j = row[0] + 1; j <= row[row.length - 1]; j++) swallowed.add(j);
+    for (const j of row) rowSize.set(j, row.length);
   }
 
+  // A picture is taken by its image. From here to the release the pointer is
+  // followed on the window: over another picture it marks that one's left or
+  // right half, between paragraphs the nearest gap, and along its own line a
+  // lone picture slides sideways. Everything that could be hit is measured
+  // once, at the start; a page that scrolls meanwhile is allowed for.
+  const grab = (i) => (e, figure) => {
+    if ((e.button != null && e.button !== 0) || !figure || move.current) return;
+    e.preventDefault();
+    const p = newsPictures(segs[i].line)[0];
+    const fig = figure.getBoundingClientRect();
+    const line = figure.closest("[data-picture-row]")?.getBoundingClientRect() || fig;
+    const pictures = Object.entries(stages.current)
+      .filter(([j, el]) => el && Number(j) !== i && segs[j]?.type === "img")
+      .map(([j, el]) => ({ j: Number(j), rect: el.querySelector("figure").getBoundingClientRect() }));
+    const gaps = segs.flatMap((s, t) => (s.type === "text" && areas.current[t] && !swallowed.has(t) ? measureGaps(areas.current[t], s.text).map((g) => ({ t, ...g })) : []));
+    const d = {
+      i,
+      fromX: e.clientX,
+      fig,
+      room: line.width - fig.width,
+      left: fig.left - line.left,
+      slides: !rowSize.has(i) && p.width < 100,
+      pictures,
+      gaps,
+      scrollY: window.scrollY,
+      src: p.src,
+      drop: null,
+    };
+    move.current = d;
+    setDragging(i);
+
+    const onMove = (ev) => {
+      const scrolled = window.scrollY - d.scrollY;
+      const x = ev.clientX;
+      const y = ev.clientY + scrolled; // where that is in the measurements taken at the start
+      const hit = d.pictures.find((t) => inside(t.rect, x, y));
+      const ownLine = y >= d.fig.top - 14 && y <= d.fig.bottom + 14;
+      let next = null;
+      if (hit) next = { type: "pic", j: hit.j, side: x < (hit.rect.left + hit.rect.right) / 2 ? "before" : "after" };
+      else if (!ownLine && d.gaps.length) {
+        const gap = d.gaps.reduce((best, g) => (Math.abs(g.y - y) < Math.abs(best.y - y) ? g : best));
+        const frame = box.current?.getBoundingClientRect();
+        if (frame) next = { type: "gap", t: gap.t, offset: gap.offset, top: gap.y - scrolled - frame.top };
+      } else if (ownLine && d.slides && d.room >= 4) {
+        let to = ((d.left + x - d.fromX) / d.room) * 100;
+        for (const stop of [0, 50, 100]) if (Math.abs(to - stop) < 3) to = stop;
+        now.current.setPicture(d.i, { x: to });
+      }
+      d.drop = next;
+      setDrop(next);
+      setGhost(next ? { x: ev.clientX, y: ev.clientY, src: d.src } : null);
+    };
+    const finish = (apply) => () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      move.current = null;
+      setDragging(null);
+      setDrop(null);
+      setGhost(null);
+      if (!apply || !d.drop) return;
+      const { segs: latest, commit: save } = now.current;
+      save(d.drop.type === "pic" ? movePictureBeside(latest, d.i, d.drop.j, d.drop.side) : movePictureToGap(latest, d.i, d.drop.t, d.drop.offset));
+      caret.current = null;
+    };
+    const onUp = finish(true);
+    const onCancel = finish(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+  };
+
   const lastIndex = segs.length - 1;
+  const picture = (j) => {
+    const p = newsPictures(segs[j].line)[0];
+    if (!p) return null;
+    return (
+      <Picture
+        key={j}
+        p={p}
+        rowOf={rowSize.get(j) || 0}
+        dragging={dragging === j}
+        dropSide={drop?.type === "pic" && drop.j === j ? drop.side : null}
+        onGrab={grab(j)}
+        stageRef={(el) => {
+          stages.current[j] = el;
+        }}
+        onChange={(change) => setPicture(j, change)}
+        onRemove={() => removePicture(j)}
+      />
+    );
+  };
+
   return (
     <div
-      className="flex min-h-[22rem] w-full cursor-text flex-col rounded-lg border border-border bg-card transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25"
+      ref={box}
+      className="relative flex min-h-[22rem] w-full cursor-text flex-col rounded-lg border border-border bg-card transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25"
       onClick={(e) => {
         // A click on the empty room under the last line goes to the last line.
         if (e.target === e.currentTarget) areas.current[lastIndex]?.focus();
       }}
     >
       {segs.map((s, i) => {
-        if (inRowWith.has(i)) return null; // drawn with the row it belongs to
+        if (swallowed.has(i)) return null; // drawn with the row it belongs to
         if (s.type === "img") {
-          const row = rows.get(i) || [i];
-          const draw = (j) => {
-            const p = newsPictures(segs[j].line)[0];
-            return p ? <Picture key={j} p={p} rowOf={row.length} onChange={(change) => setPicture(j, change)} onRemove={() => removePicture(j)} /> : null;
-          };
-          if (row.length < 2) return draw(i);
+          const row = rowAt.get(i);
+          if (!row) return picture(i);
           return (
             <div key={i} className="px-3 py-2">
-              <PictureRow>{row.map(draw)}</PictureRow>
+              <PictureRow>{row.map(picture)}</PictureRow>
             </div>
           );
         }
@@ -334,12 +491,23 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
             areaRef={(el) => {
               areas.current[i] = el;
             }}
-            // An empty piece between two pictures still says it can be typed in.
+            // An empty piece next to a picture still says it can be typed in.
             placeholder={segs.length === 1 ? placeholder : "Write here…"}
             last={i === lastIndex}
           />
         );
       })}
+      {/* Where a dragged picture will land between two paragraphs. */}
+      {drop?.type === "gap" && <span aria-hidden="true" className="pointer-events-none absolute left-3 right-3 h-1 -translate-y-1/2 rounded-full bg-brand" style={{ top: drop.top }} />}
+      {ghost && (
+        <img
+          src={ghost.src}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none fixed z-50 w-28 rounded-md border-2 border-brand opacity-90 shadow-lg"
+          style={{ left: ghost.x + 14, top: ghost.y + 14 }}
+        />
+      )}
     </div>
   );
 });

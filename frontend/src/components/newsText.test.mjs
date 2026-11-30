@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { joinNewsBody, linkDriverNames, newsPictures, newsSections, setNewsPicture, splitNewsBody, parseInline, parseNewsText, safeHref, safeImageSrc } from "./newsText.mjs";
+import {
+  joinNewsBody,
+  linkDriverNames,
+  movePictureBeside,
+  movePictureToGap,
+  newsPictures,
+  newsSections,
+  paragraphGaps,
+  pictureRowsOfSegs,
+  removePictureSeg,
+  setNewsPicture,
+  splitNewsBody,
+  parseInline,
+  parseNewsText,
+  safeHref,
+  safeImageSrc,
+} from "./newsText.mjs";
 
 test("inline bold, italic and links", () => {
   assert.deepEqual(parseInline("A **big** *win* at [Spa](/s/nabs/races)"), [
@@ -172,6 +188,46 @@ test("text beside a picture: the picture goes to one side", () => {
   assert.equal(setNewsPicture("![](/api/uploads/news/a.jpg){small right wrap noframe}", 0, { wrap: false }), "![](/api/uploads/news/a.jpg){small right noframe}");
   assert.equal(setNewsPicture("![](/api/uploads/news/a.jpg){small left wrap}", 0, { width: 100 }), "![](/api/uploads/news/a.jpg)");
   assert.equal(newsPictures("![](/api/uploads/news/a.jpg){small right wrap}")[0].wrap, true);
+});
+
+test("the editor moves a picture beside another one", () => {
+  const u = (n, opts = "") => `![${n}](/api/uploads/news/${n}.jpg)${opts}`;
+  const lines = (segs) => joinNewsBody(segs).split("\n\n");
+  const segs = splitNewsBody(`intro\n\n${u("a")}\n\nmiddle\n\n${u("b", "{small left wrap}")}\n\nend`);
+  // Two full-width pictures: each gets half, the one with text beside it stops wrapping.
+  const beside = movePictureBeside(segs, 1, 3, "after");
+  assert.deepEqual(lines(beside), ["intro", "middle", u("b", "{50%}"), u("a", "{50%}"), "end"]);
+  assert.deepEqual(pictureRowsOfSegs(beside), [[1, 3]]);
+  assert.deepEqual(lines(movePictureBeside(segs, 1, 3, "before")), ["intro", "middle", u("a", "{50%}"), u("b", "{50%}"), "end"]);
+  // A third one joins the row: a third each. Small ones that fit keep their size.
+  const three = movePictureBeside(splitNewsBody(`${u("a", "{50%}")}\n\n${u("b", "{50%}")}\n\ntext\n\n${u("c")}`), 5, 1, "before");
+  assert.deepEqual(lines(three), [u("c", "{33%}"), u("a", "{33%}"), u("b", "{33%}"), "text"]);
+  const small = movePictureBeside(splitNewsBody(`${u("a", "{30%}")}\n\ntext\n\n${u("b", "{small}")}`), 3, 1, "after");
+  assert.deepEqual(lines(small), [u("a", "{30%}"), u("b", "{small}"), "text"]);
+  // Swapping places inside a row.
+  assert.deepEqual(lines(movePictureBeside(three, 1, 5, "after")), [u("a", "{33%}"), u("b", "{33%}"), u("c", "{33%}"), "text"]);
+  assert.equal(movePictureBeside(segs, 1, 1, "after"), segs);
+});
+
+test("the editor moves a picture between two paragraphs", () => {
+  const u = (n, opts = "") => `![${n}](/api/uploads/news/${n}.jpg)${opts}`;
+  const text = "one\n\ntwo\n\nthree";
+  assert.deepEqual(paragraphGaps(text), [
+    { offset: 0, mark: 0, kind: "start" },
+    { offset: 5, mark: 4, kind: "between" },
+    { offset: 10, mark: 9, kind: "between" },
+    { offset: 15, mark: 15, kind: "end" },
+  ]);
+  assert.deepEqual(paragraphGaps("  \n"), [{ offset: 0, mark: 0, kind: "only" }]);
+  const segs = splitNewsBody(`${text}\n\n${u("a", "{small}")}\n\nend`);
+  assert.equal(joinNewsBody(movePictureToGap(segs, 1, 0, 5)), `one\n\n${u("a", "{small}")}\n\ntwo\n\nthree\n\nend`);
+  assert.equal(joinNewsBody(movePictureToGap(segs, 1, 0, 0)), `${u("a", "{small}")}\n\none\n\ntwo\n\nthree\n\nend`);
+  assert.equal(joinNewsBody(movePictureToGap(segs, 1, 2, 3)), `one\n\ntwo\n\nthree\n\nend\n\n${u("a", "{small}")}`);
+  // Right where it stands: nothing changes.
+  assert.equal(movePictureToGap(segs, 1, 0, 15), segs);
+  assert.equal(movePictureToGap(segs, 1, 2, 0), segs);
+  // Taking a picture out keeps the writing around it.
+  assert.equal(joinNewsBody(removePictureSeg(segs, 1)), "one\n\ntwo\n\nthree\n\nend");
 });
 
 const DRIVERS = [

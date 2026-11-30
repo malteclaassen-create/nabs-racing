@@ -300,6 +300,92 @@ export function joinNewsBody(segs) {
     .join("\n\n");
 }
 
+// --- moving pictures in the editor -------------------------------------------
+
+const pictureOfSeg = (s) => (s?.type === "img" ? newsPictures(s.line)[0] : null);
+
+// Which of the editor's pictures stand side by side: runs of pictures with
+// nothing written between them, as long as they fit one line (the article's
+// own rule, rowsOfPictures). Each row is the places of its pictures in `segs`.
+export function pictureRowsOfSegs(segs) {
+  const rows = [];
+  const joins = (p) => !!p && !p.wrap && p.width < 100;
+  for (let i = 0; i < segs.length; i++) {
+    if (!joins(pictureOfSeg(segs[i]))) continue;
+    const row = [i];
+    for (;;) {
+      const last = row[row.length - 1];
+      if (segs[last + 1]?.text?.trim() || !joins(pictureOfSeg(segs[last + 2]))) break;
+      if (!fitsOneRow([...row, last + 2].map((j) => pictureOfSeg(segs[j]).width))) break;
+      row.push(last + 2);
+    }
+    if (row.length > 1) {
+      rows.push(row);
+      i = row[row.length - 1];
+    }
+  }
+  return rows;
+}
+
+// The pieces without the picture at `i`: the writing above and below it
+// becomes one piece. Every other piece stays the very same object.
+export function removePictureSeg(segs, i) {
+  if (segs[i]?.type !== "img") return segs;
+  const joined = [segs[i - 1]?.text, segs[i + 1]?.text].filter((t) => t?.trim()).join("\n\n");
+  return [...segs.slice(0, i - 1), { type: "text", text: joined }, ...segs.slice(i + 2)];
+}
+
+// The picture at `from` goes to stand beside the picture at `to`, on its left
+// ("before") or right ("after"), joining the row that one is in. If they are
+// too wide to share a line, everybody in the row gets an equal share of it.
+export function movePictureBeside(segs, from, to, side) {
+  if (from === to || segs[from]?.type !== "img" || segs[to]?.type !== "img") return segs;
+  const target = segs[to];
+  const row = pictureRowsOfSegs(segs).find((r) => r.includes(to)) || [to];
+  const mates = new Set(row.filter((k) => k !== from).map((k) => segs[k]));
+  const moved = { type: "img", line: setNewsPicture(segs[from].line, 0, { wrap: false, x: 50 }) };
+  let next = removePictureSeg(segs, from);
+  const at = next.indexOf(target);
+  const gap = { type: "text", text: "" };
+  next = side === "before" ? [...next.slice(0, at), moved, gap, ...next.slice(at)] : [...next.slice(0, at + 1), gap, moved, ...next.slice(at + 1)];
+  const members = next.filter((s) => s === moved || mates.has(s));
+  const tooWide = members.reduce((sum, s) => sum + pictureOfSeg(s).width, 0) > 100;
+  const share = Math.floor(100 / members.length);
+  return next.map((s) =>
+    members.includes(s) ? { type: "img", line: setNewsPicture(s.line, 0, tooWide ? { width: share, wrap: false, x: 50 } : { wrap: false, x: 50 }) } : s
+  );
+}
+
+// The picture at `from` goes into the writing at `textIndex`, which is cut in
+// two at `offset` (a place between two paragraphs, paragraphGaps).
+export function movePictureToGap(segs, from, textIndex, offset) {
+  const t = segs[textIndex];
+  const moved = segs[from];
+  if (t?.type !== "text" || moved?.type !== "img") return segs;
+  const before = t.text.slice(0, offset).replace(/\s*$/, "");
+  const after = t.text.slice(offset).replace(/^\s*/, "");
+  // Dropped right where it already stands.
+  if ((textIndex === from - 1 && !after.trim()) || (textIndex === from + 1 && !before.trim())) return segs;
+  const next = [...segs.slice(0, textIndex), { type: "text", text: before }, { type: "img", line: moved.line }, { type: "text", text: after }, ...segs.slice(textIndex + 1)];
+  return removePictureSeg(next, next.indexOf(moved));
+}
+
+// The places in a piece of writing where a picture can be dropped: above its
+// first paragraph, between any two paragraphs, under its last. `offset` is
+// where the text is cut, `mark` the character the editor measures to find the
+// place on screen, `kind` which of the three it is ("only" for an empty piece).
+export function paragraphGaps(text) {
+  const src = String(text || "");
+  if (!src.trim()) return [{ offset: 0, mark: 0, kind: "only" }];
+  const gaps = [{ offset: 0, mark: 0, kind: "start" }];
+  for (const m of src.matchAll(/\n(?:[ \t]*\n)+/g)) {
+    const offset = m.index + m[0].length;
+    if (m.index > 0 && offset < src.length) gaps.push({ offset, mark: m.index + 1, kind: "between" });
+  }
+  gaps.push({ offset: src.length, mark: src.length, kind: "end" });
+  return gaps;
+}
+
 // --- driver names ------------------------------------------------------------
 
 const WORD_CHAR = "[\\p{L}\\p{N}_]";

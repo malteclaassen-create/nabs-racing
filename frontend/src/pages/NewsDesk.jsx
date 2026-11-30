@@ -349,8 +349,9 @@ const FORMAT_HELP = [
   ["A driver's name", "links to their page by itself, nothing to type. Check it in the preview"],
   ["- item", "a list (1. for numbered)"],
   ["> words", "a quote"],
-  ["Insert picture", "the picture stands in the text. Drag it sideways, drag its pink corner for the size, type the caption under it"],
-  ["Two pictures side by side", "insert them one after the other with nothing written between, then make both small enough to fit one line (half the width each)"],
+  ["Insert picture", "the picture stands in the text. Drag its pink corner for the size, type the caption under it"],
+  ["Move a picture", "take it with the mouse and drop it between two paragraphs. A pink line shows where it lands"],
+  ["Two pictures side by side", "drag one picture onto the left or right half of the other. A third can join them"],
   ["Text beside", "the button on a picture that is smaller than the text: the writing after it flows next to it. Preview shows how it reads"],
 ];
 
