@@ -26,7 +26,9 @@ import { linkDriverNames, parseNewsText, newsSections } from "./newsText.mjs";
 //              the picture takes the full width and the text follows.
 //   `rowOf`    it is one of that many pictures side by side (PictureRow):
 //              its width is its share of the row, less its part of the gaps.
-export function NewsPicture({ id, src, alt, width = 100, x = 50, frame = true, wrap = false, rowOf = 0, imageProps, imageClassName = "", caption, children }) {
+//   `room`     (the editor's) something to stand in the empty room beside a
+//              picture that is narrower than the column, on its wider side.
+export function NewsPicture({ id, src, alt, width = 100, x = 50, frame = true, wrap = false, rowOf = 0, imageProps, imageClassName = "", caption, room, children }) {
   const narrow = width < 100;
   const below = caption ?? (alt || null);
   const look = `overflow-hidden rounded-xl ${frame ? "border-2 border-brand" : "border border-border"}`;
@@ -61,11 +63,19 @@ export function NewsPicture({ id, src, alt, width = 100, x = 50, frame = true, w
   }
   return (
     <div id={id} data-picture-row className="clear-both flex">
-      {narrow && <span aria-hidden="true" style={{ flexGrow: x }} />}
+      {narrow && (
+        <span aria-hidden={room && x > 50 ? undefined : "true"} className="flex min-w-0" style={{ flexGrow: x }}>
+          {x > 50 && room}
+        </span>
+      )}
       <figure style={narrow ? { width: `${width}%` } : undefined} className={`shrink-0 ${narrow ? "min-w-[min(100%,14rem)]" : "w-full"} ${look}`}>
         {inside}
       </figure>
-      {narrow && <span aria-hidden="true" style={{ flexGrow: 100 - x }} />}
+      {narrow && (
+        <span aria-hidden={room && x <= 50 ? undefined : "true"} className="flex min-w-0" style={{ flexGrow: 100 - x }}>
+          {x <= 50 && room}
+        </span>
+      )}
     </div>
   );
 }

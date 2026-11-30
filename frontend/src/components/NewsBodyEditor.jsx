@@ -25,9 +25,13 @@ import {
 //   * a picture standing alone that is narrower than the text slides sideways
 //     while it is dragged along its own line
 //   * the pink corner makes it bigger or smaller
-//   * the caption is typed under it; the little bar on it switches the frame,
-//     lets the text flow beside it ("Text beside", shown in the Preview tab)
-//     and takes the picture out
+//   * writing beside a picture: next to a picture that is narrower than the
+//     text the empty room says "Write beside the picture". A click there (or
+//     "Text beside" on the picture) moves the picture to its side and the
+//     writing after it flows next to it, right here, as it will in the
+//     article. That writing is typed in place (FlowWriting)
+//   * the caption is typed under it; the little bar on it switches the frame
+//     and "Text beside" and takes the picture out
 //
 // A pink bar or line shows where a dragged picture will land. No picture
 // address shows and nobody types braces: every change rewrites the article
@@ -89,6 +93,89 @@ function Writing({ value, onChange, onCaret, areaRef, placeholder, last }) {
   );
 }
 
+// The piece of writing after a picture that has text beside it. A text box
+// is a rectangle and cannot flow around anything, so this piece is a plain
+// editable block instead: the picture floats in front of it and the words run
+// beside the picture and on underneath it, as they will in the article. It
+// holds text and nothing else; what is pasted in arrives as plain text.
+function FlowWriting({ value, onChange, onCaret, areaRef, placeholder, last }) {
+  const ref = useRef(null);
+  // The block is the browser's while somebody types in it. It is only written
+  // to when the text came from somewhere else, or the cursor would jump.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.innerText !== value) el.textContent = value;
+  }, [value]);
+  // Text only where the browser can do that itself, else an ordinary editable
+  // block whose pastes are stripped to their words below.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.contentEditable = "plaintext-only";
+    if (el.contentEditable !== "plaintext-only") el.contentEditable = "true";
+  }, []);
+  const read = (el) => {
+    const text = el.innerText;
+    // An emptied block keeps a stray line break; without it the hint returns.
+    if (!text.trim() && el.firstChild) el.textContent = "";
+    return text.trim() ? text : "";
+  };
+  return (
+    <div
+      ref={(el) => {
+        ref.current = el;
+        areaRef(el);
+      }}
+      role="textbox"
+      aria-multiline="true"
+      aria-label="Article text beside the picture"
+      tabIndex={0}
+      suppressContentEditableWarning
+      data-placeholder={placeholder}
+      onInput={(e) => {
+        const text = read(e.currentTarget);
+        onCaret(text.length);
+        onChange(text);
+      }}
+      onFocus={(e) => onCaret(e.currentTarget.innerText.length)}
+      onPaste={(e) => {
+        if (e.currentTarget.contentEditable === "plaintext-only") return;
+        e.preventDefault();
+        document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+      }}
+      className={`whitespace-pre-wrap break-words py-2 font-mono text-sm leading-relaxed text-dark focus:outline-none empty:before:pointer-events-none empty:before:text-light empty:before:content-[attr(data-placeholder)] ${
+        last ? "min-h-[6rem]" : "min-h-[2.5rem]"
+      }`}
+    />
+  );
+}
+
+// The same places for writing that flows beside a picture (FlowWriting). Its
+// lines are real, so the browser is simply asked where each character stands.
+function measureFlowGaps(el, text) {
+  const rect = el.getBoundingClientRect();
+  const gaps = paragraphGaps(text);
+  const node = el.firstChild;
+  if (gaps[0].kind === "only" || !node || node.nodeType !== 3) return [{ offset: 0, y: rect.top + Math.min(rect.height, 40) / 2 }];
+  const line = parseFloat(getComputedStyle(el).lineHeight) || 22;
+  const length = node.textContent.length;
+  const topOf = (at) => {
+    const range = document.createRange();
+    const from = Math.min(Math.max(at, 0), Math.max(length - 1, 0));
+    range.setStart(node, from);
+    range.setEnd(node, Math.min(from + 1, length));
+    const r = range.getClientRects()[0] || range.getBoundingClientRect();
+    return r && r.height ? r.top : null;
+  };
+  return gaps.map((g) => {
+    if (g.kind === "start") return { offset: g.offset, y: rect.top + 4 };
+    if (g.kind === "end") return { offset: g.offset, y: rect.bottom - 4 };
+    // The first character of the paragraph after the gap: the gap is just above it.
+    const top = topOf(g.offset);
+    return { offset: g.offset, y: top == null ? rect.top : top - line / 2 };
+  });
+}
+
 // Where on the screen a picture could be dropped into a piece of writing: one
 // place above its first paragraph, one between every two, one under its last
 // (paragraphGaps). A text box does not say where its lines are, so the words
@@ -144,7 +231,7 @@ function measureGaps(el, text) {
 // corner that is free to move: bottom right, or bottom left once the picture
 // stands in the right half. One of several side by side (`rowOf`) grows to
 // both sides, as the row stays in the middle.
-function Picture({ p, onChange, onRemove, onGrab, stageRef, rowOf = 0, dropSide = null, dragging = false }) {
+function Picture({ p, onChange, onRemove, onGrab, onBeside, stageRef, rowOf = 0, flows = false, dropSide = null, dragging = false }) {
   const stage = useRef(null);
   const drag = useRef(null);
   const inRow = rowOf > 1;
@@ -191,7 +278,9 @@ function Picture({ p, onChange, onRemove, onGrab, stageRef, rowOf = 0, dropSide 
         stage.current = el;
         stageRef(el);
       }}
-      className={inRow ? "contents" : "px-3 py-2"}
+      // Beside its text (`flows`) the picture floats in the block that holds
+      // both, so, as in a row, it brings no box of its own.
+      className={inRow || flows ? "contents" : "px-3 py-2"}
     >
       <NewsPicture
         src={p.src}
@@ -199,7 +288,19 @@ function Picture({ p, onChange, onRemove, onGrab, stageRef, rowOf = 0, dropSide 
         width={p.width}
         x={p.x}
         frame={p.frame}
+        wrap={flows}
         rowOf={rowOf}
+        room={
+          besideable && !flows ? (
+            <button
+              type="button"
+              onClick={onBeside}
+              className="m-2 flex min-h-[5rem] flex-1 items-center justify-center rounded-lg border border-dashed border-border px-3 text-center text-xs font-semibold text-light transition hover:border-brand/60 hover:text-dark"
+            >
+              Write beside the picture
+            </button>
+          ) : null
+        }
         imageClassName={`select-none touch-pan-y cursor-grab active:cursor-grabbing transition-opacity ${dragging ? "opacity-50" : ""}`}
         imageProps={{ onPointerDown: (e) => onGrab(e, stage.current?.querySelector("figure")), title: "Drag to move this picture" }}
         caption={
@@ -233,8 +334,8 @@ function Picture({ p, onChange, onRemove, onGrab, stageRef, rowOf = 0, dropSide 
             <button
               type="button"
               aria-pressed={p.wrap}
-              title={p.wrap ? "Text goes under this picture again" : "Let the text flow beside this picture (see Preview)"}
-              onClick={() => onChange({ wrap: !p.wrap })}
+              title={p.wrap ? "Text goes under this picture again" : "Write beside this picture"}
+              onClick={() => (p.wrap ? onChange({ wrap: false }) : onBeside())}
               className={`${chip} ${p.wrap ? "bg-brand text-ink" : "bg-white/15 text-white hover:bg-white/25"}`}
             >
               Text beside
@@ -350,7 +451,7 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
       requestAnimationFrame(() => {
         const el = areas.current[i];
         el?.focus();
-        el?.setSelectionRange(head.length, head.length + name.length);
+        el?.setSelectionRange?.(head.length, head.length + name.length);
       });
     },
   }));
@@ -367,6 +468,24 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
     for (const j of row) rowSize.set(j, row.length);
   }
 
+  // A picture with text beside it takes the piece of writing after it into
+  // its own block: `flowOf` has that piece under the picture, `flowed` is the
+  // pieces drawn that way.
+  const flowOf = new Map();
+  const flowed = new Set();
+  segs.forEach((s, i) => {
+    if (s.type !== "img" || rowSize.has(i) || segs[i + 1]?.type !== "text") return;
+    if (!newsPictures(s.line)[0]?.wrap) return;
+    flowOf.set(i, i + 1);
+    flowed.add(i + 1);
+  });
+  // Text beside the picture at `i`: the picture goes to its side, and the
+  // cursor into the writing next to it.
+  const writeBeside = (i) => {
+    setPicture(i, { wrap: true });
+    setTimeout(() => areas.current[i + 1]?.focus(), 60);
+  };
+
   // A picture is taken by its image. From here to the release the pointer is
   // followed on the window: over another picture it marks that one's left or
   // right half, between paragraphs the nearest gap, and along its own line a
@@ -381,7 +500,11 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
     const pictures = Object.entries(stages.current)
       .filter(([j, el]) => el && Number(j) !== i && segs[j]?.type === "img")
       .map(([j, el]) => ({ j: Number(j), rect: el.querySelector("figure").getBoundingClientRect() }));
-    const gaps = segs.flatMap((s, t) => (s.type === "text" && areas.current[t] && !swallowed.has(t) ? measureGaps(areas.current[t], s.text).map((g) => ({ t, ...g })) : []));
+    const gaps = segs.flatMap((s, t) => {
+      const el = areas.current[t];
+      if (s.type !== "text" || !el || swallowed.has(t)) return [];
+      return (flowed.has(t) ? measureFlowGaps(el, s.text) : measureGaps(el, s.text)).map((g) => ({ t, ...g }));
+    });
     const d = {
       i,
       fromX: e.clientX,
@@ -399,6 +522,9 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
     setDragging(i);
 
     const onMove = (ev) => {
+      // The button was let go somewhere this page did not see it (outside the
+      // window): nothing is being carried any more.
+      if (ev.pointerType === "mouse" && ev.buttons === 0) return onCancel();
       const scrolled = window.scrollY - d.scrollY;
       const x = ev.clientX;
       const y = ev.clientY + scrolled; // where that is in the measurements taken at the start
@@ -423,6 +549,7 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
       move.current = null;
       setDragging(null);
       setDrop(null);
@@ -437,6 +564,7 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel, { once: true });
   };
 
   const lastIndex = segs.length - 1;
@@ -448,6 +576,8 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
         key={j}
         p={p}
         rowOf={rowSize.get(j) || 0}
+        flows={flowOf.has(j)}
+        onBeside={() => writeBeside(j)}
         dragging={dragging === j}
         dropSide={drop?.type === "pic" && drop.j === j ? drop.side : null}
         onGrab={grab(j)}
@@ -470,9 +600,29 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
       }}
     >
       {segs.map((s, i) => {
-        if (swallowed.has(i)) return null; // drawn with the row it belongs to
+        if (swallowed.has(i) || flowed.has(i)) return null; // drawn with the row or picture it belongs to
         if (s.type === "img") {
           const row = rowAt.get(i);
+          if (flowOf.has(i)) {
+            const t = flowOf.get(i);
+            return (
+              <div key={i} data-picture-row className="flow-root px-3 py-2">
+                {picture(i)}
+                <FlowWriting
+                  value={segs[t].text}
+                  onChange={(text) => setText(t, text)}
+                  onCaret={(at) => {
+                    caret.current = { i: t, at };
+                  }}
+                  areaRef={(el) => {
+                    areas.current[t] = el;
+                  }}
+                  placeholder="Write beside the picture…"
+                  last={t === lastIndex}
+                />
+              </div>
+            );
+          }
           if (!row) return picture(i);
           return (
             <div key={i} className="px-3 py-2">

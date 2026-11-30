@@ -352,7 +352,7 @@ const FORMAT_HELP = [
   ["Insert picture", "the picture stands in the text. Drag its pink corner for the size, type the caption under it"],
   ["Move a picture", "take it with the mouse and drop it between two paragraphs. A pink line shows where it lands"],
   ["Two pictures side by side", "drag one picture onto the left or right half of the other. A third can join them"],
-  ["Text beside", "the button on a picture that is smaller than the text: the writing after it flows next to it. Preview shows how it reads"],
+  ["Write beside a picture", "make the picture narrower than the text, then click the empty room next to it and type. The text flows beside the picture, here and in the article"],
 ];
 
 const EMPTY = { title: "", summary: "", body: "", category: "RACES", raceId: "", coverUrl: "", status: "DRAFT" };
