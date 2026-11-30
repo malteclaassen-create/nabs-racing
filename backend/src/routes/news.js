@@ -52,7 +52,9 @@ import { UPLOADS_DIR } from "../lib/dataDirs.js";
 import { safeUploadPath } from "../lib/safeUpload.js";
 import { sniffImageType, checkImageUpload } from "../lib/imageIntegrity.js";
 import { getPrivateSeasonIds } from "../services/seasonService.js";
-import { seasonIsPublic, dbCreateNotification } from "../lib/notifications.js";
+import { seasonIsPublic, dbCreateNotification, readNotifySettings } from "../lib/notifications.js";
+import { discordIdsForDrivers } from "../lib/persons.js";
+import { mentionedIn } from "../lib/newsMentions.js";
 import { readParentIds } from "../lib/sprintRaces.js";
 import { readRaceTypes } from "../lib/raceTypes.js";
 import { driverNameLinks } from "./search.js";
@@ -182,10 +184,41 @@ router.get("/article/:slug", async (req, res, next) => {
 // those names into links (frontend newsText.mjs decides where a name really
 // stands as a word). A miss here only costs the links, never the article.
 async function driversNamedIn(body) {
-  const text = String(body || "").toLowerCase();
-  if (!text) return [];
+  if (!body) return [];
   const all = await driverNameLinks().catch(() => []);
-  return all.filter((d) => text.includes(d.name.toLowerCase()));
+  return mentionedIn(body, all).map(({ name, href }) => ({ name, href }));
+}
+
+// A driver named in an article a writer just put out gets a personal note in
+// the bell, once per article, the first time it goes out. Not for the reports
+// the site writes by itself (they name the whole grid, and the round's result
+// already rang), not for whoever wrote or published it, and only while the
+// newsMentions bell is on. Best-effort: the article is out either way.
+async function notifyMentions(row, actorDiscordId = null) {
+  try {
+    if (!row || row.status !== "PUBLISHED" || row.source === "AUTO") return;
+    if (!(await readNotifySettings(prisma)).newsMentions) return;
+    const named = mentionedIn(`${row.title || ""}\n${row.summary || ""}\n${row.body || ""}`, await driverNameLinks());
+    if (!named.length) return;
+    const discordIds = await discordIdsForDrivers(prisma, named.map((d) => d.driverId));
+    const skip = new Set([row.authorDiscordId, actorDiscordId].filter(Boolean).map(String));
+    const told = new Set();
+    for (const d of named) {
+      const recipientId = discordIds.get(d.driverId);
+      if (!recipientId || skip.has(String(recipientId)) || told.has(recipientId)) continue;
+      told.add(recipientId);
+      await dbCreateNotification(prisma, {
+        type: "MENTION",
+        title: "You are in the news",
+        body: row.title,
+        link: `/news/${row.slug}`,
+        recipientId,
+        dedupeKey: `news-mention:${row.id}:${recipientId}`,
+      }).catch(() => {});
+    }
+  } catch {
+    /* the article is out, the note is a bonus */
+  }
 }
 
 // Whether the caller may write. Never fails: anybody without the right simply
@@ -626,7 +659,10 @@ router.post("/desk", async (req, res, next) => {
     const bad = error || (await checkRace(article));
     if (bad) return res.status(400).json({ error: bad });
     const row = await createArticle(prisma, article, { author: req.newsDesk });
-    if (row?.status === "PUBLISHED") await announceArticle(prisma, row);
+    if (row?.status === "PUBLISHED") {
+      await announceArticle(prisma, row);
+      await notifyMentions(row, req.newsDesk?.discordId);
+    }
     res.json({ article: shapeArticle(row) });
   } catch (e) {
     next(e);
@@ -643,7 +679,10 @@ router.put("/desk/:id", async (req, res, next) => {
     if (bad) return res.status(400).json({ error: bad });
     const row = await updateArticle(prisma, existing, article);
     // The bell rings once per article, the first time it goes out.
-    if (row?.status === "PUBLISHED" && existing.status !== "PUBLISHED") await announceArticle(prisma, row);
+    if (row?.status === "PUBLISHED" && existing.status !== "PUBLISHED") {
+      await announceArticle(prisma, row);
+      await notifyMentions(row, req.newsDesk?.discordId);
+    }
     res.json({ article: shapeArticle(row) });
   } catch (e) {
     next(e);

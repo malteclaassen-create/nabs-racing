@@ -101,7 +101,7 @@ async function loadDataset(isAdmin) {
 }
 
 // Every driver name the public can see, with the page it leads to, for the
-// news text (routes/news.js): [{ name, href }]. One entry per spelling a
+// news text (routes/news.js): [{ name, href, driverId }]. One entry per spelling a
 // person has raced under (their name on any season's row, the name they show
 // now, a former name), all leading to the same page the search would open:
 // their row in the running season, else their newest one. Where two people
@@ -137,10 +137,10 @@ export async function driverNameLinks() {
     for (const name of names) {
       const key = name.toLowerCase();
       const prev = taken.get(key);
-      if (!prev || rank > prev.rank) taken.set(key, { name, href, rank });
+      if (!prev || rank > prev.rank) taken.set(key, { name, href, rank, driverId: rep.d.id });
     }
   }
-  return [...taken.values()].map(({ name, href }) => ({ name, href }));
+  return [...taken.values()].map(({ name, href, driverId }) => ({ name, href, driverId }));
 }
 
 router.get("/", async (req, res, next) => {

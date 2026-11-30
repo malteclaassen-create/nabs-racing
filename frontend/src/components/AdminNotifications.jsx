@@ -534,6 +534,12 @@ export default function AdminNotifications() {
               onChange={(v) => set("newsPublished", v)}
             />
             <ToggleRow
+              label="Named in an article"
+              help="A driver whose name is in a freshly published article gets a personal note (once per article). Not for the race reports the site writes by itself."
+              value={form.newsMentions}
+              onChange={(v) => set("newsMentions", v)}
+            />
+            <ToggleRow
               label="Race report drafts"
               help="News writers and admins get a personal note when the site has drafted a race report for them to finish (only when automatic race reports are on, News desk settings)."
               value={form.newsDrafts}

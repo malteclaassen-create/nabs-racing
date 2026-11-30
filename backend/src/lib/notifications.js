@@ -62,6 +62,11 @@ export async function dbCreateNotification(
 // reads the given-back seats from them — the bell just does not show them.
 const BELL_EXCLUDES_TYPE = "ADMIN";
 
+// A driver an article names gets a personal MENTION for it (routes/news.js).
+// With the "new article" broadcast on as well, that member would read about
+// the same article twice, so for them the broadcast steps aside: one entry per
+// article, and it is the one that says they are in it.
+
 // Everything a member can see, newest first: broadcasts + their personal ones,
 // each flagged unread relative to when they last opened the bell.
 export async function dbListNotificationsFor(prisma, discordId, limit = 30) {
@@ -72,6 +77,9 @@ export async function dbListNotificationsFor(prisma, discordId, limit = 30) {
     LEFT JOIN "MemberAccount" m ON m."discordId" = ${discordId}
     WHERE (n."recipientId" IS NULL OR n."recipientId" = ${discordId})
       AND n."type" <> ${BELL_EXCLUDES_TYPE}
+      AND NOT (n."type" = 'NEWS' AND n."recipientId" IS NULL AND EXISTS (
+        SELECT 1 FROM "Notification" p
+        WHERE p."type" = 'MENTION' AND p."recipientId" = ${discordId} AND p."link" = n."link"))
     ORDER BY n."createdAt" DESC
     LIMIT ${limit}`;
   return rows.map(shapeNotification);
@@ -80,9 +88,12 @@ export async function dbListNotificationsFor(prisma, discordId, limit = 30) {
 export async function dbUnreadCount(prisma, discordId) {
   const rows = await prisma.$queryRaw`
     SELECT COUNT(*) AS n
-    FROM "Notification"
+    FROM "Notification" n
     WHERE ("recipientId" IS NULL OR "recipientId" = ${discordId})
       AND "type" <> ${BELL_EXCLUDES_TYPE}
+      AND NOT (n."type" = 'NEWS' AND n."recipientId" IS NULL AND EXISTS (
+        SELECT 1 FROM "Notification" p
+        WHERE p."type" = 'MENTION' AND p."recipientId" = ${discordId} AND p."link" = n."link"))
       AND "createdAt" > COALESCE(
         (SELECT "notificationsSeenAt" FROM "MemberAccount" WHERE "discordId" = ${discordId}), '')`;
   return Number(rows[0]?.n || 0);
@@ -114,6 +125,7 @@ export const NOTIFY_DEFAULTS = {
   // The news (lib/news.js). Both off until the league switches them on.
   newsPublished: false, // "new article" broadcast, once per article when it is first published
   newsDrafts: false, // personal note to writers and admins when the site has drafted a race report
+  newsMentions: true, // personal note to a driver a writer's article names (routes/news.js, notifyMentions)
   seatOffers: "reserves", // who hears about seat offers: "reserves" | "all" | "off"
   seatFilled: true, // personal "you got the seat" note to the picked reserve
   adminAlerts: true, // no longer read: admin to-dos are the admin area's To do card now (kept so stored settings round-trip)
@@ -137,6 +149,7 @@ export function sanitizeNotifySettings(input) {
     downloads: o.downloads !== false,
     newsPublished: o.newsPublished === true,
     newsDrafts: o.newsDrafts === true,
+    newsMentions: o.newsMentions !== false,
     seatOffers: ["reserves", "all", "off"].includes(o.seatOffers) ? o.seatOffers : "reserves",
     seatFilled: o.seatFilled !== false,
     adminAlerts: o.adminAlerts !== false,

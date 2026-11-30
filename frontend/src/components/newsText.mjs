@@ -170,8 +170,16 @@ export function linkDriverNames(blocks, drivers) {
   }
   if (!byKey.size) return blocks;
   const names = [...byKey.values()].map((d) => d.name).sort((a, b) => b.length - a.length);
-  const escaped = names.map((n) => n.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&"));
-  const re = new RegExp(`(?<!${WORD_CHAR})(?:${escaped.join("|")})(?!${WORD_CHAR})`, "giu");
+  // Only what means something outside a character class: with the u flag an
+  // escaped "-" or "/" is an error, and names like "SDH-M" are common. Should
+  // a name still break the pattern, the article shows without the links.
+  const escaped = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  let re;
+  try {
+    re = new RegExp(`(?<!${WORD_CHAR})(?:${escaped.join("|")})(?!${WORD_CHAR})`, "giu");
+  } catch {
+    return blocks;
+  }
   const hasCapital = (s) => s !== s.toLowerCase();
 
   const split = (run) => {

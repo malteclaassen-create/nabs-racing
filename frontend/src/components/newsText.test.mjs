@@ -89,7 +89,18 @@ const DRIVERS = [
   { name: "Max", href: "/s/nabs/drivers/d4" },
   { name: "J.Doe [NABS]", href: "/s/nabs/drivers/d5" },
   { name: "13bot", href: "/s/nabs/drivers/d6" },
+  { name: "SDH-M ~ Adamike99", href: "/s/nabs/drivers/d7" },
+  { name: "{HAPPY} VHP", href: "/s/nabs/drivers/d8" },
+  { name: "James Quinn || 12 ||", href: "/s/nabs/drivers/d9" },
+  { name: "#14-Kaffol", href: "/s/nabs/drivers/d10" },
+  { name: "a/b", href: "/s/nabs/drivers/d11" },
 ];
+
+test("names with dashes, slashes, braces and bars work", () => {
+  const hrefs = (text) => linked(text)[0].lines[0].filter((r) => r.t === "driver").map((r) => r.href.split("/").pop());
+  assert.deepEqual(hrefs("SDH-M ~ Adamike99 and {HAPPY} VHP"), ["d7", "d8"]);
+  assert.deepEqual(hrefs("then James Quinn || 12 || passed #14-Kaffol and a/b"), ["d9", "d10", "d11"]);
+});
 const linked = (text) => linkDriverNames(parseNewsText(text), DRIVERS);
 
 test("a driver's name becomes a link to their page, whatever the capitals", () => {

@@ -36,6 +36,7 @@ const TYPE_ICONS = {
   REMINDER: Clock,
   DOWNLOAD: Inbox,
   NEWS: Newspaper, // an article went out, or a draft waits on the desk
+  MENTION: Newspaper, // an article names you
   PHOTOS: Camera, // a round's gallery went up
   MARKET: ArrowLeftRight,
   ANNOUNCE: Megaphone, // feature announcements and the ones an admin writes
