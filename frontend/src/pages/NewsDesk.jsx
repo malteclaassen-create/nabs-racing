@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Pin } from "lucide-react";
+import { MoveDiagonal2, Pin } from "lucide-react";
 import { api } from "../api/client.js";
 import { useApi } from "../hooks/useApi.js";
 import { ErrorBox, Notice, Spinner, CardHead, EmptyState } from "../components/ui.jsx";
 import SlidingTabs from "../components/SlidingTabs.jsx";
-import NewsBody from "../components/NewsBody.jsx";
-import { PICTURE_ALIGNS, PICTURE_SIZES, newsPictures, setNewsPicture } from "../components/newsText.mjs";
+import NewsBody, { NewsPicture } from "../components/NewsBody.jsx";
+import { PICTURE_MIN_WIDTH, PICTURE_SIDES, PICTURE_SIZES, newsPictures, setNewsPicture } from "../components/newsText.mjs";
 import { useUnsavedGuard, UnsavedHint } from "../hooks/useUnsavedGuard.js";
 import { useSpecificTitle } from "../utils/pageTitle.js";
 import { fmtStamp } from "../utils/format.js";
@@ -400,16 +400,109 @@ function RacePicker({ value, onChange, locked }) {
 }
 
 const SIZE_LABEL = { small: "Small", medium: "Medium", large: "Large", full: "Full" };
-const ALIGN_LABEL = { left: "Left", center: "Centre", right: "Right" };
+const SIDE_LABEL = { left: "Left", center: "Centre", right: "Right" };
 const PICTURE_TABS = {
   wrapClassName: "inline-flex rounded-lg border border-border bg-surface2/60 p-0.5",
   btnClassName: "px-2.5 py-1 text-xs",
   pillClassName: "rounded-md bg-brand shadow",
 };
+const presetOf = (table, n) => Object.keys(table).find((k) => table[k] === n) ?? null;
 
-// Every picture in the text, each with its caption, size and side. The
-// switches rewrite that picture's line in the text ({small left} after it), so
-// nobody has to type the braces. A full-width picture has no side to pick.
+// One picture as it will stand in the article, to be moved and sized by hand.
+// The dashed box is the article's text column. Dragging the picture slides it
+// sideways through the room beside it (it catches at the left edge, the middle
+// and the right edge); dragging the corner handle makes it wider or narrower.
+// The handle sits on the corner that is free to move: bottom right, or bottom
+// left once the picture stands in the right half. Every move rewrites that
+// picture's line in the text through `onChange`. Touch works the same way,
+// and an up or down swipe still scrolls the page.
+function PictureStage({ p, onChange }) {
+  const stage = useRef(null);
+  const drag = useRef(null);
+  const handleLeft = p.x > 50;
+
+  const start = (mode) => (e) => {
+    if (e.button != null && e.button !== 0) return;
+    const box = stage.current?.getBoundingClientRect();
+    const fig = stage.current?.querySelector("figure")?.getBoundingClientRect();
+    if (!box || !fig) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* a pointer the browser no longer knows: the drag still works while it stays over the picture */
+    }
+    drag.current = { mode, from: e.clientX, box: box.width, fig: fig.width, left: fig.left - box.left, x: p.x, handleLeft };
+  };
+  const move = (e) => {
+    const d = drag.current;
+    if (!d || !d.box) return;
+    const dx = e.clientX - d.from;
+    if (d.mode === "size") {
+      // How far the free corner travels per percent of width depends on where
+      // the picture stands, so the corner stays under the pointer.
+      const reach = d.handleLeft ? -(d.x / 100) : 1 - d.x / 100;
+      let width = ((d.fig + dx / reach) / d.box) * 100;
+      if (width > 97) width = 100;
+      onChange({ width });
+    } else {
+      const room = d.box - d.fig;
+      if (room < 4) return;
+      let x = ((d.left + dx) / room) * 100;
+      for (const stop of [0, 50, 100]) if (Math.abs(x - stop) < 3) x = stop;
+      onChange({ x });
+    }
+  };
+  const end = () => {
+    drag.current = null;
+  };
+  const grab = (mode) => ({ onPointerDown: start(mode), onPointerMove: move, onPointerUp: end, onPointerCancel: end });
+
+  return (
+    <div ref={stage} className="rounded-xl border border-dashed border-border">
+      <NewsPicture
+        src={p.src}
+        alt={p.alt}
+        width={p.width}
+        x={p.x}
+        frame={p.frame}
+        figureClassName={`select-none touch-pan-y ${p.width < 100 ? "cursor-grab active:cursor-grabbing" : ""}`}
+        figureProps={p.width < 100 ? grab("move") : undefined}
+      >
+        <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+          {p.width}%
+        </span>
+        <span
+          {...grab("size")}
+          role="slider"
+          tabIndex={0}
+          aria-label="Picture width"
+          aria-valuemin={PICTURE_MIN_WIDTH}
+          aria-valuemax={100}
+          aria-valuenow={p.width}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft" || e.key === "ArrowDown") onChange({ width: p.width - 5 });
+            else if (e.key === "ArrowRight" || e.key === "ArrowUp") onChange({ width: p.width + 5 });
+            else return;
+            e.preventDefault();
+          }}
+          className={`absolute bottom-0 flex h-9 w-9 touch-none items-center justify-center bg-brand text-ink ${
+            handleLeft ? "left-0 cursor-nesw-resize rounded-tr-lg" : "right-0 cursor-nwse-resize rounded-tl-lg"
+          }`}
+        >
+          <MoveDiagonal2 className={`h-4 w-4 ${handleLeft ? "-scale-x-100" : ""}`} aria-hidden="true" />
+        </span>
+      </NewsPicture>
+    </div>
+  );
+}
+
+// Every picture in the text, each shown as it will stand in the article and
+// worked by hand (PictureStage), with its caption, quick picks for the usual
+// sizes and sides, and the frame switch underneath. All of it rewrites that
+// picture's line in the text ({small left}, {55% x30}), so nobody has to type
+// the braces. A full-width picture has no side to pick.
 function PictureControls({ body, onChange }) {
   const pictures = newsPictures(body);
   if (!pictures.length) return null;
@@ -417,40 +510,43 @@ function PictureControls({ body, onChange }) {
   return (
     <div className="mt-3 rounded-xl border border-border bg-surface2/40 p-3">
       <div className="font-mono text-[11px] font-bold uppercase tracking-widest text-eyebrow">Pictures in this article</div>
-      <ul className="mt-2 space-y-3">
+      <p className="mt-1 text-xs text-light">Drag a picture to move it sideways, drag its pink corner to make it bigger or smaller. The dashed box is the width of the text.</p>
+      <ul className="mt-3 space-y-5">
         {pictures.map((p) => (
-          <li key={p.line} className="flex flex-wrap items-center gap-3">
-            <img src={p.src} alt="" className="h-14 w-20 shrink-0 rounded-md border border-border object-cover" />
-            <input
-              className="input min-w-[10rem] flex-1 py-1.5 text-sm"
-              value={p.alt}
-              onChange={(e) => change(p.line, { alt: e.target.value })}
-              placeholder="Caption (optional)"
-              aria-label="Picture caption"
-            />
-            <SlidingTabs
-              items={PICTURE_SIZES.map((s) => ({ key: s, label: SIZE_LABEL[s] }))}
-              value={p.size}
-              onChange={(size) => change(p.line, { size })}
-              {...PICTURE_TABS}
-            />
-            {p.size !== "full" && (
+          <li key={p.line} className="space-y-2">
+            <PictureStage p={p} onChange={(what) => change(p.line, what)} />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="input min-w-[10rem] flex-1 py-1.5 text-sm"
+                value={p.alt}
+                onChange={(e) => change(p.line, { alt: e.target.value })}
+                placeholder="Caption (optional)"
+                aria-label="Picture caption"
+              />
               <SlidingTabs
-                items={PICTURE_ALIGNS.map((a) => ({ key: a, label: ALIGN_LABEL[a] }))}
-                value={p.align}
-                onChange={(align) => change(p.line, { align })}
+                items={Object.keys(PICTURE_SIZES).map((s) => ({ key: s, label: SIZE_LABEL[s] }))}
+                value={presetOf(PICTURE_SIZES, p.width)}
+                onChange={(s) => change(p.line, { width: PICTURE_SIZES[s] })}
                 {...PICTURE_TABS}
               />
-            )}
-            <SlidingTabs
-              items={[
-                { key: "on", label: "Frame" },
-                { key: "off", label: "No frame" },
-              ]}
-              value={p.frame ? "on" : "off"}
-              onChange={(v) => change(p.line, { frame: v === "on" })}
-              {...PICTURE_TABS}
-            />
+              {p.width < 100 && (
+                <SlidingTabs
+                  items={Object.keys(PICTURE_SIDES).map((a) => ({ key: a, label: SIDE_LABEL[a] }))}
+                  value={presetOf(PICTURE_SIDES, p.x)}
+                  onChange={(a) => change(p.line, { x: PICTURE_SIDES[a] })}
+                  {...PICTURE_TABS}
+                />
+              )}
+              <SlidingTabs
+                items={[
+                  { key: "on", label: "Frame" },
+                  { key: "off", label: "No frame" },
+                ]}
+                value={p.frame ? "on" : "off"}
+                onChange={(v) => change(p.line, { frame: v === "on" })}
+                {...PICTURE_TABS}
+              />
+            </div>
           </li>
         ))}
       </ul>

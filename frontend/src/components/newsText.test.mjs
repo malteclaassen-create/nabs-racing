@@ -82,34 +82,45 @@ test("[jump buttons] marks where the row goes", () => {
   assert.deepEqual(newsSections(blocks), [{ index: 4, title: "A" }]);
 });
 
-test("a picture's size and position come from the braces after it", () => {
+test("a picture's width and place come from the braces after it", () => {
   const img = (text) => parseNewsText(text)[0];
+  const at = (opts) => {
+    const { type, src, alt, ...rest } = img(`![](/api/uploads/news/a.jpg)${opts}`);
+    return rest;
+  };
   assert.deepEqual(img("![Start](/api/uploads/news/a.jpg)"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "Start" });
-  assert.deepEqual(img("![Start](/api/uploads/news/a.jpg){small left}"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "Start", size: "small", align: "left" });
-  assert.deepEqual(img("![](/api/uploads/news/a.jpg) {Right, MEDIUM}"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "", size: "medium", align: "right" });
-  assert.deepEqual(img("![](/api/uploads/news/a.jpg){large}"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "", size: "large" });
+  assert.deepEqual(at("{small left}"), { width: 40, x: 0 });
+  assert.deepEqual(at(" {Right, MEDIUM}"), { width: 60, x: 100 });
+  assert.deepEqual(at("{large}"), { width: 80 });
+  // Any width and place as numbers, kept inside what makes sense.
+  assert.deepEqual(at("{55% x30}"), { width: 55, x: 30 });
+  assert.deepEqual(at("{3% x400}"), { width: 15, x: 100 });
   // Full width has no side, and words nobody knows change nothing.
-  assert.deepEqual(img("![](/api/uploads/news/a.jpg){full left huge}"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "" });
+  assert.deepEqual(at("{full left huge}"), {});
 });
 
 test("the editor finds the pictures and rewrites one line", () => {
   const text = "Intro\n\n![One](/api/uploads/news/a.jpg)\n\ntext\n\n![Two](/api/uploads/news/b.jpg){medium right}";
+  const line = (t, n) => t.split("\n")[n];
   assert.deepEqual(newsPictures(text), [
-    { line: 2, src: "/api/uploads/news/a.jpg", alt: "One", size: "full", align: "center", frame: true },
-    { line: 6, src: "/api/uploads/news/b.jpg", alt: "Two", size: "medium", align: "right", frame: true },
+    { line: 2, src: "/api/uploads/news/a.jpg", alt: "One", width: 100, x: 50, frame: true },
+    { line: 6, src: "/api/uploads/news/b.jpg", alt: "Two", width: 60, x: 100, frame: true },
   ]);
-  // The frame is on unless the picture says {noframe}, and it survives the other switches.
+  // Round numbers are written as their word, anything else as the number.
+  assert.equal(line(setNewsPicture(text, 2, { width: 40 }), 2), "![One](/api/uploads/news/a.jpg){small}");
+  assert.equal(line(setNewsPicture(text, 2, { width: 47.6, x: 22 }), 2), "![One](/api/uploads/news/a.jpg){48% x22}");
+  assert.equal(line(setNewsPicture(text, 6, { x: 0 }), 6), "![Two](/api/uploads/news/b.jpg){medium left}");
+  assert.equal(line(setNewsPicture(text, 6, { width: 100 }), 6), "![Two](/api/uploads/news/b.jpg)");
+  assert.equal(line(setNewsPicture(text, 6, { width: 5 }), 6), "![Two](/api/uploads/news/b.jpg){15% right}");
+  assert.equal(line(setNewsPicture(text, 2, { alt: "The [start]" }), 2), "![The start](/api/uploads/news/a.jpg)");
+  assert.equal(setNewsPicture(text, 0, { width: 40 }), text);
+  // The frame is on unless the picture says {noframe}, and it survives the other changes.
   assert.equal(parseNewsText("![](/api/uploads/news/a.jpg){noframe}")[0].frame, false);
   assert.equal(parseNewsText("![](/api/uploads/news/a.jpg){small}")[0].frame, undefined);
   const off = setNewsPicture(text, 2, { frame: false });
-  assert.equal(off.split("\n")[2], "![One](/api/uploads/news/a.jpg){noframe}");
-  assert.equal(setNewsPicture(off, 2, { size: "small", align: "left" }).split("\n")[2], "![One](/api/uploads/news/a.jpg){small left noframe}");
-  assert.equal(setNewsPicture(off, 2, { frame: true }).split("\n")[2], "![One](/api/uploads/news/a.jpg)");
-  assert.equal(setNewsPicture(text, 2, { size: "small" }).split("\n")[2], "![One](/api/uploads/news/a.jpg){small}");
-  assert.equal(setNewsPicture(text, 6, { align: "left" }).split("\n")[6], "![Two](/api/uploads/news/b.jpg){medium left}");
-  assert.equal(setNewsPicture(text, 6, { size: "full" }).split("\n")[6], "![Two](/api/uploads/news/b.jpg)");
-  assert.equal(setNewsPicture(text, 2, { alt: "The [start]" }).split("\n")[2], "![The start](/api/uploads/news/a.jpg)");
-  assert.equal(setNewsPicture(text, 0, { size: "small" }), text);
+  assert.equal(line(off, 2), "![One](/api/uploads/news/a.jpg){noframe}");
+  assert.equal(line(setNewsPicture(off, 2, { width: 40, x: 0 }), 2), "![One](/api/uploads/news/a.jpg){small left noframe}");
+  assert.equal(line(setNewsPicture(off, 2, { frame: true }), 2), "![One](/api/uploads/news/a.jpg)");
 });
 
 const DRIVERS = [

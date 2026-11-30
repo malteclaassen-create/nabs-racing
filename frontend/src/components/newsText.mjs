@@ -14,7 +14,8 @@
 //   > a quote
 //   ![a caption](https://… or /api/uploads/…)   a picture on its own line
 //   ![a caption](…){small left}   the same, smaller and to one side: small,
-//     medium, large or full, and left, center or right
+//     medium, large or full, and left, center or right; or any width and
+//     place as numbers, {55% x30}, which is what dragging in the editor writes
 //   A driver's name anywhere in the text becomes a link to their page by
 //   itself (linkDriverNames), the writer types nothing extra.
 //
@@ -74,14 +75,29 @@ const IMAGE_LINE = /^!\[([^\]]*)\]\(([^)\s]+)\)(?:\s*\{([^}]*)\})?$/;
 // on. Nothing in braces is the picture as it always was: full width. Every
 // picture wears the site's frame in the league's colour; {noframe} takes it
 // off for that one picture.
-export const PICTURE_SIZES = ["small", "medium", "large", "full"];
-export const PICTURE_ALIGNS = ["left", "center", "right"];
+//
+// The words are shorthands for numbers the editor's mouse can set freely:
+// a width in percent of the text column ({55%}), and where the picture stands
+// in the room left beside it, from x0 (hard left) to x100 (hard right).
+export const PICTURE_SIZES = { small: 40, medium: 60, large: 80, full: 100 };
+export const PICTURE_SIDES = { left: 0, center: 50, right: 100 };
+export const PICTURE_MIN_WIDTH = 15;
+
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(n))));
 
 function pictureOptions(raw) {
-  const words = String(raw || "").toLowerCase().split(/[\s,]+/);
-  const size = PICTURE_SIZES.find((s) => words.includes(s)) || "full";
-  const align = PICTURE_ALIGNS.find((a) => words.includes(a) || (a === "center" && words.includes("centre"))) || "center";
-  return { size, align, frame: !words.includes("noframe") };
+  const words = String(raw || "").toLowerCase().split(/[\s,]+/).filter(Boolean);
+  let width = 100;
+  let x = 50;
+  for (const w of words) {
+    let m;
+    if (w in PICTURE_SIZES) width = PICTURE_SIZES[w];
+    else if (w in PICTURE_SIDES) x = PICTURE_SIDES[w];
+    else if (w === "centre") x = 50;
+    else if ((m = w.match(/^(\d{1,3})%$/))) width = clamp(m[1], PICTURE_MIN_WIDTH, 100);
+    else if ((m = w.match(/^x(\d{1,3})$/))) x = clamp(m[1], 0, 100);
+  }
+  return { width, x: width === 100 ? 50 : x, frame: !words.includes("noframe") };
 }
 
 // Blocks: { type: "h2" | "h3" | "p" | "quote" | "ul" | "ol" | "img" | "jump" | "menu", … }.
@@ -117,10 +133,10 @@ export function parseNewsText(src) {
       const src2 = safeImageSrc(m[2]);
       if (src2) {
         // Only what differs from the plain picture is written on the block.
-        const { size, align, frame } = pictureOptions(m[3]);
+        const { width, x, frame } = pictureOptions(m[3]);
         const block = { type: "img", src: src2, alt: m[1] };
-        if (size !== "full") block.size = size;
-        if (size !== "full" && align !== "center") block.align = align;
+        if (width !== 100) block.width = width;
+        if (x !== 50) block.x = x;
         if (!frame) block.frame = false;
         blocks.push(block);
       }
@@ -176,8 +192,8 @@ export function newsSections(blocks) {
 
 // --- pictures in the editor --------------------------------------------------
 
-// The pictures in a text, for the editor's controls: [{ line, src, alt, size,
-// align }], where `line` is the picture's line in the text.
+// The pictures in a text, for the editor's controls: [{ line, src, alt, width,
+// x, frame }], where `line` is the picture's line in the text.
 export function newsPictures(text) {
   const out = [];
   String(text || "")
@@ -199,13 +215,15 @@ export function setNewsPicture(text, line, change) {
   const m = lines[line]?.trim().match(IMAGE_LINE);
   if (!m) return String(text || "");
   const now = pictureOptions(m[3]);
-  const size = PICTURE_SIZES.includes(change?.size) ? change.size : now.size;
-  const align = PICTURE_ALIGNS.includes(change?.align) ? change.align : now.align;
+  const width = Number.isFinite(Number(change?.width)) && change?.width != null ? clamp(change.width, PICTURE_MIN_WIDTH, 100) : now.width;
+  const x = Number.isFinite(Number(change?.x)) && change?.x != null ? clamp(change.x, 0, 100) : now.x;
   const alt = change?.alt != null ? String(change.alt).replace(/[[\]\n]/g, "") : m[1];
   const frame = typeof change?.frame === "boolean" ? change.frame : now.frame;
+  // The shorthand word where the number has one, so the text reads easily.
+  const nameOf = (table, n) => Object.keys(table).find((k) => table[k] === n);
   const words = [];
-  if (size !== "full") words.push(size);
-  if (size !== "full" && align !== "center") words.push(align);
+  if (width !== 100) words.push(nameOf(PICTURE_SIZES, width) || `${width}%`);
+  if (width !== 100 && x !== 50) words.push(nameOf(PICTURE_SIDES, x) || `x${x}`);
   if (!frame) words.push("noframe");
   lines[line] = `![${alt}](${m[2]})${words.length ? `{${words.join(" ")}}` : ""}`;
   return lines.join("\n");

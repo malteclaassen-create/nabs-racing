@@ -9,15 +9,35 @@ import { linkDriverNames, parseNewsText, newsSections } from "./newsText.mjs";
 // from the top to that place. Driver names in the text (`drivers`, a list of
 // { name, href }) are links to that driver's page.
 
-// A picture's size as a share of the text column. On a phone the column is
-// narrow already, so no picture goes below 14rem there (or the column, if
-// that is narrower still).
-const PICTURE_WIDTH = {
-  small: "w-[40%] min-w-[min(100%,14rem)]",
-  medium: "w-[60%] min-w-[min(100%,14rem)]",
-  large: "w-[80%] min-w-[min(100%,14rem)]",
-};
-const PICTURE_SIDE = { left: "mr-auto", right: "ml-auto" };
+// A picture in the text column: `width` percent of the column wide, standing
+// `x` percent of the way across the room left beside it (0 hard left, 100
+// hard right). Two spacers share that room, so a picture that a phone's narrow
+// column forces wider than its share (none goes below 14rem) still fits. It
+// wears the frame in the league's colour unless `frame` is off. The editor
+// draws its pictures with this too and hangs its mouse handles on the figure
+// (`figureProps`), and lays `children` over the image itself.
+export function NewsPicture({ id, src, alt, width = 100, x = 50, frame = true, figureProps, figureClassName = "", children }) {
+  const narrow = width < 100;
+  return (
+    <div id={id} className="flex">
+      {narrow && <span aria-hidden="true" style={{ flexGrow: x }} />}
+      <figure
+        {...figureProps}
+        style={narrow ? { width: `${width}%` } : undefined}
+        className={`shrink-0 overflow-hidden rounded-xl ${narrow ? "min-w-[min(100%,14rem)]" : "w-full"} ${
+          frame ? "border-2 border-brand" : "border border-border"
+        } ${figureClassName}`}
+      >
+        <div className="relative">
+          <img src={src} alt={alt} loading="lazy" draggable={false} className="block w-full object-cover" />
+          {children}
+        </div>
+        {alt && <figcaption className={`px-3 py-2 text-xs text-light ${frame ? "border-t-2 border-brand" : ""}`}>{alt}</figcaption>}
+      </figure>
+      {narrow && <span aria-hidden="true" style={{ flexGrow: 100 - x }} />}
+    </div>
+  );
+}
 
 function jumpTo(id) {
   const el = document.getElementById(id);
@@ -131,18 +151,7 @@ export default function NewsBody({ text, drivers }) {
               </blockquote>
             );
           case "img":
-            return (
-              <figure
-                key={i}
-                id={id}
-                className={`overflow-hidden rounded-xl ${b.frame === false ? "border border-border" : "border-2 border-brand"} ${PICTURE_WIDTH[b.size] || ""} ${PICTURE_SIDE[b.align] || (b.size ? "mx-auto" : "")}`}
-              >
-                <img src={b.src} alt={b.alt} loading="lazy" className="w-full object-cover" />
-                {b.alt && (
-                  <figcaption className={`px-3 py-2 text-xs text-light ${b.frame === false ? "" : "border-t-2 border-brand"}`}>{b.alt}</figcaption>
-                )}
-              </figure>
-            );
+            return <NewsPicture key={i} id={id} src={b.src} alt={b.alt} width={b.width} x={b.x} frame={b.frame !== false} />;
           default:
             return (
               <p key={i} id={id}>
