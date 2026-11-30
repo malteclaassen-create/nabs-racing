@@ -115,7 +115,18 @@ import {
 
 const router = Router();
 const NEWS_DIR = join(UPLOADS_DIR, "news");
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
+const PICTURE_MAX_MB = 8;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: PICTURE_MAX_MB * 1024 * 1024 } });
+// One picture per upload, and a picture over the limit is told the limit that
+// applies here (the site-wide answer names another one).
+function onePicture(req, res, next) {
+  upload.single("file")(req, res, (err) => {
+    if (err?.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: `That picture is too big. The limit is ${PICTURE_MAX_MB} MB.` });
+    }
+    next(err);
+  });
+}
 // The round an article is tied to, as the article page links it: which
 // series' results page, which round. null when there is none, it is gone, or
 // its season is not out yet (`showPrivate` for the desk).
@@ -611,7 +622,7 @@ router.post("/desk/race-reports", async (req, res, next) => {
   }
 });
 
-router.post("/desk/cover", upload.single("file"), async (req, res, next) => {
+router.post("/desk/cover", onePicture, async (req, res, next) => {
   try {
     const file = req.file;
     if (!file) return res.status(400).json({ error: "No file uploaded" });
