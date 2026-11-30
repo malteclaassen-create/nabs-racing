@@ -9,6 +9,16 @@ import { linkDriverNames, parseNewsText, newsSections } from "./newsText.mjs";
 // from the top to that place. Driver names in the text (`drivers`, a list of
 // { name, href }) are links to that driver's page.
 
+// A picture's size as a share of the text column. On a phone the column is
+// narrow already, so no picture goes below 14rem there (or the column, if
+// that is narrower still).
+const PICTURE_WIDTH = {
+  small: "w-[40%] min-w-[min(100%,14rem)]",
+  medium: "w-[60%] min-w-[min(100%,14rem)]",
+  large: "w-[80%] min-w-[min(100%,14rem)]",
+};
+const PICTURE_SIDE = { left: "mr-auto", right: "ml-auto" };
+
 function jumpTo(id) {
   const el = document.getElementById(id);
   if (!el) return;
@@ -122,7 +132,11 @@ export default function NewsBody({ text, drivers }) {
             );
           case "img":
             return (
-              <figure key={i} id={id} className="overflow-hidden rounded-xl border border-border">
+              <figure
+                key={i}
+                id={id}
+                className={`overflow-hidden rounded-xl border border-border ${PICTURE_WIDTH[b.size] || ""} ${PICTURE_SIDE[b.align] || (b.size ? "mx-auto" : "")}`}
+              >
                 <img src={b.src} alt={b.alt} loading="lazy" className="w-full object-cover" />
                 {b.alt && <figcaption className="px-3 py-2 text-xs text-light">{b.alt}</figcaption>}
               </figure>

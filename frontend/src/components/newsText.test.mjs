@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { linkDriverNames, newsSections, parseInline, parseNewsText, safeHref, safeImageSrc } from "./newsText.mjs";
+import { linkDriverNames, newsPictures, newsSections, setNewsPicture, parseInline, parseNewsText, safeHref, safeImageSrc } from "./newsText.mjs";
 
 test("inline bold, italic and links", () => {
   assert.deepEqual(parseInline("A **big** *win* at [Spa](/s/nabs/races)"), [
@@ -80,6 +80,29 @@ test("[jump buttons] marks where the row goes", () => {
   const blocks = parseNewsText("intro\n\n[Jump buttons]\n\n[jump: A]\n[jump buttons]\ntext");
   assert.deepEqual(blocks.map((b) => b.type), ["p", "menu", "jump", "menu", "p"]);
   assert.deepEqual(newsSections(blocks), [{ index: 4, title: "A" }]);
+});
+
+test("a picture's size and position come from the braces after it", () => {
+  const img = (text) => parseNewsText(text)[0];
+  assert.deepEqual(img("![Start](/api/uploads/news/a.jpg)"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "Start" });
+  assert.deepEqual(img("![Start](/api/uploads/news/a.jpg){small left}"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "Start", size: "small", align: "left" });
+  assert.deepEqual(img("![](/api/uploads/news/a.jpg) {Right, MEDIUM}"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "", size: "medium", align: "right" });
+  assert.deepEqual(img("![](/api/uploads/news/a.jpg){large}"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "", size: "large" });
+  // Full width has no side, and words nobody knows change nothing.
+  assert.deepEqual(img("![](/api/uploads/news/a.jpg){full left huge}"), { type: "img", src: "/api/uploads/news/a.jpg", alt: "" });
+});
+
+test("the editor finds the pictures and rewrites one line", () => {
+  const text = "Intro\n\n![One](/api/uploads/news/a.jpg)\n\ntext\n\n![Two](/api/uploads/news/b.jpg){medium right}";
+  assert.deepEqual(newsPictures(text), [
+    { line: 2, src: "/api/uploads/news/a.jpg", alt: "One", size: "full", align: "center" },
+    { line: 6, src: "/api/uploads/news/b.jpg", alt: "Two", size: "medium", align: "right" },
+  ]);
+  assert.equal(setNewsPicture(text, 2, { size: "small" }).split("\n")[2], "![One](/api/uploads/news/a.jpg){small}");
+  assert.equal(setNewsPicture(text, 6, { align: "left" }).split("\n")[6], "![Two](/api/uploads/news/b.jpg){medium left}");
+  assert.equal(setNewsPicture(text, 6, { size: "full" }).split("\n")[6], "![Two](/api/uploads/news/b.jpg)");
+  assert.equal(setNewsPicture(text, 2, { alt: "The [start]" }).split("\n")[2], "![The start](/api/uploads/news/a.jpg)");
+  assert.equal(setNewsPicture(text, 0, { size: "small" }), text);
 });
 
 const DRIVERS = [

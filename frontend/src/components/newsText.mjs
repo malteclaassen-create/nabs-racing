@@ -13,6 +13,8 @@
 //   - a list / 1. a numbered list
 //   > a quote
 //   ![a caption](https://… or /api/uploads/…)   a picture on its own line
+//   ![a caption](…){small left}   the same, smaller and to one side: small,
+//     medium, large or full, and left, center or right
 //   A driver's name anywhere in the text becomes a link to their page by
 //   itself (linkDriverNames), the writer types nothing extra.
 //
@@ -64,7 +66,21 @@ export function parseInline(text) {
 
 const JUMP_LINE = /^\[jump:\s*([^\]]+?)\s*\]$/i;
 const MENU_LINE = /^\[jump buttons\]$/i;
-const IMAGE_LINE = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+const IMAGE_LINE = /^!\[([^\]]*)\]\(([^)\s]+)\)(?:\s*\{([^}]*)\})?$/;
+
+// How a picture sits in the article, written in braces after it:
+//   ![caption](address){small left}
+// Sizes are a share of the text column, positions say which side it stands
+// on. Nothing in braces is the picture as it always was: full width.
+export const PICTURE_SIZES = ["small", "medium", "large", "full"];
+export const PICTURE_ALIGNS = ["left", "center", "right"];
+
+function pictureOptions(raw) {
+  const words = String(raw || "").toLowerCase().split(/[\s,]+/);
+  const size = PICTURE_SIZES.find((s) => words.includes(s)) || "full";
+  const align = PICTURE_ALIGNS.find((a) => words.includes(a) || (a === "center" && words.includes("centre"))) || "center";
+  return { size, align };
+}
 
 // Blocks: { type: "h2" | "h3" | "p" | "quote" | "ul" | "ol" | "img" | "jump" | "menu", … }.
 // A jump block draws nothing itself: it names a button and marks the place.
@@ -97,7 +113,14 @@ export function parseNewsText(src) {
     } else if ((m = t.match(IMAGE_LINE))) {
       close();
       const src2 = safeImageSrc(m[2]);
-      if (src2) blocks.push({ type: "img", src: src2, alt: m[1] });
+      if (src2) {
+        // Only what differs from the plain picture is written on the block.
+        const { size, align } = pictureOptions(m[3]);
+        const block = { type: "img", src: src2, alt: m[1] };
+        if (size !== "full") block.size = size;
+        if (size !== "full" && align !== "center") block.align = align;
+        blocks.push(block);
+      }
     } else if ((m = t.match(/^>\s?(.*)$/))) {
       const prev = blocks[blocks.length - 1];
       if (para && prev?.type === "quote") prev.lines.push(parseInline(m[1]));
@@ -146,6 +169,39 @@ export function newsSections(blocks) {
     if (title) out.push({ index, title });
   });
   return out.length >= 2 ? out : [];
+}
+
+// --- pictures in the editor --------------------------------------------------
+
+// The pictures in a text, for the editor's controls: [{ line, src, alt, size,
+// align }], where `line` is the picture's line in the text.
+export function newsPictures(text) {
+  const out = [];
+  String(text || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .forEach((raw, line) => {
+      const m = raw.trim().match(IMAGE_LINE);
+      const src = m && safeImageSrc(m[2]);
+      if (src) out.push({ line, src, alt: m[1], ...pictureOptions(m[3]) });
+    });
+  return out;
+}
+
+// The text with the picture on `line` rewritten: a new caption, size or
+// position (whatever `change` names). A full-width picture carries no braces,
+// and its position says nothing, so the text stays as plain as it can.
+export function setNewsPicture(text, line, change) {
+  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  const m = lines[line]?.trim().match(IMAGE_LINE);
+  if (!m) return String(text || "");
+  const now = pictureOptions(m[3]);
+  const size = PICTURE_SIZES.includes(change?.size) ? change.size : now.size;
+  const align = PICTURE_ALIGNS.includes(change?.align) ? change.align : now.align;
+  const alt = change?.alt != null ? String(change.alt).replace(/[[\]\n]/g, "") : m[1];
+  const opts = size === "full" ? "" : `{${size}${align === "center" ? "" : ` ${align}`}}`;
+  lines[line] = `![${alt}](${m[2]})${opts}`;
+  return lines.join("\n");
 }
 
 // --- driver names ------------------------------------------------------------

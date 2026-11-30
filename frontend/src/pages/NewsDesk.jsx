@@ -6,6 +6,7 @@ import { useApi } from "../hooks/useApi.js";
 import { ErrorBox, Notice, Spinner, CardHead, EmptyState } from "../components/ui.jsx";
 import SlidingTabs from "../components/SlidingTabs.jsx";
 import NewsBody from "../components/NewsBody.jsx";
+import { PICTURE_ALIGNS, PICTURE_SIZES, newsPictures, setNewsPicture } from "../components/newsText.mjs";
 import { useUnsavedGuard, UnsavedHint } from "../hooks/useUnsavedGuard.js";
 import { useSpecificTitle } from "../utils/pageTitle.js";
 import { fmtStamp } from "../utils/format.js";
@@ -348,7 +349,7 @@ const FORMAT_HELP = [
   ["A driver's name", "links to their page by itself, nothing to type. Check it in the preview"],
   ["- item", "a list (1. for numbered)"],
   ["> words", "a quote"],
-  ["![caption](picture address)", "a picture on its own line"],
+  ["![caption](picture address)", "a picture on its own line. Its caption, size and side are set under the text box"],
 ];
 
 const EMPTY = { title: "", summary: "", body: "", category: "RACES", raceId: "", coverUrl: "", status: "DRAFT" };
@@ -395,6 +396,56 @@ function RacePicker({ value, onChange, locked }) {
         </optgroup>
       ))}
     </select>
+  );
+}
+
+const SIZE_LABEL = { small: "Small", medium: "Medium", large: "Large", full: "Full" };
+const ALIGN_LABEL = { left: "Left", center: "Centre", right: "Right" };
+const PICTURE_TABS = {
+  wrapClassName: "inline-flex rounded-lg border border-border bg-surface2/60 p-0.5",
+  btnClassName: "px-2.5 py-1 text-xs",
+  pillClassName: "rounded-md bg-brand shadow",
+};
+
+// Every picture in the text, each with its caption, size and side. The
+// switches rewrite that picture's line in the text ({small left} after it), so
+// nobody has to type the braces. A full-width picture has no side to pick.
+function PictureControls({ body, onChange }) {
+  const pictures = newsPictures(body);
+  if (!pictures.length) return null;
+  const change = (line, what) => onChange(setNewsPicture(body, line, what));
+  return (
+    <div className="mt-3 rounded-xl border border-border bg-surface2/40 p-3">
+      <div className="font-mono text-[11px] font-bold uppercase tracking-widest text-eyebrow">Pictures in this article</div>
+      <ul className="mt-2 space-y-3">
+        {pictures.map((p) => (
+          <li key={p.line} className="flex flex-wrap items-center gap-3">
+            <img src={p.src} alt="" className="h-14 w-20 shrink-0 rounded-md border border-border object-cover" />
+            <input
+              className="input min-w-[10rem] flex-1 py-1.5 text-sm"
+              value={p.alt}
+              onChange={(e) => change(p.line, { alt: e.target.value })}
+              placeholder="Caption (optional)"
+              aria-label="Picture caption"
+            />
+            <SlidingTabs
+              items={PICTURE_SIZES.map((s) => ({ key: s, label: SIZE_LABEL[s] }))}
+              value={p.size}
+              onChange={(size) => change(p.line, { size })}
+              {...PICTURE_TABS}
+            />
+            {p.size !== "full" && (
+              <SlidingTabs
+                items={PICTURE_ALIGNS.map((a) => ({ key: a, label: ALIGN_LABEL[a] }))}
+                value={p.align}
+                onChange={(align) => change(p.line, { align })}
+                {...PICTURE_TABS}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -710,6 +761,7 @@ function Editor({ id }) {
               placeholder="Write the story…"
               aria-label="Article text"
             />
+            <PictureControls body={form.body} onChange={(body) => setForm((f) => ({ ...f, body }))} />
             <details className="mt-2 text-xs text-light">
               <summary className="cursor-pointer font-semibold">Formatting</summary>
               <ul className="mt-2 space-y-1">
