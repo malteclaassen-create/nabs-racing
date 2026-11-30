@@ -18,27 +18,64 @@ import { linkDriverNames, parseNewsText, newsSections } from "./newsText.mjs";
 // its mouse handling on the image (`imageProps`, `imageClassName`), lays its
 // handles over it (`children`) and puts a field to type in where the caption
 // stands (`caption`).
-export function NewsPicture({ id, src, alt, width = 100, x = 50, frame = true, imageProps, imageClassName = "", caption, children }) {
+//
+// Two more ways to stand:
+//   `wrap`     the writing after it flows beside it. The picture floats to
+//              its side (left when x is in the left half). Only from tablet
+//              width up: a phone's column is too narrow for both, so there
+//              the picture takes the full width and the text follows.
+//   `rowOf`    it is one of that many pictures side by side (PictureRow):
+//              its width is its share of the row, less its part of the gaps.
+export function NewsPicture({ id, src, alt, width = 100, x = 50, frame = true, wrap = false, rowOf = 0, imageProps, imageClassName = "", caption, children }) {
   const narrow = width < 100;
   const below = caption ?? (alt || null);
-  return (
-    <div id={id} className="flex">
-      {narrow && <span aria-hidden="true" style={{ flexGrow: x }} />}
+  const look = `overflow-hidden rounded-xl ${frame ? "border-2 border-brand" : "border border-border"}`;
+  const inside = (
+    <>
+      <div {...imageProps} className={`relative ${imageClassName}`}>
+        <img src={src} alt={alt} loading="lazy" draggable={false} className="block w-full object-cover" />
+        {children}
+      </div>
+      {below && (
+        <figcaption className={`text-xs text-light ${caption ? "" : "px-3 py-2"} ${frame ? "border-t-2 border-brand" : ""}`}>{below}</figcaption>
+      )}
+    </>
+  );
+  if (rowOf > 1) {
+    return (
+      <figure id={id} style={{ flex: `0 1 calc(${width}% - ${(ROW_GAP_REM * (rowOf - 1)) / rowOf}rem)` }} className={`min-w-0 ${look}`}>
+        {inside}
+      </figure>
+    );
+  }
+  if (wrap && narrow) {
+    return (
       <figure
-        style={narrow ? { width: `${width}%` } : undefined}
-        className={`shrink-0 overflow-hidden rounded-xl ${narrow ? "min-w-[min(100%,14rem)]" : "w-full"} ${
-          frame ? "border-2 border-brand" : "border border-border"
-        }`}
+        id={id}
+        style={{ "--picture-width": `${width}%` }}
+        className={`w-full sm:mb-2 sm:w-[var(--picture-width)] ${x > 50 ? "sm:float-right sm:ml-5" : "sm:float-left sm:mr-5"} ${look}`}
       >
-        <div {...imageProps} className={`relative ${imageClassName}`}>
-          <img src={src} alt={alt} loading="lazy" draggable={false} className="block w-full object-cover" />
-          {children}
-        </div>
-        {below && (
-          <figcaption className={`text-xs text-light ${caption ? "" : "px-3 py-2"} ${frame ? "border-t-2 border-brand" : ""}`}>{below}</figcaption>
-        )}
+        {inside}
+      </figure>
+    );
+  }
+  return (
+    <div id={id} data-picture-row className="clear-both flex">
+      {narrow && <span aria-hidden="true" style={{ flexGrow: x }} />}
+      <figure style={narrow ? { width: `${width}%` } : undefined} className={`shrink-0 ${narrow ? "min-w-[min(100%,14rem)]" : "w-full"} ${look}`}>
+        {inside}
       </figure>
       {narrow && <span aria-hidden="true" style={{ flexGrow: 100 - x }} />}
+    </div>
+  );
+}
+
+// Pictures side by side, in the middle of the column, tops level.
+const ROW_GAP_REM = 0.75;
+export function PictureRow({ id, children }) {
+  return (
+    <div id={id} data-picture-row className="clear-both flex items-start justify-center" style={{ gap: `${ROW_GAP_REM}rem` }}>
+      {children}
     </div>
   );
 }
@@ -114,7 +151,7 @@ export default function NewsBody({ text, drivers }) {
         </nav>
   );
   return (
-    <div className="space-y-5 text-[16px] leading-relaxed text-medium [&>*]:scroll-mt-28">
+    <div className="flow-root space-y-5 text-[16px] leading-relaxed text-medium [&>*]:scroll-mt-28">
       {!placed && menu}
       {blocks.map((b, i) => {
         const id = targets.has(i) ? anchor(i) : undefined;
@@ -122,10 +159,10 @@ export default function NewsBody({ text, drivers }) {
           case "jump":
             return null;
           case "menu":
-            return menu ? <div key={i}>{menu}</div> : null;
+            return menu ? <div key={i} className="clear-both">{menu}</div> : null;
           case "h2":
             return (
-              <h2 key={i} id={id} className="pt-2 font-display text-xl font-extrabold uppercase tracking-tight text-dark sm:text-2xl">
+              <h2 key={i} id={id} className="clear-both pt-2 font-display text-xl font-extrabold uppercase tracking-tight text-dark sm:text-2xl">
                 <Inline runs={b.inline} />
               </h2>
             );
@@ -139,7 +176,7 @@ export default function NewsBody({ text, drivers }) {
           case "ol": {
             const Tag = b.type;
             return (
-              <Tag key={i} id={id} className={`space-y-1.5 pl-6 ${b.type === "ol" ? "list-decimal" : "list-disc"}`}>
+              <Tag key={i} id={id} className={`flow-root space-y-1.5 pl-6 ${b.type === "ol" ? "list-decimal" : "list-disc"}`}>
                 {b.items.map((runs, j) => (
                   <li key={j}>
                     <Inline runs={runs} />
@@ -150,12 +187,20 @@ export default function NewsBody({ text, drivers }) {
           }
           case "quote":
             return (
-              <blockquote key={i} id={id} className="border-l-4 border-brand bg-surface2/60 px-4 py-3 italic text-dark">
+              <blockquote key={i} id={id} className="flow-root border-l-4 border-brand bg-surface2/60 px-4 py-3 italic text-dark">
                 <Lines lines={b.lines} />
               </blockquote>
             );
           case "img":
-            return <NewsPicture key={i} id={id} src={b.src} alt={b.alt} width={b.width} x={b.x} frame={b.frame !== false} />;
+            return <NewsPicture key={i} id={id} src={b.src} alt={b.alt} width={b.width} x={b.x} frame={b.frame !== false} wrap={b.wrap} />;
+          case "row":
+            return (
+              <PictureRow key={i} id={id}>
+                {b.items.map((p, j) => (
+                  <NewsPicture key={j} src={p.src} alt={p.alt} width={p.width} frame={p.frame !== false} rowOf={b.items.length} />
+                ))}
+              </PictureRow>
+            );
           default:
             return (
               <p key={i} id={id}>

@@ -350,6 +350,8 @@ const FORMAT_HELP = [
   ["- item", "a list (1. for numbered)"],
   ["> words", "a quote"],
   ["Insert picture", "the picture stands in the text. Drag it sideways, drag its pink corner for the size, type the caption under it"],
+  ["Two pictures side by side", "insert them one after the other with nothing written between, then make both small enough to fit one line (half the width each)"],
+  ["Text beside", "the button on a picture that is smaller than the text: the writing after it flows next to it. Preview shows how it reads"],
 ];
 
 const EMPTY = { title: "", summary: "", body: "", category: "RACES", raceId: "", coverUrl: "", status: "DRAFT" };

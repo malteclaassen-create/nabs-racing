@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { MoveDiagonal2, Trash2 } from "lucide-react";
-import { NewsPicture } from "./NewsBody.jsx";
-import { PICTURE_MIN_WIDTH, joinNewsBody, newsPictures, setNewsPicture, splitNewsBody } from "./newsText.mjs";
+import { NewsPicture, PictureRow } from "./NewsBody.jsx";
+import { PICTURE_MIN_WIDTH, fitsOneRow, joinNewsBody, newsPictures, setNewsPicture, splitNewsBody } from "./newsText.mjs";
 
 // The news desk's writing field. It reads like one text box, but the pictures
 // stand in it where they will stand in the article, at their real size, and
@@ -9,6 +9,12 @@ import { PICTURE_MIN_WIDTH, joinNewsBody, newsPictures, setNewsPicture, splitNew
 // make it bigger or smaller, type the caption under it, switch its frame, take
 // it out. No picture address shows and nobody types braces: every change
 // rewrites that picture's line in the article text (newsText.mjs) behind it.
+//
+// Two pictures put in one after the other, with nothing written between them,
+// jump side by side as soon as they are small enough to fit one line together
+// (two at half the width, three at a third), exactly as the article will show
+// them. "Text beside" on a picture lets the writing after it flow next to it
+// in the article; the Preview tab shows how that reads.
 //
 // The text is cut at its pictures (splitNewsBody) into pieces of writing with
 // a picture between each two. The pieces live here while somebody types, so a
@@ -72,17 +78,21 @@ function Writing({ value, onChange, onCaret, areaRef, placeholder, last }) {
 // it wider or narrower. The handle sits on the corner that is free to move:
 // bottom right, or bottom left once the picture stands in the right half.
 // Touch works the same way, and an up or down swipe still scrolls the page.
-function Picture({ p, onChange, onRemove }) {
+// One of several side by side (`rowOf`) keeps its place in the row: there is
+// only its size to change.
+function Picture({ p, onChange, onRemove, rowOf = 0 }) {
   const stage = useRef(null);
   const drag = useRef(null);
-  const handleLeft = p.x > 50;
+  const inRow = rowOf > 1;
+  const handleLeft = !inRow && p.x > 50;
+  const movable = !inRow && p.width < 100;
 
   const start = (mode) => (e) => {
     if (e.button != null && e.button !== 0) return;
     // The room the picture can use is the row it stands in, not the padded
     // strip around it.
     const figure = stage.current?.querySelector("figure");
-    const box = figure?.parentElement?.getBoundingClientRect();
+    const box = figure?.closest("[data-picture-row]")?.getBoundingClientRect();
     const fig = figure?.getBoundingClientRect();
     if (!box || !fig) return;
     e.preventDefault();
@@ -92,7 +102,7 @@ function Picture({ p, onChange, onRemove }) {
     } catch {
       /* a pointer the browser no longer knows: the drag still works while it stays over the picture */
     }
-    drag.current = { mode, from: e.clientX, box: box.width, fig: fig.width, left: fig.left - box.left, x: p.x, handleLeft };
+    drag.current = { mode, from: e.clientX, box: box.width, fig: fig.width, left: fig.left - box.left, x: p.x, handleLeft, inRow };
   };
   const move = (e) => {
     const d = drag.current;
@@ -101,7 +111,8 @@ function Picture({ p, onChange, onRemove }) {
     if (d.mode === "size") {
       // How far the free corner travels per percent of width depends on where
       // the picture stands, so the corner stays under the pointer.
-      const reach = d.handleLeft ? -(d.x / 100) : 1 - d.x / 100;
+      // A row stays in the middle, so its pictures grow to both sides.
+      const reach = d.inRow ? 0.5 : d.handleLeft ? -(d.x / 100) : 1 - d.x / 100;
       let width = ((d.fig + dx / reach) / d.box) * 100;
       if (width > 97) width = 100;
       onChange({ width });
@@ -122,15 +133,16 @@ function Picture({ p, onChange, onRemove }) {
   const chip = "rounded-md px-2 py-1 text-[11px] font-bold leading-none transition";
 
   return (
-    <div ref={stage} className="group/pic px-3 py-2">
+    <div ref={stage} className={inRow ? "contents" : "px-3 py-2"}>
       <NewsPicture
         src={p.src}
         alt={p.alt}
         width={p.width}
         x={p.x}
         frame={p.frame}
-        imageClassName={`select-none touch-pan-y ${p.width < 100 ? "cursor-grab active:cursor-grabbing" : ""}`}
-        imageProps={p.width < 100 ? grab("move") : undefined}
+        rowOf={rowOf}
+        imageClassName={`select-none touch-pan-y ${movable ? "cursor-grab active:cursor-grabbing" : ""}`}
+        imageProps={movable ? grab("move") : undefined}
         caption={
           <input
             value={p.alt}
@@ -141,7 +153,7 @@ function Picture({ p, onChange, onRemove }) {
           />
         }
       >
-        <div className="absolute right-2 top-2 flex items-center gap-1 rounded-lg bg-black/70 p-1" {...press}>
+        <div className="absolute right-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center justify-end gap-1 rounded-lg bg-black/70 p-1" {...press}>
           <span className="px-1.5 font-mono text-[11px] font-bold text-white" aria-hidden="true">
             {p.width}%
           </span>
@@ -154,6 +166,17 @@ function Picture({ p, onChange, onRemove }) {
           >
             Frame
           </button>
+          {movable && (
+            <button
+              type="button"
+              aria-pressed={p.wrap}
+              title={p.wrap ? "Text goes under this picture again" : "Let the text flow beside this picture (see Preview)"}
+              onClick={() => onChange({ wrap: !p.wrap })}
+              className={`${chip} ${p.wrap ? "bg-brand text-ink" : "bg-white/15 text-white hover:bg-white/25"}`}
+            >
+              Text beside
+            </button>
+          )}
           <button
             type="button"
             title="Take this picture out of the article"
@@ -253,6 +276,29 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
     caret.current = null;
   };
 
+  // Which pictures stand side by side: runs of pictures with nothing written
+  // between them, as long as they fit one line (the article's own rule,
+  // newsText.mjs). `rows` has each row under its first picture; `inRowWith`
+  // is everything else those rows swallow, the empty pieces between included.
+  const rows = new Map();
+  const inRowWith = new Set();
+  const pictureAt = (i) => (segs[i]?.type === "img" ? newsPictures(segs[i].line)[0] : null);
+  const joins = (p) => !!p && !p.wrap && p.width < 100;
+  for (let i = 0; i < segs.length; i++) {
+    if (!joins(pictureAt(i))) continue;
+    const row = [i];
+    while (!segs[row.at(-1) + 1]?.text?.trim() && joins(pictureAt(row.at(-1) + 2))) {
+      const next = row.at(-1) + 2;
+      if (!fitsOneRow([...row, next].map((j) => pictureAt(j).width))) break;
+      row.push(next);
+    }
+    if (row.length > 1) {
+      rows.set(row[0], row);
+      for (let j = row[0] + 1; j <= row.at(-1); j++) inRowWith.add(j);
+      i = row.at(-1);
+    }
+  }
+
   const lastIndex = segs.length - 1;
   return (
     <div
@@ -263,9 +309,19 @@ const NewsBodyEditor = forwardRef(function NewsBodyEditor({ value, onChange, pla
       }}
     >
       {segs.map((s, i) => {
+        if (inRowWith.has(i)) return null; // drawn with the row it belongs to
         if (s.type === "img") {
-          const p = newsPictures(s.line)[0];
-          return p ? <Picture key={i} p={p} onChange={(change) => setPicture(i, change)} onRemove={() => removePicture(i)} /> : null;
+          const row = rows.get(i) || [i];
+          const draw = (j) => {
+            const p = newsPictures(segs[j].line)[0];
+            return p ? <Picture key={j} p={p} rowOf={row.length} onChange={(change) => setPicture(j, change)} onRemove={() => removePicture(j)} /> : null;
+          };
+          if (row.length < 2) return draw(i);
+          return (
+            <div key={i} className="px-3 py-2">
+              <PictureRow>{row.map(draw)}</PictureRow>
+            </div>
+          );
         }
         return (
           <Writing

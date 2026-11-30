@@ -103,8 +103,8 @@ test("the editor finds the pictures and rewrites one line", () => {
   const text = "Intro\n\n![One](/api/uploads/news/a.jpg)\n\ntext\n\n![Two](/api/uploads/news/b.jpg){medium right}";
   const line = (t, n) => t.split("\n")[n];
   assert.deepEqual(newsPictures(text), [
-    { line: 2, src: "/api/uploads/news/a.jpg", alt: "One", width: 100, x: 50, frame: true },
-    { line: 6, src: "/api/uploads/news/b.jpg", alt: "Two", width: 60, x: 100, frame: true },
+    { line: 2, src: "/api/uploads/news/a.jpg", alt: "One", width: 100, x: 50, frame: true, wrap: false },
+    { line: 6, src: "/api/uploads/news/b.jpg", alt: "Two", width: 60, x: 100, frame: true, wrap: false },
   ]);
   // Round numbers are written as their word, anything else as the number.
   assert.equal(line(setNewsPicture(text, 2, { width: 40 }), 2), "![One](/api/uploads/news/a.jpg){small}");
@@ -139,6 +139,39 @@ test("the editor cuts a text at its pictures and puts it back together", () => {
   assert.equal(splitNewsBody("![x](javascript:alert(1))").length, 1);
   assert.deepEqual(splitNewsBody(""), [{ type: "text", text: "" }]);
   assert.equal(joinNewsBody([{ type: "text", text: "  \n" }, { type: "img", line: "![](/api/uploads/news/a.jpg)" }, { type: "text", text: "" }]), "![](/api/uploads/news/a.jpg)");
+});
+
+test("pictures one after the other stand side by side while they fit", () => {
+  const u = (n) => `![${n}](/api/uploads/news/${n}.jpg)`;
+  const types = (text) => parseNewsText(text).map((b) => (b.type === "row" ? `row${b.items.length}` : b.type));
+  assert.deepEqual(types(`${u("a")}{50%}\n\n${u("b")}{50%}`), ["row2"]);
+  assert.deepEqual(types(`${u("a")}{30%}\n${u("b")}{30%}\n${u("c")}{30%}`), ["row3"]);
+  // Too wide together, full width, or writing between them: each on its own.
+  assert.deepEqual(types(`${u("a")}{medium}\n${u("b")}{medium}`), ["img", "img"]);
+  assert.deepEqual(types(`${u("a")}{50%}\n${u("b")}`), ["img", "img"]);
+  assert.deepEqual(types(`${u("a")}{50%}\n\ntext\n\n${u("b")}{50%}`), ["img", "p", "img"]);
+  // Three that do not fit one line: the first two share one, the third starts the next.
+  assert.deepEqual(types(`${u("a")}{50%}\n${u("b")}{50%}\n${u("c")}{50%}\n${u("d")}{50%}`), ["row2", "row2"]);
+  // A picture with text beside it stays out of rows.
+  assert.deepEqual(types(`${u("a")}{small left wrap}\n${u("b")}{small}`), ["img", "img"]);
+});
+
+test("text beside a picture: the picture goes to one side", () => {
+  const img = (opts) => {
+    const { type, src, alt, ...rest } = parseNewsText(`![](/api/uploads/news/a.jpg)${opts}`)[0];
+    return rest;
+  };
+  assert.deepEqual(img("{small left wrap}"), { width: 40, x: 0, wrap: true });
+  assert.deepEqual(img("{small wrap}"), { width: 40, x: 0, wrap: true });
+  assert.deepEqual(img("{45% x80 wrap}"), { width: 45, x: 100, wrap: true });
+  // Full width leaves no room for text.
+  assert.deepEqual(img("{wrap}"), {});
+  const line = "![](/api/uploads/news/a.jpg){small}";
+  assert.equal(setNewsPicture(line, 0, { wrap: true }), "![](/api/uploads/news/a.jpg){small left wrap}");
+  assert.equal(setNewsPicture("![](/api/uploads/news/a.jpg){small x70}", 0, { wrap: true }), "![](/api/uploads/news/a.jpg){small right wrap}");
+  assert.equal(setNewsPicture("![](/api/uploads/news/a.jpg){small right wrap noframe}", 0, { wrap: false }), "![](/api/uploads/news/a.jpg){small right noframe}");
+  assert.equal(setNewsPicture("![](/api/uploads/news/a.jpg){small left wrap}", 0, { width: 100 }), "![](/api/uploads/news/a.jpg)");
+  assert.equal(newsPictures("![](/api/uploads/news/a.jpg){small right wrap}")[0].wrap, true);
 });
 
 const DRIVERS = [

@@ -16,6 +16,9 @@
 //   ![a caption](…){small left}   the same, smaller and to one side: small,
 //     medium, large or full, and left, center or right; or any width and
 //     place as numbers, {55% x30}, which is what dragging in the editor writes
+//   ![a caption](…){small left wrap}   the writing after it flows beside it
+//   Pictures one after the other with nothing written between them stand
+//   side by side while their widths fit one line (two at 50%, three at 30%).
 //   A driver's name anywhere in the text becomes a link to their page by
 //   itself (linkDriverNames), the writer types nothing extra.
 //
@@ -97,7 +100,10 @@ function pictureOptions(raw) {
     else if ((m = w.match(/^(\d{1,3})%$/))) width = clamp(m[1], PICTURE_MIN_WIDTH, 100);
     else if ((m = w.match(/^x(\d{1,3})$/))) x = clamp(m[1], 0, 100);
   }
-  return { width, x: width === 100 ? 50 : x, frame: !words.includes("noframe") };
+  // Text beside a picture needs a side: the picture goes hard left or right.
+  const wrap = width < 100 && words.includes("wrap");
+  const side = x <= 50 ? 0 : 100;
+  return { width, x: width === 100 ? 50 : wrap ? side : x, frame: !words.includes("noframe"), wrap };
 }
 
 // Blocks: { type: "h2" | "h3" | "p" | "quote" | "ul" | "ol" | "img" | "jump" | "menu", … }.
@@ -133,11 +139,12 @@ export function parseNewsText(src) {
       const src2 = safeImageSrc(m[2]);
       if (src2) {
         // Only what differs from the plain picture is written on the block.
-        const { width, x, frame } = pictureOptions(m[3]);
+        const { width, x, frame, wrap } = pictureOptions(m[3]);
         const block = { type: "img", src: src2, alt: m[1] };
         if (width !== 100) block.width = width;
         if (x !== 50) block.x = x;
         if (!frame) block.frame = false;
+        if (wrap) block.wrap = true;
         blocks.push(block);
       }
     } else if ((m = t.match(/^>\s?(.*)$/))) {
@@ -164,7 +171,34 @@ export function parseNewsText(src) {
       }
     }
   }
-  return blocks;
+  return rowsOfPictures(blocks);
+}
+
+// Pictures that follow one another with no writing between them stand side by
+// side as long as their widths fit one line together (two at 50%, three at
+// 30%, …): { type: "row", items: [picture blocks] }. A picture with text
+// flowing beside it is never part of a row.
+export const fitsOneRow = (widths) => widths.length > 1 && widths.reduce((a, w) => a + w, 0) <= 100;
+
+function rowsOfPictures(blocks) {
+  const out = [];
+  let run = [];
+  const close = () => {
+    if (run.length > 1) out.push({ type: "row", items: run });
+    else out.push(...run);
+    run = [];
+  };
+  for (const b of blocks) {
+    const joins = b.type === "img" && !b.wrap && (b.width ?? 100) < 100;
+    if (joins && (run.length === 0 || fitsOneRow([...run, b].map((p) => p.width)))) run.push(b);
+    else {
+      close();
+      if (joins) run.push(b);
+      else out.push(b);
+    }
+  }
+  close();
+  return out;
 }
 
 // The sections a reader can jump to, as { index, title }, where index is the
@@ -216,14 +250,17 @@ export function setNewsPicture(text, line, change) {
   if (!m) return String(text || "");
   const now = pictureOptions(m[3]);
   const width = Number.isFinite(Number(change?.width)) && change?.width != null ? clamp(change.width, PICTURE_MIN_WIDTH, 100) : now.width;
-  const x = Number.isFinite(Number(change?.x)) && change?.x != null ? clamp(change.x, 0, 100) : now.x;
+  const wrap = width < 100 && (typeof change?.wrap === "boolean" ? change.wrap : now.wrap);
+  let x = Number.isFinite(Number(change?.x)) && change?.x != null ? clamp(change.x, 0, 100) : now.x;
+  if (wrap) x = x <= 50 ? 0 : 100;
   const alt = change?.alt != null ? String(change.alt).replace(/[[\]\n]/g, "") : m[1];
   const frame = typeof change?.frame === "boolean" ? change.frame : now.frame;
   // The shorthand word where the number has one, so the text reads easily.
   const nameOf = (table, n) => Object.keys(table).find((k) => table[k] === n);
   const words = [];
   if (width !== 100) words.push(nameOf(PICTURE_SIZES, width) || `${width}%`);
-  if (width !== 100 && x !== 50) words.push(nameOf(PICTURE_SIDES, x) || `x${x}`);
+  if (width !== 100 && (x !== 50 || wrap)) words.push(nameOf(PICTURE_SIDES, x) || `x${x}`);
+  if (wrap) words.push("wrap");
   if (!frame) words.push("noframe");
   lines[line] = `![${alt}](${m[2]})${words.length ? `{${words.join(" ")}}` : ""}`;
   return lines.join("\n");
