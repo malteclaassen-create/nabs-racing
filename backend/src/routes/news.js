@@ -4,7 +4,8 @@
 // Public:
 //   GET  /api/news?category=&q=&before=   published articles, newest first
 //        &lead=1                          also `lead`, the article the desk put on the home page (or null)
-//   GET  /api/news/article/:slug          one published article (+ its round, read next)
+//   GET  /api/news/article/:slug          one published article (+ its round, read next,
+//                                         and `drivers`: the names in its text with their pages)
 //   GET  /api/news/desk/access            { canWrite, admin } for the caller
 //
 // Comments (lib/newsComments.js). Reading is public, writing takes a member:
@@ -33,6 +34,7 @@
 //   POST   /api/news/desk/race-report     { raceId } -> a fresh draft of that round's report
 //   GET    /api/news/desk/rounds          finished rounds to write a report for
 //   GET    /api/news/desk/races           every round, finished or not, to tie an article to
+//   GET    /api/news/desk/drivers         every driver name with its page, for the preview
 //   GET    /api/news/desk/by-race?ids=a,b the articles already written about those rounds
 //   POST   /api/news/desk/race-reports    { raceIds, publish } -> one report per round, in one go
 //
@@ -53,6 +55,7 @@ import { getPrivateSeasonIds } from "../services/seasonService.js";
 import { seasonIsPublic, dbCreateNotification } from "../lib/notifications.js";
 import { readParentIds } from "../lib/sprintRaces.js";
 import { readRaceTypes } from "../lib/raceTypes.js";
+import { driverNameLinks } from "./search.js";
 import {
   NEWS_CATEGORIES,
   isArticleId,
@@ -167,12 +170,23 @@ router.get("/article/:slug", async (req, res, next) => {
     res.json({
       article: { ...shapeArticle(row), views: await countViews(prisma, row.id) },
       race: await raceLink(row.raceId),
+      drivers: await driversNamedIn(row.body),
       more: await latestPublishedExcept(prisma, row.id, 3),
     });
   } catch (e) {
     next(e);
   }
 });
+
+// The drivers an article's text names, as [{ name, href }]: the page turns
+// those names into links (frontend newsText.mjs decides where a name really
+// stands as a word). A miss here only costs the links, never the article.
+async function driversNamedIn(body) {
+  const text = String(body || "").toLowerCase();
+  if (!text) return [];
+  const all = await driverNameLinks().catch(() => []);
+  return all.filter((d) => text.includes(d.name.toLowerCase()));
+}
 
 // Whether the caller may write. Never fails: anybody without the right simply
 // gets canWrite:false, so the news page can ask on every visit.
@@ -582,6 +596,14 @@ router.post("/desk/cover", upload.single("file"), async (req, res, next) => {
     if (!dest) return res.status(400).json({ error: "Upload refused" });
     writeFileSync(dest, file.buffer);
     res.json({ url: `/api/uploads/news/${name}` });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get("/desk/drivers", async (_req, res, next) => {
+  try {
+    res.json({ drivers: await driverNameLinks() });
   } catch (e) {
     next(e);
   }

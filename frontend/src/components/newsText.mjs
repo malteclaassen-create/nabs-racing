@@ -13,6 +13,8 @@
 //   - a list / 1. a numbered list
 //   > a quote
 //   ![a caption](https://… or /api/uploads/…)   a picture on its own line
+//   A driver's name anywhere in the text becomes a link to their page by
+//   itself (linkDriverNames), the writer types nothing extra.
 //
 // parseNewsText turns the text into plain blocks the page draws itself
 // (components/NewsBody.jsx). Nothing is ever handed to the browser as HTML, so
@@ -144,4 +146,55 @@ export function newsSections(blocks) {
     if (title) out.push({ index, title });
   });
   return out.length >= 2 ? out : [];
+}
+
+// --- driver names ------------------------------------------------------------
+
+const WORD_CHAR = "[\\p{L}\\p{N}_]";
+
+// Turns driver names in the text into links to their pages. `drivers` is
+// [{ name, href }]. A name counts where it stands as a whole word, in plain,
+// bold or italic text, never inside a link the writer made or in a heading.
+// Capitals are free ("TAKODA" finds Takoda, "13BOT" finds 13bot) as long as
+// the word has one or is spelled exactly like the name, so a driver called
+// Will does not claim every "will" in a sentence. The longest name wins where two overlap.
+// A found name becomes a run { t: "driver", v, href, w } where w is "b" or
+// "i" when it stood in bold or italic.
+export function linkDriverNames(blocks, drivers) {
+  const byKey = new Map();
+  for (const d of drivers || []) {
+    const name = String(d?.name || "").trim();
+    const href = safeHref(d?.href);
+    if (name.length < 2 || !href || !href.startsWith("/")) continue;
+    if (!byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), { name, href });
+  }
+  if (!byKey.size) return blocks;
+  const names = [...byKey.values()].map((d) => d.name).sort((a, b) => b.length - a.length);
+  const escaped = names.map((n) => n.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&"));
+  const re = new RegExp(`(?<!${WORD_CHAR})(?:${escaped.join("|")})(?!${WORD_CHAR})`, "giu");
+  const hasCapital = (s) => s !== s.toLowerCase();
+
+  const split = (run) => {
+    if (run.t !== "text" && run.t !== "b" && run.t !== "i") return [run];
+    const out = [];
+    const w = run.t === "text" ? undefined : run.t;
+    let last = 0;
+    for (const m of run.v.matchAll(re)) {
+      const hit = byKey.get(m[0].toLowerCase());
+      if (!hit || !(m[0] === hit.name || hasCapital(m[0]))) continue;
+      if (m.index > last) out.push({ ...run, v: run.v.slice(last, m.index) });
+      out.push(w ? { t: "driver", v: m[0], href: hit.href, w } : { t: "driver", v: m[0], href: hit.href });
+      last = m.index + m[0].length;
+    }
+    if (!out.length) return [run];
+    if (last < run.v.length) out.push({ ...run, v: run.v.slice(last) });
+    return out;
+  };
+  const runs = (list) => list.flatMap(split);
+
+  return blocks.map((b) => {
+    if (b.type === "p" || b.type === "quote") return { ...b, lines: b.lines.map(runs) };
+    if (b.type === "ul" || b.type === "ol") return { ...b, items: b.items.map(runs) };
+    return b;
+  });
 }

@@ -1148,6 +1148,7 @@ export const api = {
   },
   newsDeskRounds: () => request("/news/desk/rounds", { auth: true }),
   newsDeskRaces: () => request("/news/desk/races", { auth: true }),
+  newsDeskDrivers: () => request("/news/desk/drivers", { auth: true }),
   newsByRace: (ids) => request(`/news/desk/by-race?ids=${ids.map(encodeURIComponent).join(",")}`, { auth: true }),
   createNewsRaceReports: (raceIds, publish) =>
     request("/news/desk/race-reports", { method: "POST", body: { raceIds, publish }, auth: true }),

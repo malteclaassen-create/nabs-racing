@@ -128,7 +128,7 @@ export default function NewsArticle() {
       )}
 
       <div className="mt-6">
-        <NewsBody text={article.body} />
+        <NewsBody text={article.body} drivers={data.drivers} />
       </div>
 
       <NewsComments articleId={article.id} />

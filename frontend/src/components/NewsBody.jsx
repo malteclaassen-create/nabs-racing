@@ -1,12 +1,13 @@
 import { Link } from "react-router-dom";
 import { useId } from "react";
-import { parseNewsText, newsSections } from "./newsText.mjs";
+import { linkDriverNames, parseNewsText, newsSections } from "./newsText.mjs";
 
 // An article's text, drawn from the blocks newsText.mjs parses. Paths on this
 // site open in the app, web addresses in a new tab. A row of buttons
 // on top jumps to the sections: the writer's own [jump: …] places, else the
 // ## headings when there are two or more. A [jump buttons] line moves the row
-// from the top to that place.
+// from the top to that place. Driver names in the text (`drivers`, a list of
+// { name, href }) are links to that driver's page.
 
 function jumpTo(id) {
   const el = document.getElementById(id);
@@ -30,6 +31,19 @@ function Inline({ runs }) {
         </a>
       );
     }
+    if (r.t === "driver") {
+      return (
+        <Link
+          key={i}
+          to={r.href}
+          className={`text-link underline decoration-link/40 underline-offset-2 transition hover:decoration-link ${
+            r.w === "b" ? "font-bold" : "font-semibold"
+          } ${r.w === "i" ? "italic" : ""}`}
+        >
+          {r.v}
+        </Link>
+      );
+    }
     return <span key={i}>{r.v}</span>;
   });
 }
@@ -43,8 +57,8 @@ function Lines({ lines }) {
   ));
 }
 
-export default function NewsBody({ text }) {
-  const blocks = parseNewsText(text);
+export default function NewsBody({ text, drivers }) {
+  const blocks = linkDriverNames(parseNewsText(text), drivers);
   const sections = newsSections(blocks);
   const uid = useId();
   const anchor = (i) => `${uid}-s${i}`;

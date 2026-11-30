@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newsSections, parseInline, parseNewsText, safeHref, safeImageSrc } from "./newsText.mjs";
+import { linkDriverNames, newsSections, parseInline, parseNewsText, safeHref, safeImageSrc } from "./newsText.mjs";
 
 test("inline bold, italic and links", () => {
   assert.deepEqual(parseInline("A **big** *win* at [Spa](/s/nabs/races)"), [
@@ -80,4 +80,57 @@ test("[jump buttons] marks where the row goes", () => {
   const blocks = parseNewsText("intro\n\n[Jump buttons]\n\n[jump: A]\n[jump buttons]\ntext");
   assert.deepEqual(blocks.map((b) => b.type), ["p", "menu", "jump", "menu", "p"]);
   assert.deepEqual(newsSections(blocks), [{ index: 4, title: "A" }]);
+});
+
+const DRIVERS = [
+  { name: "Takoda", href: "/s/nabs/drivers/d1?season=8" },
+  { name: "Will", href: "/s/nabs/drivers/d2" },
+  { name: "Max Power", href: "/s/nabs/drivers/d3" },
+  { name: "Max", href: "/s/nabs/drivers/d4" },
+  { name: "J.Doe [NABS]", href: "/s/nabs/drivers/d5" },
+  { name: "13bot", href: "/s/nabs/drivers/d6" },
+];
+const linked = (text) => linkDriverNames(parseNewsText(text), DRIVERS);
+
+test("a driver's name becomes a link to their page, whatever the capitals", () => {
+  assert.deepEqual(linked("Pole for TAKODA, again.")[0].lines[0], [
+    { t: "text", v: "Pole for " },
+    { t: "driver", v: "TAKODA", href: "/s/nabs/drivers/d1?season=8" },
+    { t: "text", v: ", again." },
+  ]);
+  assert.equal(linked("13BOT on pole")[0].lines[0][0].href, "/s/nabs/drivers/d6");
+  assert.equal(linked("13bot on pole")[0].lines[0][0].href, "/s/nabs/drivers/d6");
+});
+
+test("a bold name stays bold, lists and quotes link too", () => {
+  assert.deepEqual(linked("**Takoda** won")[0].lines[0], [
+    { t: "driver", v: "Takoda", href: "/s/nabs/drivers/d1?season=8", w: "b" },
+    { t: "text", v: " won" },
+  ]);
+  assert.equal(linked("- Takoda")[0].items[0][0].t, "driver");
+  assert.equal(linked("> Takoda")[0].lines[0][0].t, "driver");
+});
+
+test("only whole words, and a lowercase everyday word is no name", () => {
+  assert.deepEqual(linked("Takodas car will hold")[0].lines[0], [{ t: "text", v: "Takodas car will hold" }]);
+  assert.equal(linked("Then Will took the lead")[0].lines[0][1].t, "driver");
+});
+
+test("the longest name wins, odd characters in a name are fine", () => {
+  const runs = linked("Max Power beat Max and J.Doe [NABS]")[0].lines[0];
+  assert.deepEqual(
+    runs.filter((r) => r.t === "driver").map((r) => r.href),
+    ["/s/nabs/drivers/d3", "/s/nabs/drivers/d4", "/s/nabs/drivers/d5"]
+  );
+});
+
+test("headings and the writer's own links are left alone", () => {
+  assert.deepEqual(linked("## Takoda on top")[0].inline, [{ t: "text", v: "Takoda on top" }]);
+  assert.deepEqual(linked("[Takoda](/news)")[0].lines[0], [{ t: "a", v: "Takoda", href: "/news" }]);
+});
+
+test("without drivers the blocks come back untouched", () => {
+  const blocks = parseNewsText("Takoda won");
+  assert.equal(linkDriverNames(blocks, []), blocks);
+  assert.equal(linkDriverNames(blocks, undefined), blocks);
 });

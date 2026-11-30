@@ -345,6 +345,7 @@ const FORMAT_HELP = [
   ["[jump buttons]", "on its own line: the row of buttons goes here instead of at the very top, for example under your intro"],
   ["**bold**  *italic*", "emphasis"],
   ["[words](https://…)", "a link"],
+  ["A driver's name", "links to their page by itself, nothing to type. Check it in the preview"],
   ["- item", "a list (1. for numbered)"],
   ["> words", "a quote"],
   ["![caption](picture address)", "a picture on its own line"],
@@ -417,6 +418,15 @@ function Editor({ id }) {
     api
       .newsDesk()
       .then((d) => setCategories(d.categories || {}))
+      .catch(() => {});
+  }, []);
+
+  // Driver names for the preview, so it shows the same links the article will.
+  const [drivers, setDrivers] = useState([]);
+  useEffect(() => {
+    api
+      .newsDeskDrivers()
+      .then((d) => setDrivers(d.drivers || []))
       .catch(() => {});
   }, []);
 
@@ -716,7 +726,7 @@ function Editor({ id }) {
             <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-dark">{form.title || "Headline"}</h1>
             {form.summary && <p className="mt-3 text-lg text-light">{form.summary}</p>}
             <div className="mt-6">
-              <NewsBody text={form.body} />
+              <NewsBody text={form.body} drivers={drivers} />
             </div>
           </div>
         )}

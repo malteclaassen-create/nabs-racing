@@ -100,6 +100,49 @@ async function loadDataset(isAdmin) {
   return data;
 }
 
+// Every driver name the public can see, with the page it leads to, for the
+// news text (routes/news.js): [{ name, href }]. One entry per spelling a
+// person has raced under (their name on any season's row, the name they show
+// now, a former name), all leading to the same page the search would open:
+// their row in the running season, else their newest one. Where two people
+// share a spelling, the one racing now (else the newer one) keeps it.
+export async function driverNameLinks() {
+  const { drivers, seasonById, seasonVisible, seriesOf, groups, nameOv, activeSeasonIds } = await loadDataset(false);
+  const rowById = new Map(drivers.map((d) => [d.id, d]));
+  const persons = new Map(); // person -> [driver ids]
+  for (const d of drivers) {
+    const person = groups.byDriver.get(d.id) || d.id;
+    if (!persons.has(person)) persons.set(person, groups.byPerson.get(person) || [d.id]);
+  }
+  const taken = new Map(); // lowercased name -> { name, href, rank }
+  for (const ids of persons.values()) {
+    let rep = null;
+    const names = new Set();
+    for (const id of ids) {
+      const d = rowById.get(id);
+      if (!d || !seasonVisible(d.seasonId)) continue;
+      const num = seasonById.get(d.seasonId)?.number || 0;
+      const isActive = activeSeasonIds.has(d.seasonId);
+      const ov = nameOv.get(d.id);
+      for (const n of [d.name, ov?.displayName, ov?.formerName]) {
+        const name = String(n || "").trim();
+        if (name.length >= 2) names.add(name);
+      }
+      if (!rep || (isActive && !rep.isActive) || (isActive === !!rep.isActive && num > rep.num)) rep = { d, num, isActive };
+    }
+    const sr = rep && seriesOf(rep.d.seasonId);
+    if (!sr) continue;
+    const href = `/s/${sr.slug}/drivers/${rep.d.id}${rep.num ? `?season=${rep.num}` : ""}`;
+    const rank = rep.num + (rep.isActive ? 1000 : 0);
+    for (const name of names) {
+      const key = name.toLowerCase();
+      const prev = taken.get(key);
+      if (!prev || rank > prev.rank) taken.set(key, { name, href, rank });
+    }
+  }
+  return [...taken.values()].map(({ name, href }) => ({ name, href }));
+}
+
 router.get("/", async (req, res, next) => {
   try {
     const q = String(req.query.q || "").trim();
