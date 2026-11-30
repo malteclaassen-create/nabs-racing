@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { MoveDiagonal2, Pin } from "lucide-react";
+import { Pin } from "lucide-react";
 import { api } from "../api/client.js";
 import { useApi } from "../hooks/useApi.js";
 import { ErrorBox, Notice, Spinner, CardHead, EmptyState } from "../components/ui.jsx";
 import SlidingTabs from "../components/SlidingTabs.jsx";
-import NewsBody, { NewsPicture } from "../components/NewsBody.jsx";
-import { PICTURE_MIN_WIDTH, PICTURE_SIDES, PICTURE_SIZES, newsPictures, setNewsPicture } from "../components/newsText.mjs";
+import NewsBody from "../components/NewsBody.jsx";
+import NewsBodyEditor from "../components/NewsBodyEditor.jsx";
 import { useUnsavedGuard, UnsavedHint } from "../hooks/useUnsavedGuard.js";
 import { useSpecificTitle } from "../utils/pageTitle.js";
 import { fmtStamp } from "../utils/format.js";
@@ -349,7 +349,7 @@ const FORMAT_HELP = [
   ["A driver's name", "links to their page by itself, nothing to type. Check it in the preview"],
   ["- item", "a list (1. for numbered)"],
   ["> words", "a quote"],
-  ["![caption](picture address)", "a picture on its own line. Its caption, size, side and frame are set under the text box"],
+  ["Insert picture", "the picture stands in the text. Drag it sideways, drag its pink corner for the size, type the caption under it"],
 ];
 
 const EMPTY = { title: "", summary: "", body: "", category: "RACES", raceId: "", coverUrl: "", status: "DRAFT" };
@@ -396,161 +396,6 @@ function RacePicker({ value, onChange, locked }) {
         </optgroup>
       ))}
     </select>
-  );
-}
-
-const SIZE_LABEL = { small: "Small", medium: "Medium", large: "Large", full: "Full" };
-const SIDE_LABEL = { left: "Left", center: "Centre", right: "Right" };
-const PICTURE_TABS = {
-  wrapClassName: "inline-flex rounded-lg border border-border bg-surface2/60 p-0.5",
-  btnClassName: "px-2.5 py-1 text-xs",
-  pillClassName: "rounded-md bg-brand shadow",
-};
-const presetOf = (table, n) => Object.keys(table).find((k) => table[k] === n) ?? null;
-
-// One picture as it will stand in the article, to be moved and sized by hand.
-// The dashed box is the article's text column. Dragging the picture slides it
-// sideways through the room beside it (it catches at the left edge, the middle
-// and the right edge); dragging the corner handle makes it wider or narrower.
-// The handle sits on the corner that is free to move: bottom right, or bottom
-// left once the picture stands in the right half. Every move rewrites that
-// picture's line in the text through `onChange`. Touch works the same way,
-// and an up or down swipe still scrolls the page.
-function PictureStage({ p, onChange }) {
-  const stage = useRef(null);
-  const drag = useRef(null);
-  const handleLeft = p.x > 50;
-
-  const start = (mode) => (e) => {
-    if (e.button != null && e.button !== 0) return;
-    const box = stage.current?.getBoundingClientRect();
-    const fig = stage.current?.querySelector("figure")?.getBoundingClientRect();
-    if (!box || !fig) return;
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-    } catch {
-      /* a pointer the browser no longer knows: the drag still works while it stays over the picture */
-    }
-    drag.current = { mode, from: e.clientX, box: box.width, fig: fig.width, left: fig.left - box.left, x: p.x, handleLeft };
-  };
-  const move = (e) => {
-    const d = drag.current;
-    if (!d || !d.box) return;
-    const dx = e.clientX - d.from;
-    if (d.mode === "size") {
-      // How far the free corner travels per percent of width depends on where
-      // the picture stands, so the corner stays under the pointer.
-      const reach = d.handleLeft ? -(d.x / 100) : 1 - d.x / 100;
-      let width = ((d.fig + dx / reach) / d.box) * 100;
-      if (width > 97) width = 100;
-      onChange({ width });
-    } else {
-      const room = d.box - d.fig;
-      if (room < 4) return;
-      let x = ((d.left + dx) / room) * 100;
-      for (const stop of [0, 50, 100]) if (Math.abs(x - stop) < 3) x = stop;
-      onChange({ x });
-    }
-  };
-  const end = () => {
-    drag.current = null;
-  };
-  const grab = (mode) => ({ onPointerDown: start(mode), onPointerMove: move, onPointerUp: end, onPointerCancel: end });
-
-  return (
-    <div ref={stage} className="rounded-xl border border-dashed border-border">
-      <NewsPicture
-        src={p.src}
-        alt={p.alt}
-        width={p.width}
-        x={p.x}
-        frame={p.frame}
-        figureClassName={`select-none touch-pan-y ${p.width < 100 ? "cursor-grab active:cursor-grabbing" : ""}`}
-        figureProps={p.width < 100 ? grab("move") : undefined}
-      >
-        <span className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-          {p.width}%
-        </span>
-        <span
-          {...grab("size")}
-          role="slider"
-          tabIndex={0}
-          aria-label="Picture width"
-          aria-valuemin={PICTURE_MIN_WIDTH}
-          aria-valuemax={100}
-          aria-valuenow={p.width}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowLeft" || e.key === "ArrowDown") onChange({ width: p.width - 5 });
-            else if (e.key === "ArrowRight" || e.key === "ArrowUp") onChange({ width: p.width + 5 });
-            else return;
-            e.preventDefault();
-          }}
-          className={`absolute bottom-0 flex h-9 w-9 touch-none items-center justify-center bg-brand text-ink ${
-            handleLeft ? "left-0 cursor-nesw-resize rounded-tr-lg" : "right-0 cursor-nwse-resize rounded-tl-lg"
-          }`}
-        >
-          <MoveDiagonal2 className={`h-4 w-4 ${handleLeft ? "-scale-x-100" : ""}`} aria-hidden="true" />
-        </span>
-      </NewsPicture>
-    </div>
-  );
-}
-
-// Every picture in the text, each shown as it will stand in the article and
-// worked by hand (PictureStage), with its caption, quick picks for the usual
-// sizes and sides, and the frame switch underneath. All of it rewrites that
-// picture's line in the text ({small left}, {55% x30}), so nobody has to type
-// the braces. A full-width picture has no side to pick.
-function PictureControls({ body, onChange }) {
-  const pictures = newsPictures(body);
-  if (!pictures.length) return null;
-  const change = (line, what) => onChange(setNewsPicture(body, line, what));
-  return (
-    <div className="mt-3 rounded-xl border border-border bg-surface2/40 p-3">
-      <div className="font-mono text-[11px] font-bold uppercase tracking-widest text-eyebrow">Pictures in this article</div>
-      <p className="mt-1 text-xs text-light">Drag a picture to move it sideways, drag its pink corner to make it bigger or smaller. The dashed box is the width of the text.</p>
-      <ul className="mt-3 space-y-5">
-        {pictures.map((p) => (
-          <li key={p.line} className="space-y-2">
-            <PictureStage p={p} onChange={(what) => change(p.line, what)} />
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                className="input min-w-[10rem] flex-1 py-1.5 text-sm"
-                value={p.alt}
-                onChange={(e) => change(p.line, { alt: e.target.value })}
-                placeholder="Caption (optional)"
-                aria-label="Picture caption"
-              />
-              <SlidingTabs
-                items={Object.keys(PICTURE_SIZES).map((s) => ({ key: s, label: SIZE_LABEL[s] }))}
-                value={presetOf(PICTURE_SIZES, p.width)}
-                onChange={(s) => change(p.line, { width: PICTURE_SIZES[s] })}
-                {...PICTURE_TABS}
-              />
-              {p.width < 100 && (
-                <SlidingTabs
-                  items={Object.keys(PICTURE_SIDES).map((a) => ({ key: a, label: SIDE_LABEL[a] }))}
-                  value={presetOf(PICTURE_SIDES, p.x)}
-                  onChange={(a) => change(p.line, { x: PICTURE_SIDES[a] })}
-                  {...PICTURE_TABS}
-                />
-              )}
-              <SlidingTabs
-                items={[
-                  { key: "on", label: "Frame" },
-                  { key: "off", label: "No frame" },
-                ]}
-                value={p.frame ? "on" : "off"}
-                onChange={(v) => change(p.line, { frame: v === "on" })}
-                {...PICTURE_TABS}
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -693,20 +538,16 @@ function Editor({ id }) {
     }
   }
 
-  // Puts a picture into the text where the cursor is, as its own line.
+  // Puts a picture into the text where the cursor is (the writing field knows
+  // where that was, components/NewsBodyEditor.jsx).
   async function insertPicture(file) {
     if (!file) return;
     setBusy(true);
     setErr(null);
     try {
       const { url } = await api.uploadNewsCover(file);
-      const el = bodyRef.current;
-      setForm((f) => {
-        const at = el ? el.selectionStart : f.body.length;
-        const before = f.body.slice(0, at).replace(/\s*$/, "");
-        const after = f.body.slice(at).replace(/^\s*/, "");
-        return { ...f, body: `${before}${before ? "\n\n" : ""}![](${url})\n\n${after}` };
-      });
+      if (bodyRef.current) bodyRef.current.insertPicture(url);
+      else setForm((f) => ({ ...f, body: `${f.body.replace(/\s*$/, "")}${f.body.trim() ? "\n\n" : ""}![](${url})` }));
     } catch (e) {
       setErr(e.message);
     } finally {
@@ -717,18 +558,7 @@ function Editor({ id }) {
   // Puts a [jump: …] line into the text where the cursor is, with the button's
   // name marked so the writer can type over it.
   function insertJump() {
-    const el = bodyRef.current;
-    const body = form.body;
-    const at = el ? el.selectionStart : body.length;
-    const before = body.slice(0, at).replace(/\s*$/, "");
-    const after = body.slice(at).replace(/^\s*/, "");
-    const name = "Button name";
-    const head = `${before}${before ? "\n\n" : ""}[jump: `;
-    setForm((f) => ({ ...f, body: `${head}${name}]\n\n${after}` }));
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(head.length, head.length + name.length);
-    });
+    bodyRef.current?.insertJump();
   }
 
   if (err && !form) return <ErrorBox message={err} />;
@@ -858,15 +688,7 @@ function Editor({ id }) {
         </div>
         {tab === "write" ? (
           <>
-            <textarea
-              ref={bodyRef}
-              className="input min-h-[22rem] w-full font-mono text-sm leading-relaxed"
-              value={form.body}
-              onChange={set("body")}
-              placeholder="Write the story…"
-              aria-label="Article text"
-            />
-            <PictureControls body={form.body} onChange={(body) => setForm((f) => ({ ...f, body }))} />
+            <NewsBodyEditor ref={bodyRef} value={form.body} onChange={(body) => setForm((f) => ({ ...f, body }))} />
             <details className="mt-2 text-xs text-light">
               <summary className="cursor-pointer font-semibold">Formatting</summary>
               <ul className="mt-2 space-y-1">

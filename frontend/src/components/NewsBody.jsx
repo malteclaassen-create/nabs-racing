@@ -14,25 +14,29 @@ import { linkDriverNames, parseNewsText, newsSections } from "./newsText.mjs";
 // hard right). Two spacers share that room, so a picture that a phone's narrow
 // column forces wider than its share (none goes below 14rem) still fits. It
 // wears the frame in the league's colour unless `frame` is off. The editor
-// draws its pictures with this too and hangs its mouse handles on the figure
-// (`figureProps`), and lays `children` over the image itself.
-export function NewsPicture({ id, src, alt, width = 100, x = 50, frame = true, figureProps, figureClassName = "", children }) {
+// draws its pictures with this too (components/NewsBodyEditor.jsx): it hangs
+// its mouse handling on the image (`imageProps`, `imageClassName`), lays its
+// handles over it (`children`) and puts a field to type in where the caption
+// stands (`caption`).
+export function NewsPicture({ id, src, alt, width = 100, x = 50, frame = true, imageProps, imageClassName = "", caption, children }) {
   const narrow = width < 100;
+  const below = caption ?? (alt || null);
   return (
     <div id={id} className="flex">
       {narrow && <span aria-hidden="true" style={{ flexGrow: x }} />}
       <figure
-        {...figureProps}
         style={narrow ? { width: `${width}%` } : undefined}
         className={`shrink-0 overflow-hidden rounded-xl ${narrow ? "min-w-[min(100%,14rem)]" : "w-full"} ${
           frame ? "border-2 border-brand" : "border border-border"
-        } ${figureClassName}`}
+        }`}
       >
-        <div className="relative">
+        <div {...imageProps} className={`relative ${imageClassName}`}>
           <img src={src} alt={alt} loading="lazy" draggable={false} className="block w-full object-cover" />
           {children}
         </div>
-        {alt && <figcaption className={`px-3 py-2 text-xs text-light ${frame ? "border-t-2 border-brand" : ""}`}>{alt}</figcaption>}
+        {below && (
+          <figcaption className={`text-xs text-light ${caption ? "" : "px-3 py-2"} ${frame ? "border-t-2 border-brand" : ""}`}>{below}</figcaption>
+        )}
       </figure>
       {narrow && <span aria-hidden="true" style={{ flexGrow: 100 - x }} />}
     </div>

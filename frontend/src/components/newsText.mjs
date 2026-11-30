@@ -229,6 +229,40 @@ export function setNewsPicture(text, line, change) {
   return lines.join("\n");
 }
 
+// The editor shows a text as its writing with the pictures standing in it
+// (components/NewsBodyEditor.jsx). For that the text is cut at its pictures:
+// [{ type: "text", text }, { type: "img", line }, { type: "text", text }, …],
+// always a piece of writing first, last and between any two pictures (empty if
+// there is none), so there is a place to type everywhere.
+const trimBlankLines = (s) => String(s || "").replace(/^(?:[ \t]*\n)+/, "").replace(/(?:\n[ \t]*)+$/, "");
+
+export function splitNewsBody(text) {
+  const segs = [];
+  let cur = [];
+  const flush = () => {
+    segs.push({ type: "text", text: trimBlankLines(cur.join("\n")) });
+    cur = [];
+  };
+  for (const raw of String(text || "").replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (newsPictures(line).length) {
+      flush();
+      segs.push({ type: "img", line });
+    } else cur.push(raw);
+  }
+  flush();
+  return segs;
+}
+
+// And back: the pieces as one text, every picture on a line of its own with
+// an empty line around it.
+export function joinNewsBody(segs) {
+  return (segs || [])
+    .map((s) => (s.type === "img" ? s.line : s.text?.trim() ? trimBlankLines(s.text) : ""))
+    .filter((part) => part !== "")
+    .join("\n\n");
+}
+
 // --- driver names ------------------------------------------------------------
 
 const WORD_CHAR = "[\\p{L}\\p{N}_]";

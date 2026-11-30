@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { linkDriverNames, newsPictures, newsSections, setNewsPicture, parseInline, parseNewsText, safeHref, safeImageSrc } from "./newsText.mjs";
+import { joinNewsBody, linkDriverNames, newsPictures, newsSections, setNewsPicture, splitNewsBody, parseInline, parseNewsText, safeHref, safeImageSrc } from "./newsText.mjs";
 
 test("inline bold, italic and links", () => {
   assert.deepEqual(parseInline("A **big** *win* at [Spa](/s/nabs/races)"), [
@@ -121,6 +121,24 @@ test("the editor finds the pictures and rewrites one line", () => {
   assert.equal(line(off, 2), "![One](/api/uploads/news/a.jpg){noframe}");
   assert.equal(line(setNewsPicture(off, 2, { width: 40, x: 0 }), 2), "![One](/api/uploads/news/a.jpg){small left noframe}");
   assert.equal(line(setNewsPicture(off, 2, { frame: true }), 2), "![One](/api/uploads/news/a.jpg)");
+});
+
+test("the editor cuts a text at its pictures and puts it back together", () => {
+  const text = "Intro\nsecond line\n\n![One](/api/uploads/news/a.jpg){small}\n![Two](/api/uploads/news/b.jpg)\n\n## After\n\ntext";
+  const segs = splitNewsBody(text);
+  assert.deepEqual(segs, [
+    { type: "text", text: "Intro\nsecond line" },
+    { type: "img", line: "![One](/api/uploads/news/a.jpg){small}" },
+    { type: "text", text: "" },
+    { type: "img", line: "![Two](/api/uploads/news/b.jpg)" },
+    { type: "text", text: "## After\n\ntext" },
+  ]);
+  assert.equal(joinNewsBody(segs), "Intro\nsecond line\n\n![One](/api/uploads/news/a.jpg){small}\n\n![Two](/api/uploads/news/b.jpg)\n\n## After\n\ntext");
+  // No pictures: one piece. A picture address the site would not show stays writing.
+  assert.deepEqual(splitNewsBody("just text"), [{ type: "text", text: "just text" }]);
+  assert.equal(splitNewsBody("![x](javascript:alert(1))").length, 1);
+  assert.deepEqual(splitNewsBody(""), [{ type: "text", text: "" }]);
+  assert.equal(joinNewsBody([{ type: "text", text: "  \n" }, { type: "img", line: "![](/api/uploads/news/a.jpg)" }, { type: "text", text: "" }]), "![](/api/uploads/news/a.jpg)");
 });
 
 const DRIVERS = [
