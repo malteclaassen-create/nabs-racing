@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { slugify, sanitizeArticleInput, checkCoverUrl, readingMinutes, readHomeLeadId, writeHomeLeadId, homeLeadArticle } from "./news.js";
+import { slugify, sanitizeArticleInput, shapeArticle, checkCoverUrl, readingMinutes, readHomeLeadId, writeHomeLeadId, homeLeadArticle } from "./news.js";
 import { composeRaceReport } from "./newsRaceReport.js";
 
 describe("slugify", () => {
@@ -47,6 +47,15 @@ describe("sanitizeArticleInput", () => {
     const { article } = sanitizeArticleInput({ title: "Hello", category: "nope", status: "LIVE" });
     expect(article.category).toBe("RACES");
     expect(article.status).toBe("DRAFT");
+  });
+
+  it("links driver names unless the writer switches it off", () => {
+    expect(sanitizeArticleInput({ title: "Hello" }).article.linkDrivers).toBe(true);
+    expect(sanitizeArticleInput({ title: "Hello", linkDrivers: false }).article.linkDrivers).toBe(false);
+    expect(sanitizeArticleInput({ linkDrivers: false }, { partial: true }).article).toEqual({ linkDrivers: false });
+    expect(shapeArticle({ id: "a", body: "" }).linkDrivers).toBe(true);
+    expect(shapeArticle({ id: "a", body: "", linkDrivers: 0 }).linkDrivers).toBe(false);
+    expect(shapeArticle({ id: "a", body: "", linkDrivers: 1n }).linkDrivers).toBe(true);
   });
 
   it("leaves out what a partial update does not send", () => {

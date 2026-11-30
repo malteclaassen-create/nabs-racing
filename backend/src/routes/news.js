@@ -5,7 +5,8 @@
 //   GET  /api/news?category=&q=&before=   published articles, newest first
 //        &lead=1                          also `lead`, the article the desk put on the home page (or null)
 //   GET  /api/news/article/:slug          one published article (+ its round, read next,
-//                                         and `drivers`: the names in its text with their pages)
+//                                         and `drivers`: the names in its text with their pages,
+//                                         none when the writer switched the links off)
 //   GET  /api/news/desk/access            { canWrite, admin } for the caller
 //
 // Comments (lib/newsComments.js). Reading is public, writing takes a member:
@@ -67,6 +68,7 @@ import {
   listAll,
   findArticle,
   createArticle,
+  linksDrivers,
   updateArticle,
   deleteArticle,
   latestPublishedExcept,
@@ -183,7 +185,7 @@ router.get("/article/:slug", async (req, res, next) => {
     res.json({
       article: { ...shapeArticle(row), views: await countViews(prisma, row.id), ...(await authorOf(row)) },
       race: await raceLink(row.raceId),
-      drivers: await driversNamedIn(row.body),
+      drivers: linksDrivers(row) ? await driversNamedIn(row.body) : [],
       more: await latestPublishedExcept(prisma, row.id, 3),
     });
   } catch (e) {
