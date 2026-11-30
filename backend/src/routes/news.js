@@ -53,7 +53,7 @@ import { safeUploadPath } from "../lib/safeUpload.js";
 import { sniffImageType, checkImageUpload } from "../lib/imageIntegrity.js";
 import { getPrivateSeasonIds } from "../services/seasonService.js";
 import { seasonIsPublic, dbCreateNotification, readNotifySettings } from "../lib/notifications.js";
-import { discordIdsForDrivers } from "../lib/persons.js";
+import { discordIdsForDrivers, getLinkedDriverIds } from "../lib/persons.js";
 import { mentionedIn } from "../lib/newsMentions.js";
 import { readParentIds } from "../lib/sprintRaces.js";
 import { readRaceTypes } from "../lib/raceTypes.js";
@@ -181,7 +181,7 @@ router.get("/article/:slug", async (req, res, next) => {
     const row = await findArticle(prisma, { slug: String(req.params.slug).slice(0, 120) });
     if (!row || row.status !== "PUBLISHED") return res.status(404).json({ error: "Article not found" });
     res.json({
-      article: { ...shapeArticle(row), views: await countViews(prisma, row.id) },
+      article: { ...shapeArticle(row), views: await countViews(prisma, row.id), authorPhotoUrl: await authorPicture(row) },
       race: await raceLink(row.raceId),
       drivers: await driversNamedIn(row.body),
       more: await latestPublishedExcept(prisma, row.id, 3),
@@ -190,6 +190,35 @@ router.get("/article/:slug", async (req, res, next) => {
     next(e);
   }
 });
+
+// The picture next to a writer's name: the one they have on the site now.
+// Their own upload if they made one (on any of their seasons' rows), else
+// their Discord picture, else the one their login brought along when they are
+// not a driver. Looked up when the article is read, not kept with it, so a
+// writer who changes their picture changes it on everything they wrote. An
+// article from the league office (the admin PIN) has no person behind it.
+async function authorPicture(row) {
+  const discordId = row?.authorDiscordId ? String(row.authorDiscordId) : null;
+  if (!discordId) return null;
+  try {
+    const own = await prisma.$queryRawUnsafe(`SELECT "id" FROM "Driver" WHERE "discordUserId" = ? LIMIT 1`, discordId);
+    if (own.length) {
+      const ids = await getLinkedDriverIds(prisma, own[0].id);
+      const rows = await prisma.$queryRawUnsafe(
+        `SELECT "id", "photoUrl", "discordAvatar" FROM "Driver" WHERE "id" IN (${ids.map(() => "?").join(",")})`,
+        ...ids
+      );
+      // The row the login sits on first, then the person's other rows.
+      rows.sort((a, b) => (b.id === own[0].id) - (a.id === own[0].id));
+      const picture = rows.find((r) => r.photoUrl)?.photoUrl || rows.find((r) => r.discordAvatar)?.discordAvatar;
+      if (picture) return picture;
+    }
+    const member = await prisma.$queryRawUnsafe(`SELECT "avatarUrl" FROM "MemberAccount" WHERE "discordId" = ? LIMIT 1`, discordId);
+    return member[0]?.avatarUrl || null;
+  } catch {
+    return null; // the initials do
+  }
+}
 
 // The drivers an article's text names, as [{ name, href }]: the page turns
 // those names into links (frontend newsText.mjs decides where a name really

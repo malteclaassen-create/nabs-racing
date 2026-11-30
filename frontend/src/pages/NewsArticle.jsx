@@ -72,7 +72,7 @@ export default function NewsArticle() {
           results was a run-on link at the end of the byline. */}
       <div className="mt-5 flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          <DriverAvatar name={article.authorName || "NABS News"} size={40} />
+          <DriverAvatar name={article.authorName || "NABS News"} photoUrl={article.authorPhotoUrl} size={40} />
           <div className="min-w-0">
             <div className="truncate text-sm font-bold text-dark">{article.authorName || "NABS News"}</div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-light">
