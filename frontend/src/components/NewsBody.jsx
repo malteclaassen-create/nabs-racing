@@ -135,10 +135,12 @@ export default function NewsBody({ text, drivers }) {
               <figure
                 key={i}
                 id={id}
-                className={`overflow-hidden rounded-xl border border-border ${PICTURE_WIDTH[b.size] || ""} ${PICTURE_SIDE[b.align] || (b.size ? "mx-auto" : "")}`}
+                className={`overflow-hidden rounded-xl ${b.frame === false ? "border border-border" : "border-2 border-brand"} ${PICTURE_WIDTH[b.size] || ""} ${PICTURE_SIDE[b.align] || (b.size ? "mx-auto" : "")}`}
               >
                 <img src={b.src} alt={b.alt} loading="lazy" className="w-full object-cover" />
-                {b.alt && <figcaption className="px-3 py-2 text-xs text-light">{b.alt}</figcaption>}
+                {b.alt && (
+                  <figcaption className={`px-3 py-2 text-xs text-light ${b.frame === false ? "" : "border-t-2 border-brand"}`}>{b.alt}</figcaption>
+                )}
               </figure>
             );
           default:

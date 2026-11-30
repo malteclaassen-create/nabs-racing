@@ -349,7 +349,7 @@ const FORMAT_HELP = [
   ["A driver's name", "links to their page by itself, nothing to type. Check it in the preview"],
   ["- item", "a list (1. for numbered)"],
   ["> words", "a quote"],
-  ["![caption](picture address)", "a picture on its own line. Its caption, size and side are set under the text box"],
+  ["![caption](picture address)", "a picture on its own line. Its caption, size, side and frame are set under the text box"],
 ];
 
 const EMPTY = { title: "", summary: "", body: "", category: "RACES", raceId: "", coverUrl: "", status: "DRAFT" };
@@ -442,6 +442,15 @@ function PictureControls({ body, onChange }) {
                 {...PICTURE_TABS}
               />
             )}
+            <SlidingTabs
+              items={[
+                { key: "on", label: "Frame" },
+                { key: "off", label: "No frame" },
+              ]}
+              value={p.frame ? "on" : "off"}
+              onChange={(v) => change(p.line, { frame: v === "on" })}
+              {...PICTURE_TABS}
+            />
           </li>
         ))}
       </ul>

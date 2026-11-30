@@ -95,9 +95,16 @@ test("a picture's size and position come from the braces after it", () => {
 test("the editor finds the pictures and rewrites one line", () => {
   const text = "Intro\n\n![One](/api/uploads/news/a.jpg)\n\ntext\n\n![Two](/api/uploads/news/b.jpg){medium right}";
   assert.deepEqual(newsPictures(text), [
-    { line: 2, src: "/api/uploads/news/a.jpg", alt: "One", size: "full", align: "center" },
-    { line: 6, src: "/api/uploads/news/b.jpg", alt: "Two", size: "medium", align: "right" },
+    { line: 2, src: "/api/uploads/news/a.jpg", alt: "One", size: "full", align: "center", frame: true },
+    { line: 6, src: "/api/uploads/news/b.jpg", alt: "Two", size: "medium", align: "right", frame: true },
   ]);
+  // The frame is on unless the picture says {noframe}, and it survives the other switches.
+  assert.equal(parseNewsText("![](/api/uploads/news/a.jpg){noframe}")[0].frame, false);
+  assert.equal(parseNewsText("![](/api/uploads/news/a.jpg){small}")[0].frame, undefined);
+  const off = setNewsPicture(text, 2, { frame: false });
+  assert.equal(off.split("\n")[2], "![One](/api/uploads/news/a.jpg){noframe}");
+  assert.equal(setNewsPicture(off, 2, { size: "small", align: "left" }).split("\n")[2], "![One](/api/uploads/news/a.jpg){small left noframe}");
+  assert.equal(setNewsPicture(off, 2, { frame: true }).split("\n")[2], "![One](/api/uploads/news/a.jpg)");
   assert.equal(setNewsPicture(text, 2, { size: "small" }).split("\n")[2], "![One](/api/uploads/news/a.jpg){small}");
   assert.equal(setNewsPicture(text, 6, { align: "left" }).split("\n")[6], "![Two](/api/uploads/news/b.jpg){medium left}");
   assert.equal(setNewsPicture(text, 6, { size: "full" }).split("\n")[6], "![Two](/api/uploads/news/b.jpg)");

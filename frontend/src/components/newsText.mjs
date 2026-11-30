@@ -71,7 +71,9 @@ const IMAGE_LINE = /^!\[([^\]]*)\]\(([^)\s]+)\)(?:\s*\{([^}]*)\})?$/;
 // How a picture sits in the article, written in braces after it:
 //   ![caption](address){small left}
 // Sizes are a share of the text column, positions say which side it stands
-// on. Nothing in braces is the picture as it always was: full width.
+// on. Nothing in braces is the picture as it always was: full width. Every
+// picture wears the site's frame in the league's colour; {noframe} takes it
+// off for that one picture.
 export const PICTURE_SIZES = ["small", "medium", "large", "full"];
 export const PICTURE_ALIGNS = ["left", "center", "right"];
 
@@ -79,7 +81,7 @@ function pictureOptions(raw) {
   const words = String(raw || "").toLowerCase().split(/[\s,]+/);
   const size = PICTURE_SIZES.find((s) => words.includes(s)) || "full";
   const align = PICTURE_ALIGNS.find((a) => words.includes(a) || (a === "center" && words.includes("centre"))) || "center";
-  return { size, align };
+  return { size, align, frame: !words.includes("noframe") };
 }
 
 // Blocks: { type: "h2" | "h3" | "p" | "quote" | "ul" | "ol" | "img" | "jump" | "menu", … }.
@@ -115,10 +117,11 @@ export function parseNewsText(src) {
       const src2 = safeImageSrc(m[2]);
       if (src2) {
         // Only what differs from the plain picture is written on the block.
-        const { size, align } = pictureOptions(m[3]);
+        const { size, align, frame } = pictureOptions(m[3]);
         const block = { type: "img", src: src2, alt: m[1] };
         if (size !== "full") block.size = size;
         if (size !== "full" && align !== "center") block.align = align;
+        if (!frame) block.frame = false;
         blocks.push(block);
       }
     } else if ((m = t.match(/^>\s?(.*)$/))) {
@@ -188,8 +191,8 @@ export function newsPictures(text) {
   return out;
 }
 
-// The text with the picture on `line` rewritten: a new caption, size or
-// position (whatever `change` names). A full-width picture carries no braces,
+// The text with the picture on `line` rewritten: a new caption, size,
+// position or frame (whatever `change` names). A full-width picture carries no braces,
 // and its position says nothing, so the text stays as plain as it can.
 export function setNewsPicture(text, line, change) {
   const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
@@ -199,8 +202,12 @@ export function setNewsPicture(text, line, change) {
   const size = PICTURE_SIZES.includes(change?.size) ? change.size : now.size;
   const align = PICTURE_ALIGNS.includes(change?.align) ? change.align : now.align;
   const alt = change?.alt != null ? String(change.alt).replace(/[[\]\n]/g, "") : m[1];
-  const opts = size === "full" ? "" : `{${size}${align === "center" ? "" : ` ${align}`}}`;
-  lines[line] = `![${alt}](${m[2]})${opts}`;
+  const frame = typeof change?.frame === "boolean" ? change.frame : now.frame;
+  const words = [];
+  if (size !== "full") words.push(size);
+  if (size !== "full" && align !== "center") words.push(align);
+  if (!frame) words.push("noframe");
+  lines[line] = `![${alt}](${m[2]})${words.length ? `{${words.join(" ")}}` : ""}`;
   return lines.join("\n");
 }
 
