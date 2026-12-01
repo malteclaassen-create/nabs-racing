@@ -113,12 +113,15 @@ function Inline({ runs }) {
       );
     }
     if (r.t === "driver") {
+      // Quiet on purpose: an article can name half the grid, so a name reads
+      // like the words around it and only a thin line says it is a link. The
+      // link colour comes with the pointer. Bold and italic stay the writer's.
       return (
         <Link
           key={i}
           to={r.href}
-          className={`text-link underline decoration-link/40 underline-offset-2 transition hover:decoration-link ${
-            r.w === "b" ? "font-bold" : "font-semibold"
+          className={`underline decoration-link/[.55] decoration-1 underline-offset-[3px] transition hover:text-link hover:decoration-link ${
+            r.w === "b" ? "font-bold text-dark" : ""
           } ${r.w === "i" ? "italic" : ""}`}
         >
           {r.v}
