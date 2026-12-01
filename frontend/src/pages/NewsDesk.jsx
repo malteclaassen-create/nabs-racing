@@ -346,7 +346,7 @@ const FORMAT_HELP = [
   ["[jump buttons]", "on its own line: the row of buttons goes here instead of at the very top, for example under your intro"],
   ["**bold**  *italic*", "emphasis"],
   ["[words](https://…)", "a link"],
-  ["A driver's name", "links to their page by itself, nothing to type. Check it in the preview"],
+  ["A driver's name", "links to their page by itself, nothing to type. Check it in the preview. The switch under the text turns these links off for this article"],
   ["- item", "a list (1. for numbered)"],
   ["> words", "a quote"],
   ["Insert picture", "the picture stands in the text. Drag its pink corner for the size, type the caption under it"],
@@ -355,7 +355,7 @@ const FORMAT_HELP = [
   ["Write beside a picture", "make the picture narrower than the text, then click the empty room next to it and type. The text flows beside the picture, here and in the article"],
 ];
 
-const EMPTY = { title: "", summary: "", body: "", category: "RACES", raceId: "", coverUrl: "", status: "DRAFT" };
+const EMPTY = { title: "", summary: "", body: "", category: "RACES", raceId: "", coverUrl: "", status: "DRAFT", linkDrivers: true };
 
 const RACE_KIND = { TRAINING: "Training", SPECIAL: "Special event" };
 
@@ -449,6 +449,7 @@ function Editor({ id }) {
           raceId: article.raceId || "",
           coverUrl: article.coverUrl || "",
           status: article.status,
+          linkDrivers: article.linkDrivers !== false,
         };
         setSaved(f);
         setForm(f);
@@ -492,7 +493,7 @@ function Editor({ id }) {
     const body = { ...form, status: status || form.status };
     try {
       const { article } = isNew ? await api.createNewsArticle(body) : await api.updateNewsArticle(id, body);
-      const f = { ...body, raceId: article.raceId || "", coverUrl: article.coverUrl || "", status: article.status };
+      const f = { ...body, raceId: article.raceId || "", coverUrl: article.coverUrl || "", status: article.status, linkDrivers: article.linkDrivers !== false };
       setSaved(f);
       setForm(f);
       setMeta(article);
@@ -708,10 +709,32 @@ function Editor({ id }) {
             <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-dark">{form.title || "Headline"}</h1>
             {form.summary && <p className="mt-3 text-lg text-light">{form.summary}</p>}
             <div className="mt-6">
-              <NewsBody text={form.body} drivers={drivers} />
+              <NewsBody text={form.body} drivers={form.linkDrivers ? drivers : []} />
             </div>
           </div>
         )}
+        {/* Per article: some texts name half the grid, and every name a link
+            is a lot of pink. */}
+        <label className="mt-4 flex cursor-pointer items-start justify-between gap-4 border-t border-border pt-4">
+          <span>
+            <span className="block text-sm font-semibold text-dark">Link driver names</span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-light">
+              {form.linkDrivers
+                ? "Every driver's name in the text is a link to their page."
+                : "Driver names in this article stay plain text."}
+            </span>
+          </span>
+          <span className="relative mt-0.5 inline-flex shrink-0">
+            <input
+              type="checkbox"
+              className="peer sr-only"
+              checked={form.linkDrivers}
+              onChange={(e) => setForm((f) => ({ ...f, linkDrivers: e.target.checked }))}
+            />
+            <span className="h-6 w-11 rounded-full bg-surface2 ring-1 ring-border transition peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-brand" />
+            <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-card shadow transition peer-checked:translate-x-5" />
+          </span>
+        </label>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -1061,6 +1061,7 @@ model NewsArticle {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @default(now())
   publishedAt     DateTime?
+  linkDrivers     Boolean   @default(true)
 
   @@index([status, publishedAt])
 }

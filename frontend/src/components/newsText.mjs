@@ -20,7 +20,8 @@
 //   Pictures one after the other with nothing written between them stand
 //   side by side while their widths fit one line (two at 50%, three at 30%).
 //   A driver's name anywhere in the text becomes a link to their page by
-//   itself (linkDriverNames), the writer types nothing extra.
+//   itself (linkDriverNames), the writer types nothing extra. The desk has a
+//   switch per article that turns these links off (the article's linkDrivers).
 //
 // parseNewsText turns the text into plain blocks the page draws itself
 // (components/NewsBody.jsx). Nothing is ever handed to the browser as HTML, so

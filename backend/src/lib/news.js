@@ -68,8 +68,14 @@ export async function ensureNewsTable(prisma) {
     "authorName" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "publishedAt" DATETIME
+    "publishedAt" DATETIME,
+    "linkDrivers" INTEGER NOT NULL DEFAULT 1
   )`);
+  // A table from before the switch for the links on driver names: the column
+  // comes in on its own, on for every article that is already there.
+  const cols = await prisma.$queryRawUnsafe(`PRAGMA table_info("NewsArticle")`);
+  if (!cols.some((c) => c.name === "linkDrivers"))
+    await prisma.$executeRawUnsafe(`ALTER TABLE "NewsArticle" ADD COLUMN "linkDrivers" INTEGER NOT NULL DEFAULT 1`);
   await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "NewsArticle_slug_key" ON "NewsArticle"("slug")`);
   await prisma.$executeRawUnsafe(
     `CREATE INDEX IF NOT EXISTS "NewsArticle_status_publishedAt_idx" ON "NewsArticle"("status", "publishedAt")`
@@ -175,6 +181,9 @@ export function sanitizeArticleInput(input, { partial = false } = {}) {
     const status = String(src.status ?? "DRAFT").toUpperCase();
     out.status = NEWS_STATUSES.includes(status) ? status : "DRAFT";
   }
+  // Driver names in the text link to their pages unless the writer switched
+  // that off for this article.
+  if (!partial || "linkDrivers" in src) out.linkDrivers = src.linkDrivers !== false;
   return { article: out };
 }
 
@@ -188,6 +197,12 @@ export function readingMinutes(body) {
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 
+// Whether an article's driver names are links. On unless the writer switched
+// it off; a row read before the column was there counts as on.
+export function linksDrivers(row) {
+  return row?.linkDrivers == null || Number(row.linkDrivers) !== 0;
+}
+
 export function shapeArticle(row, { withBody = true } = {}) {
   if (!row) return null;
   return {
@@ -195,7 +210,7 @@ export function shapeArticle(row, { withBody = true } = {}) {
     slug: row.slug,
     title: row.title,
     summary: row.summary || null,
-    ...(withBody ? { body: row.body || "" } : {}),
+    ...(withBody ? { body: row.body || "", linkDrivers: linksDrivers(row) } : {}),
     category: row.category,
     categoryLabel: NEWS_CATEGORIES[row.category] || row.category,
     coverUrl: row.coverUrl || null,
@@ -370,8 +385,8 @@ export async function createArticle(prisma, fields, { author = null, source = "M
   const published = fields.status === "PUBLISHED" ? now : null;
   const inserted = await prisma.$executeRawUnsafe(
     `INSERT OR IGNORE INTO "NewsArticle"
-      ("id","slug","title","summary","body","category","coverUrl","status","source","raceId","authorDiscordId","authorName","createdAt","updatedAt","publishedAt")
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      ("id","slug","title","summary","body","category","coverUrl","status","source","raceId","authorDiscordId","authorName","createdAt","updatedAt","publishedAt","linkDrivers")
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     id,
     slug,
     fields.title,
@@ -386,7 +401,8 @@ export async function createArticle(prisma, fields, { author = null, source = "M
     author?.name || null,
     now,
     now,
-    published
+    published,
+    fields.linkDrivers === false ? 0 : 1
   );
   if (!inserted && source === "AUTO") return findAutoReport(prisma, raceId);
   return findArticle(prisma, { id });
@@ -406,7 +422,7 @@ export async function updateArticle(prisma, existing, fields) {
   const now = new Date().toISOString();
   if (next.status === "PUBLISHED" && !existing.publishedAt) next.publishedAt = now;
   await prisma.$executeRawUnsafe(
-    `UPDATE "NewsArticle" SET "slug"=?, "title"=?, "summary"=?, "body"=?, "category"=?, "coverUrl"=?, "raceId"=?, "status"=?, "publishedAt"=?, "updatedAt"=? WHERE "id"=?`,
+    `UPDATE "NewsArticle" SET "slug"=?, "title"=?, "summary"=?, "body"=?, "category"=?, "coverUrl"=?, "raceId"=?, "status"=?, "publishedAt"=?, "linkDrivers"=?, "updatedAt"=? WHERE "id"=?`,
     next.slug,
     next.title,
     next.summary ?? null,
@@ -416,6 +432,7 @@ export async function updateArticle(prisma, existing, fields) {
     next.raceId ?? null,
     next.status,
     next.publishedAt ? iso(next.publishedAt) : null,
+    linksDrivers(next) ? 1 : 0,
     now,
     existing.id
   );
