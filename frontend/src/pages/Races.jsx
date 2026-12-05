@@ -1173,7 +1173,13 @@ export default function Races() {
                             for both on one line. */}
                         <div
                           className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${
-                            hasSessionSwitch && div2RaceId ? "xl:flex-nowrap" : "sm:h-8 sm:flex-nowrap"
+                            hasSessionSwitch && div2RaceId
+                              ? // On one line with the division switch, the
+                                // title and its buttons line up with the Race |
+                                // Quali buttons, not with the middle of the
+                                // block that has the division names on top.
+                                "xl:flex-nowrap xl:items-end"
+                              : "sm:h-8 sm:flex-nowrap"
                           }`}
                         >
                           {/* Flag and title stay together: a long track name
@@ -1207,7 +1213,11 @@ export default function Races() {
                               race, report an incident. On phones they are icon
                               buttons at the end of the title line (the label
                               stays for screen readers). */}
-                          <span className="flex items-center gap-1.5 sm:shrink-0 sm:gap-3">
+                          <span
+                            className={`flex items-center gap-1.5 sm:shrink-0 sm:gap-3 ${
+                              hasSessionSwitch && div2RaceId ? "xl:mb-0.5" : ""
+                            }`}
+                          >
                             {/* Your recap of this round, read again. The button
                                 decides for itself whether it is for you. */}
                             {/* On the Division 2 tab it is that race's recap. */}
