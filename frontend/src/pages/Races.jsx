@@ -9,6 +9,7 @@ import { useRoundDivision } from "../hooks/useRoundDivision.js";
 import { ErrorBox, PageHeader, PageHeaderSkeleton, TableSkeleton, Skeleton, readableAccent, SmoothHeight } from "../components/ui.jsx";
 import { useTheme } from "../hooks/useTheme.js";
 import SlidingTabs from "../components/SlidingTabs.jsx";
+import DivisionBoxes from "../components/DivisionBoxes.jsx";
 import { REPORTS_OPEN_TO_MEMBERS, reportsPath } from "../reportsAccess.js";
 import RaceResults from "../components/RaceResults.jsx";
 import RaceLapChart from "../components/RaceLapChart.jsx";
@@ -1331,10 +1332,9 @@ export default function Races() {
                                 // Two fields on the evening: a box per
                                 // division, each with its own Race | Quali,
                                 // so "Quali" never leaves you guessing whose.
-                                // The box you are in is outlined in the
-                                // brand colour; the other has no pill.
-                                <span className="order-1 flex shrink-0 items-stretch gap-2 sm:order-2">
-                                  {[
+                                <DivisionBoxes
+                                  className="order-1 sm:order-2"
+                                  groups={[
                                     {
                                       div: 1,
                                       label: "Div 1",
@@ -1352,35 +1352,10 @@ export default function Races() {
                                         ...(div2HasQuali ? [{ key: "div2quali", label: "Quali" }] : []),
                                       ],
                                     },
-                                  ].map((g) => {
-                                    const on = g.items.some((it) => it.key === shownSession);
-                                    return (
-                                      <span
-                                        key={g.div}
-                                        className={`flex flex-col items-center gap-1.5 rounded-xl border bg-card px-2 pb-2 pt-1.5 transition-colors ${
-                                          on ? "border-brand" : "border-border"
-                                        }`}
-                                      >
-                                        <span className={`text-xs font-bold leading-none ${on ? "text-dark" : "text-light"}`}>
-                                          {g.label}
-                                        </span>
-                                        {/* A button each, side by side with a
-                                            gap, as in the sketch; the pill
-                                            still glides between them. */}
-                                        <SlidingTabs
-                                          wrapClassName="inline-flex gap-1.5"
-                                          btnClassName="min-w-[56px] rounded-md border border-border px-3 py-1 text-xs"
-                                          pillClassName="rounded-md bg-brand shadow"
-                                          activeClassName="text-ink border-transparent"
-                                          idleClassName="bg-surface2 text-light hover:text-dark"
-                                          items={g.items}
-                                          value={shownSession}
-                                          onChange={pickSession}
-                                        />
-                                      </span>
-                                    );
-                                  })}
-                                </span>
+                                  ]}
+                                  value={shownSession}
+                                  onChange={pickSession}
+                                />
                               ) : (
                                 <SlidingTabs
                                   className="order-1 shrink-0 sm:order-2"
