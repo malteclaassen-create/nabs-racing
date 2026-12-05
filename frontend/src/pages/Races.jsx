@@ -1166,7 +1166,15 @@ export default function Races() {
                             icons there; when a long track name leaves them no
                             room they wrap under it rather than cut it to
                             "R12 I…". */}
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:h-8 sm:flex-nowrap">
+                        {/* With the two division boxes the controls are
+                            taller and wider: no fixed height, and they wrap
+                            under the title until the screen is wide enough
+                            for both on one line. */}
+                        <div
+                          className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${
+                            hasSessionSwitch && div2RaceId ? "xl:flex-nowrap" : "sm:h-8 sm:flex-nowrap"
+                          }`}
+                        >
                           {/* Flag and title stay together: a long track name
                               truncates beside its flag instead of leaving the
                               flag alone on a line above it. */}
@@ -1303,7 +1311,9 @@ export default function Races() {
                           <span
                             className={`${
                               hasSessionSwitch || hasLapSwitch ? "flex" : "hidden sm:flex"
-                            } w-full flex-wrap items-center gap-3 sm:w-auto sm:shrink-0 sm:flex-nowrap`}
+                            } w-full flex-wrap items-center gap-3 sm:flex-nowrap ${
+                              hasSessionSwitch && div2RaceId ? "xl:w-auto xl:shrink-0" : "sm:w-auto sm:shrink-0"
+                            }`}
                           >
                             {/* Two switches, one job each: the session switch
                                 picks which classification of the evening, the
@@ -1347,22 +1357,22 @@ export default function Races() {
                                     return (
                                       <span
                                         key={g.div}
-                                        className={`flex flex-col items-center rounded-lg border bg-card px-0.5 pb-0.5 pt-1 transition-colors ${
+                                        className={`flex flex-col items-center gap-1.5 rounded-xl border bg-card px-2 pb-2 pt-1.5 transition-colors ${
                                           on ? "border-brand" : "border-border"
                                         }`}
                                       >
-                                        <span
-                                          className={`text-[10px] font-bold uppercase leading-none tracking-wider ${
-                                            on ? "text-dark" : "text-light"
-                                          }`}
-                                        >
+                                        <span className={`text-xs font-bold leading-none ${on ? "text-dark" : "text-light"}`}>
                                           {g.label}
                                         </span>
+                                        {/* A button each, side by side with a
+                                            gap, as in the sketch; the pill
+                                            still glides between them. */}
                                         <SlidingTabs
-                                          className="mt-0.5"
-                                          wrapClassName="inline-flex rounded-md p-0"
-                                          btnClassName="px-2.5 py-1 text-[11px]"
+                                          wrapClassName="inline-flex gap-1.5"
+                                          btnClassName="min-w-[56px] rounded-md border border-border px-3 py-1 text-xs"
                                           pillClassName="rounded-md bg-brand shadow"
+                                          activeClassName="text-ink border-transparent"
+                                          idleClassName="bg-surface2 text-light hover:text-dark"
                                           items={g.items}
                                           value={shownSession}
                                           onChange={pickSession}
