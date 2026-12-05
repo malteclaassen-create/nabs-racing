@@ -1312,8 +1312,15 @@ export default function Races() {
                           <span
                             className={`${
                               hasSessionSwitch || hasLapSwitch ? "flex" : "hidden sm:flex"
-                            } w-full flex-wrap items-center gap-3 sm:flex-nowrap ${
-                              hasSessionSwitch && div2RaceId ? "xl:w-auto xl:shrink-0" : "sm:w-auto sm:shrink-0"
+                            } w-full flex-wrap gap-3 sm:flex-nowrap ${
+                              hasSessionSwitch && div2RaceId
+                                ? // The division names sit above the Race |
+                                  // Quali buttons, so centring on the whole
+                                  // block put Table | Lap by lap half a label
+                                  // higher than the buttons beside it. Down to
+                                  // the bottom edge instead: in line with them.
+                                  "items-end xl:w-auto xl:shrink-0"
+                                : "items-center sm:w-auto sm:shrink-0"
                             }`}
                           >
                             {/* Two switches, one job each: the session switch
@@ -1398,7 +1405,9 @@ export default function Races() {
                             )}
                             {head.date && (
                               <span
-                                className="order-3 ml-auto hidden text-right font-mono text-sm font-semibold tabular-nums text-light sm:block"
+                                className={`order-3 ml-auto hidden text-right font-mono text-sm font-semibold tabular-nums text-light sm:block ${
+                                  hasSessionSwitch && div2RaceId ? "mb-1" : ""
+                                }`}
                                 title={fmtRaceTime(head.date)}
                               >
                                 {fmtDate(head.date)}
