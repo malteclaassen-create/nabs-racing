@@ -687,13 +687,14 @@ export default function Races() {
     };
   }, [session, sprintRaceId]);
   // Division 2: the round's second field, which raced at the same time on the
-  // second server. Its own hidden race row, fetched the same lazy way as the
-  // sprint once its tab is opened. The tab shows once the result is in.
+  // second server. Its own hidden race row, fetched as soon as the round has
+  // one: the Div 2 box carries its own Race | Quali switch, and whether there
+  // is a Div 2 qualifying to offer is only known from that answer.
   const [div2, setDiv2] = useState({ raceId: null, data: null, loading: false, error: null });
   const div2Asked = useRef(null);
   const div2RaceId = detail?.race?.division2RaceId || null;
   useEffect(() => {
-    if (session !== "div2" || !div2RaceId || div2Asked.current === div2RaceId) return;
+    if (!div2RaceId || div2Asked.current === div2RaceId) return;
     div2Asked.current = div2RaceId;
     let alive = true;
     setDiv2({ raceId: div2RaceId, data: null, loading: true, error: null });
@@ -704,7 +705,7 @@ export default function Races() {
     return () => {
       alive = false;
     };
-  }, [session, div2RaceId]);
+  }, [div2RaceId]);
   // A round opens on the race the signed-in member drove in: Division 2 for
   // whoever is in its classification, Division 1 for whoever is in the
   // round's own, and otherwise the field they race in this season (the way
@@ -723,12 +724,29 @@ export default function Races() {
   });
   useEffect(() => {
     if (sessionPicked.current || !div2RaceId || !mine.division) return;
-    setSession((s) => (mine.division === 2 ? "div2" : s === "div2" ? "race" : s));
+    // Race or quali stays what it was, only the division follows the driver.
+    setSession((s) =>
+      mine.division === 2
+        ? s === "quali" || s === "div2quali"
+          ? "div2quali"
+          : "div2"
+        : s === "div2quali"
+          ? "quali"
+          : s === "div2"
+            ? "race"
+            : s
+    );
   }, [selectedId, div2RaceId, mine.division]);
   // The choice is sticky across rounds (see above) — a round without a sprint
-  // shows its race table instead of an empty Sprint view.
+  // shows its race table instead of an empty Sprint view, and a Division 2
+  // without a qualifying on file shows its race.
+  const div2HasQuali = div2.raceId === div2RaceId && div2.data?.quali?.length > 0;
   const shownSession =
-    (session === "sprint" && !sprintRaceId) || (session === "div2" && !div2RaceId) ? "race" : session;
+    (session === "sprint" && !sprintRaceId) || ((session === "div2" || session === "div2quali") && !div2RaceId)
+      ? "race"
+      : session === "div2quali" && div2.raceId === div2RaceId && div2.data && !div2HasQuali
+        ? "div2"
+        : session;
 
   // The lap-by-lap data, fetched only once somebody actually asks for that
   // view: it is a point per car per lap, which is a lot of numbers to send to
@@ -1186,7 +1204,7 @@ export default function Races() {
                             {/* On the Division 2 tab it is that race's recap. */}
                             <RaceRecapButton
                               iconOnPhone
-                              raceId={shownSession === "div2" && div2RaceId ? div2RaceId : selectedId}
+                              raceId={(shownSession === "div2" || shownSession === "div2quali") && div2RaceId ? div2RaceId : selectedId}
                               session={shownSession}
                               ready={!detailIsStale && !!detail?.race?.isCompleted && (detail?.results?.length || 0) > 0}
                             />
@@ -1285,7 +1303,7 @@ export default function Races() {
                           <span
                             className={`${
                               hasSessionSwitch || hasLapSwitch ? "flex" : "hidden sm:flex"
-                            } w-full items-center gap-3 sm:w-auto sm:shrink-0`}
+                            } w-full flex-wrap items-center gap-3 sm:w-auto sm:shrink-0 sm:flex-nowrap`}
                           >
                             {/* Two switches, one job each: the session switch
                                 picks which classification of the evening, the
@@ -1298,27 +1316,79 @@ export default function Races() {
                                 right-aligned group grows leftwards and only
                                 the OUTER item shifts. The view switch takes
                                 the spot that is allowed to come and go. */}
-                            {hasSessionSwitch && (
-                              <SlidingTabs
-                                className="order-1 shrink-0 sm:order-2"
-                                wrapClassName="inline-flex rounded-lg border border-border bg-card p-0.5"
-                                btnClassName="px-2.5 py-1 text-[11px]"
-                                pillClassName="rounded-md bg-brand shadow"
-                                items={[
-                                  // With a sprint on file the evening has two
-                                  // races, in the order the league runs them:
-                                  // the feature first, then the sprint.
-                                  { key: "race", label: sprintRaceId ? "Feature" : div2RaceId ? "Div 1" : "Race" },
-                                  ...(sprintRaceId ? [{ key: "sprint", label: "Sprint" }] : []),
-                                  ...(detail.quali?.length > 0 ? [{ key: "quali", label: "Quali" }] : []),
-                                  // The second field's race, with its own
-                                  // qualifying inside it.
-                                  ...(div2RaceId ? [{ key: "div2", label: "Div 2" }] : []),
-                                ]}
-                                value={shownSession}
-                                onChange={pickSession}
-                              />
-                            )}
+                            {hasSessionSwitch &&
+                              (div2RaceId ? (
+                                // Two fields on the evening: a box per
+                                // division, each with its own Race | Quali,
+                                // so "Quali" never leaves you guessing whose.
+                                // The box you are in is outlined in the
+                                // brand colour; the other has no pill.
+                                <span className="order-1 flex shrink-0 items-stretch gap-2 sm:order-2">
+                                  {[
+                                    {
+                                      div: 1,
+                                      label: "Div 1",
+                                      items: [
+                                        { key: "race", label: sprintRaceId ? "Feature" : "Race" },
+                                        ...(sprintRaceId ? [{ key: "sprint", label: "Sprint" }] : []),
+                                        ...(detail.quali?.length > 0 ? [{ key: "quali", label: "Quali" }] : []),
+                                      ],
+                                    },
+                                    {
+                                      div: 2,
+                                      label: "Div 2",
+                                      items: [
+                                        { key: "div2", label: "Race" },
+                                        ...(div2HasQuali ? [{ key: "div2quali", label: "Quali" }] : []),
+                                      ],
+                                    },
+                                  ].map((g) => {
+                                    const on = g.items.some((it) => it.key === shownSession);
+                                    return (
+                                      <span
+                                        key={g.div}
+                                        className={`flex flex-col items-center rounded-lg border bg-card px-0.5 pb-0.5 pt-1 transition-colors ${
+                                          on ? "border-brand" : "border-border"
+                                        }`}
+                                      >
+                                        <span
+                                          className={`text-[10px] font-bold uppercase leading-none tracking-wider ${
+                                            on ? "text-dark" : "text-light"
+                                          }`}
+                                        >
+                                          {g.label}
+                                        </span>
+                                        <SlidingTabs
+                                          className="mt-0.5"
+                                          wrapClassName="inline-flex rounded-md p-0"
+                                          btnClassName="px-2.5 py-1 text-[11px]"
+                                          pillClassName="rounded-md bg-brand shadow"
+                                          items={g.items}
+                                          value={shownSession}
+                                          onChange={pickSession}
+                                        />
+                                      </span>
+                                    );
+                                  })}
+                                </span>
+                              ) : (
+                                <SlidingTabs
+                                  className="order-1 shrink-0 sm:order-2"
+                                  wrapClassName="inline-flex rounded-lg border border-border bg-card p-0.5"
+                                  btnClassName="px-2.5 py-1 text-[11px]"
+                                  pillClassName="rounded-md bg-brand shadow"
+                                  items={[
+                                    // With a sprint on file the evening has two
+                                    // races, in the order the league runs them:
+                                    // the feature first, then the sprint.
+                                    { key: "race", label: sprintRaceId ? "Feature" : "Race" },
+                                    ...(sprintRaceId ? [{ key: "sprint", label: "Sprint" }] : []),
+                                    ...(detail.quali?.length > 0 ? [{ key: "quali", label: "Quali" }] : []),
+                                  ]}
+                                  value={shownSession}
+                                  onChange={pickSession}
+                                />
+                              ))}
                             {/* Table ⇄ lap chart. For the feature race and for
                                 the sprint (a qualifying classification has no
                                 laps to plot), and only where that race was
@@ -1401,7 +1471,7 @@ export default function Races() {
                             The sprint classification hasn&apos;t been imported yet.
                           </div>
                         )
-                      ) : shownSession === "div2" ? (
+                      ) : shownSession === "div2" || shownSession === "div2quali" ? (
                         div2.loading || div2.raceId !== div2RaceId ? (
                           <div className="px-5 py-10 text-center text-sm text-light">Reading Division 2…</div>
                         ) : div2.error ? (
@@ -1410,7 +1480,12 @@ export default function Races() {
                           view === "chart" && div2.data.race?.hasLapChart ? (
                             lapPanel
                           ) : (
-                            <RaceResults race={div2.data.race} results={div2.data.results} quali={div2.data.quali} session="race" />
+                            <RaceResults
+                              race={div2.data.race}
+                              results={div2.data.results}
+                              quali={div2.data.quali}
+                              session={shownSession === "div2quali" ? "quali" : "race"}
+                            />
                           )
                         ) : (
                           <div className="px-5 py-10 text-center text-sm text-light">
@@ -1424,7 +1499,7 @@ export default function Races() {
                       )}
                       {/* The facts belong to the feature race — under the
                           sprint's table they would caption the wrong result. */}
-                      {!detailIsStale && detail.race.hasPositions && shownSession !== "sprint" && shownSession !== "div2" && (
+                      {!detailIsStale && detail.race.hasPositions && shownSession !== "sprint" && shownSession !== "div2" && shownSession !== "div2quali" && (
                         <RaceFacts key={`facts-${detail.race.id}`} race={detail.race} results={detail.results} quali={detail.quali} />
                       )}
                       {/* What the news desk wrote about the round, between
