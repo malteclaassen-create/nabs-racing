@@ -358,6 +358,10 @@ export default function AdminImport({ onCommitted }) {
 
   const [parsed, setParsed] = useState(null);
   const [rows, setRows] = useState([]);
+  // Driver swap: two people per car (an endurance race). Off, the table has
+  // no co-driver fields at all and nothing of the kind is saved. Each file
+  // starts it the way the file looks: on when it shows shared cars.
+  const [swapMode, setSwapMode] = useState(false);
   const [meta, setMeta] = useState({ track: "", date: "" });
   // The series' rule for the race server's own time penalties: KEEP fills
   // them into the penalty column, OWN leaves the column to the stewards. The
@@ -742,6 +746,9 @@ export default function AdminImport({ onCommitted }) {
     // A fresh file is a fresh table: an acknowledgement earned on the previous
     // one must not carry over and let this one save on a single press.
     setSkipsAcknowledged(false);
+    setSwapMode(
+      res.entries.some((en) => !!en.suggestedCoDriverId || sharedNameParts(en.acDriverName).length > 1)
+    );
     setRows(
       res.entries.map((en) => {
         const driverId = en.suggestedDriverId || "";
@@ -924,7 +931,8 @@ export default function AdminImport({ onCommitted }) {
     }
     const mapped = rows.filter((r) => r.driverId);
     // A co-driver counts as a seat too: nobody may sit in two cars.
-    const seats = mapped.flatMap((r) => (r.coDriverId && r.coDriverId !== r.driverId ? [r.driverId, r.coDriverId] : [r.driverId]));
+    const coOf = (r) => (swapMode && r.coDriverId && r.coDriverId !== r.driverId ? r.coDriverId : null);
+    const seats = mapped.flatMap((r) => (coOf(r) ? [r.driverId, coOf(r)] : [r.driverId]));
     const dupes = seats.filter((id, i, a) => a.indexOf(id) !== i);
     if (dupes.length) {
       const names = [...new Set(dupes)].map((id) => driverById.get(id)?.name || id).join(", ");
@@ -936,7 +944,7 @@ export default function AdminImport({ onCommitted }) {
       const results = mapped.map((r) => ({
         driverId: r.driverId,
         // The second driver of a shared car (driver swap), null = alone.
-        coDriverId: r.coDriverId && r.coDriverId !== r.driverId ? r.coDriverId : null,
+        coDriverId: coOf(r),
         position: r.position,
         status: r.status,
         subForTeamId: r.subForTeamId || null,
@@ -1688,6 +1696,39 @@ export default function AdminImport({ onCommitted }) {
             {penaltyModeError && <Notice kind="error">{penaltyModeError}</Notice>}
           </div>
 
+          <div className="card space-y-3 p-5">
+            <CardHead eyebrow="Driver swap" title="Drivers per car" />
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Drivers per car">
+              {[
+                [false, "One driver per car"],
+                [true, "Two drivers per car"],
+              ].map(([on, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={swapMode === on}
+                  className={swapMode === on ? "btn-primary" : "btn-secondary"}
+                  onClick={() => {
+                    setSwapMode(on);
+                    setSkipsAcknowledged(false);
+                  }}
+                  disabled={busy}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-sm text-light">
+              {swapMode
+                ? "For a race with driver changes: every car gets a co-driver field under its driver, and both get the result."
+                : "A normal race: one driver per car, no co-driver fields."}{" "}
+              {rows.some((r) => sharedNameParts(r.acDriverName).length > 1)
+                ? "This file has shared cars in it, so it started on two."
+                : "Only for this import."}
+            </p>
+          </div>
+
           <div className="card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -1774,7 +1815,7 @@ export default function AdminImport({ onCommitted }) {
                               ✓ matched by Steam ID
                             </div>
                           )}
-                          {!r.isSafetyCar && r.driverId && (
+                          {swapMode && !r.isSafetyCar && r.driverId && (
                             <CoDriverPicker
                               row={r}
                               drivers={drivers}
