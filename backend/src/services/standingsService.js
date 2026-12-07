@@ -21,7 +21,7 @@ import { getNameOverrides, getIdentityOverrides, getPersonGroups } from "../lib/
 import { personPhotoFor, photoFallbacksFor } from "../lib/cardPhoto.js";
 import { readSprintChildrenOf, readParentIds } from "../lib/sprintRaces.js";
 import { readRaceFormat } from "../lib/raceFormat.js";
-import { readManualFastestLaps } from "../lib/raceHonours.js";
+import { readManualFastestLapHolders } from "../lib/raceHonours.js";
 import { finishesOf, roundsOf } from "../lib/standingsRow.js";
 import { readManualPoints, applyManualPoints } from "../lib/manualPoints.js";
 
@@ -55,7 +55,7 @@ export async function withScoringApplied(prisma, results, scoring) {
   const raceIds = [...new Set(applied.map((r) => r.raceId).filter(Boolean))];
   const bonus = scoring?.fastestLapPoints || 0;
   if (bonus > 0) {
-    const manual = await readManualFastestLaps(prisma, new Set(raceIds));
+    const manual = await readManualFastestLapHolders(prisma, new Set(raceIds));
     applied = stampFastestLapBonus(applied, bonus, manual);
   }
   return stampRacePointsTable(applied, await roundPointsTables(prisma, raceIds));

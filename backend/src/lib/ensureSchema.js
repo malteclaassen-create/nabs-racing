@@ -300,6 +300,12 @@ export async function ensureAppSchema(prisma) {
   // 25 hours before the start. See lib/eventCars.js.
   await addColumn(prisma, "Race", "liveryClosesAt", "TEXT");
 
+  // --- Car classes of a multi-class race (migration race_classes,
+  // lib/raceClasses.js): the race's classes as a JSON list (null = one field)
+  // and the class each result's car ran in. Classified per class.
+  await addColumn(prisma, "Race", "carClasses", "TEXT");
+  await addColumn(prisma, "RaceResult", "carClass", "TEXT");
+
   // --- Admin-set: remove a (deactivated) driver from the public driver
   // standings entirely. Race results and constructor points stay untouched;
   // reactivating the driver clears the flag. Admin Drivers tab.

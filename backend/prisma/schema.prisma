@@ -386,6 +386,11 @@ model Race {
   // the Highlights button on the race results (migration race_highlights).
   // Managed via raw SQL (ensureAppSchema + lib/raceHighlights.js).
   highlightsUrl String?
+  // The race's car classes when several run together (a multi-class special
+  // event: ["GTP", "GT3"], fastest first), JSON. null = one field. Each result
+  // names its class in RaceResult.carClass and is classified within it.
+  // Managed via raw SQL (ensureAppSchema + lib/raceClasses.js).
+  carClasses    String?
   // Admin-picked "Driver of the Day" for this race (a driver id). Shown as a
   // fan-favourite fact on the results view. null = not chosen. Managed via raw
   // SQL (ensureAppSchema) so it's writable while the dev server holds the client.
@@ -528,6 +533,12 @@ model RaceResult {
   // recording one writes grid = 1, which every consumer already counts.
   // Raw-SQL managed (ensureAppSchema) like the telemetry columns above.
   fastestLap         Boolean @default(false)
+  // The car class this result was driven in, on a race with classes
+  // (Race.carClasses). Positions and points count within the class
+  // (pointsCalculator.classifyResults). null = one field. Raw-SQL managed
+  // (ensureAppSchema + lib/raceClasses.js), listed here so every result read
+  // carries it.
+  carClass           String?
 
   @@unique([raceId, driverId])
   @@index([driverId])

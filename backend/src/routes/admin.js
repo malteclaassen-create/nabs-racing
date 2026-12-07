@@ -29,6 +29,7 @@ import {
   SOCIAL_KEYS, readSocialLinks, readLiveLinks, LIVE_LINK_DEFAULTS, LIVE_LINK_KEYS, liveLinkSeriesSlug,
 } from "./settings.js";
 import { combineQualiSplit, parseFormatNumber, parseRaceFormat, parseRacePointsTable } from "../lib/raceFormat.js";
+import { parseRaceClasses, writeRaceClasses, readRaceClasses, readResultClasses, matchClass } from "../lib/raceClasses.js";
 import { parseLiveryClosesAt } from "../lib/eventCars.js";
 import { leagueDay } from "../lib/tokenRules.js";
 import { ensureSprintChild, readSprintChildren, readParentIds, withSprintRounds, resultsBellRace } from "../lib/sprintRaces.js";
@@ -2917,10 +2918,23 @@ router.put("/races/:id/honours", async (req, res, next) => {
     const race = await prisma.race.findUnique({ where: { id: req.params.id } });
     if (!race) return res.status(404).json({ error: "Race not found" });
     const { poleDriverId, poleTimeMs, fastestLapDriverId, fastestLapMs } = req.body || {};
-    const rows = await prisma.raceResult.findMany({
+    const allRows = await prisma.raceResult.findMany({
       where: { raceId: race.id },
       select: { driverId: true, grid: true, bestLapMs: true },
     });
+    // A multi-class race (lib/raceClasses.js) has a pole and a fastest lap per
+    // class: the body names the class (carClass) and everything below only
+    // looks at, and only clears, the rows of that class.
+    const classes = (await readRaceClasses(prisma, [race.id])).get(race.id) || null;
+    let rows = allRows;
+    if (classes) {
+      const cls = matchClass(req.body?.carClass, classes);
+      if (!cls) return res.status(400).json({ error: `Say which class these honours are for (${classes.join(", ")})` });
+      const classOf = await readResultClasses(prisma, race.id);
+      rows = allRows.filter((r) => classOf.get(r.driverId) === cls);
+    }
+    const scopeIds = rows.map((r) => r.driverId);
+    const inScope = scopeIds.length ? `AND "driverId" IN (${scopeIds.map(() => "?").join(",")})` : "AND 0";
     // qualiTimeMs is raw-SQL managed (the generated client may not know it),
     // so the stored pole laps ride in via their own read.
     const qualiTimes = new Map();
@@ -2936,7 +2950,9 @@ router.put("/races/:id/honours", async (req, res, next) => {
     const rowIds = new Set(rows.map((r) => r.driverId));
     for (const [label, id] of [["Pole", poleDriverId], ["Fastest lap", fastestLapDriverId]]) {
       if (id && !rowIds.has(id)) {
-        return res.status(400).json({ error: `${label}: that driver has no result in this race` });
+        return res.status(400).json({
+          error: `${label}: that driver has no result in this ${classes ? "class" : "race"}`,
+        });
       }
     }
     const times = {};
@@ -2989,7 +3005,10 @@ router.put("/races/:id/honours", async (req, res, next) => {
           prevPole
         );
       }
-      await prisma.raceResult.updateMany({ where: { raceId: race.id, grid: 1 }, data: { grid: null } });
+      await prisma.raceResult.updateMany({
+        where: { raceId: race.id, grid: 1, driverId: { in: scopeIds } },
+        data: { grid: null },
+      });
       if (poleDriverId) {
         await prisma.raceResult.updateMany({
           where: { raceId: race.id, driverId: poleDriverId },
@@ -3011,7 +3030,11 @@ router.put("/races/:id/honours", async (req, res, next) => {
     // Fastest lap: clear the race's flags, then mark the holder. The time is
     // written exactly as sent (null clears a manual one) but only while a
     // holder is set; clearing the honour leaves stored lap times untouched.
-    await prisma.$executeRawUnsafe(`UPDATE "RaceResult" SET "fastestLap" = 0 WHERE "raceId" = ?`, race.id);
+    await prisma.$executeRawUnsafe(
+      `UPDATE "RaceResult" SET "fastestLap" = 0 WHERE "raceId" = ? ${inScope}`,
+      race.id,
+      ...scopeIds
+    );
     if (fastestLapDriverId) {
       await prisma.$executeRawUnsafe(
         `UPDATE "RaceResult" SET "fastestLap" = 1 WHERE "raceId" = ? AND "driverId" = ?`,
@@ -5085,6 +5108,10 @@ function parseEventExtras(body) {
   const liveryClose = parseLiveryClosesAt(body.liveryClosesAt);
   if (liveryClose.error) return { error: liveryClose.error };
   if (liveryClose.ok) out.liveryClosesAt = liveryClose.value;
+  // Car classes of a multi-class race ("GTP, GT3"), null = one field.
+  const classes = parseRaceClasses(body.carClasses);
+  if (classes.error) return { error: classes.error };
+  if (classes.ok) out.carClasses = classes.value;
   return out;
 }
 
@@ -5122,6 +5149,9 @@ async function writeRaceFormat(raceId, extras) {
   }
   if (extras.liveryClosesAt !== undefined) {
     await prisma.$executeRawUnsafe(`UPDATE "Race" SET "liveryClosesAt" = ? WHERE "id" = ?`, extras.liveryClosesAt, raceId);
+  }
+  if (extras.carClasses !== undefined) {
+    await writeRaceClasses(prisma, raceId, extras.carClasses);
   }
 }
 
