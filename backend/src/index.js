@@ -77,7 +77,7 @@ import { buildRobotsTxt, buildSitemapXml } from "./lib/sitemap.js";
 import { readAndroidApp, buildAssetLinks } from "./lib/androidApp.js";
 import { androidRelease } from "./lib/androidRelease.js";
 import { buildCrawlLinks, applyCrawlLinks } from "./lib/crawlLinks.js";
-import { legacyRedirects, railwayHostRedirect, canonicalUrl, applyCanonical, isKnownRoute, seriesSlugKnown, applyNoindex } from "./lib/seo.js";
+import { legacyRedirects, railwayHostRedirect, canonicalUrl, applyCanonical, isKnownRoute, seriesSlugKnown, applyNoindex, isUnlisted } from "./lib/seo.js";
 import prisma from "./lib/prisma.js";
 import { ensureDownloadTables } from "./lib/downloads.js";
 import { ensureAppSchema } from "./lib/ensureSchema.js";
@@ -859,6 +859,7 @@ if (existsSync(join(DIST_DIR, "index.html"))) {
       html = applyNoindex(html);
       res.status(404);
     } else {
+      if (isUnlisted(req.path)) html = applyNoindex(html);
       // The official address of whatever this renders. Every page gets one: it
       // settles which of several spellings of the same page counts (/races vs
       // /calendar, /drivers vs /drivers?season=<the active one>), and equally

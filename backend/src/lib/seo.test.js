@@ -8,7 +8,7 @@
 // multiplies into endless near-duplicates; keep too little and a hundred race
 // results share one address. Hence the tests.
 import { describe, it, expect, vi } from "vitest";
-import { canonicalUrl, applyCanonical, legacyRedirects, seasonLabel, isKnownRoute, railwayRedirectTarget } from "./seo.js";
+import { canonicalUrl, applyCanonical, legacyRedirects, seasonLabel, isKnownRoute, railwayRedirectTarget, isUnlisted } from "./seo.js";
 
 // Just enough Prisma for the two lookups canonicalUrl makes: the primary series
 // (to fold its home onto "/") and the active season number (to drop a parameter
@@ -345,5 +345,15 @@ describe("railway.app address", () => {
   it("never loops when the domain itself is the railway one", () => {
     expect(railwayRedirectTarget(req(), "https://nabs-racing-production.up.railway.app")).toBe(null);
     expect(railwayRedirectTarget(req(), "not a url")).toBe(null);
+  });
+});
+
+describe("unlisted pages", () => {
+  it("/pace is a real page, kept out of search results", () => {
+    expect(isKnownRoute("/pace")).toBe(true);
+    expect(isUnlisted("/pace")).toBe(true);
+    expect(isUnlisted("/pace/")).toBe(true);
+    expect(isUnlisted("/tools")).toBe(false);
+    expect(isUnlisted("/")).toBe(false);
   });
 });
