@@ -34,6 +34,7 @@ import { readRacePhotos, withUrls } from "../lib/racePhotos.js";
 import { publishedForRace } from "../lib/news.js";
 import { hasArchiveFor } from "../lib/cockpitArchive.js";
 import { resultTeamId } from "../lib/resultTeam.js";
+import { readCoDrivers } from "../lib/coDrivers.js";
 import { readDivisionChildren, readDivisionParents } from "../lib/divisions.js";
 
 export async function raceDetailPayload(prisma, race) {
@@ -139,6 +140,23 @@ export async function raceDetailPayload(prisma, race) {
     });
   }
 
+  // Shared cars (driver swap): the second driver of each car that had one,
+  // shown next to the first. A driver of the same season.
+  const coOf = (await readCoDrivers(prisma, [race.id])).get(race.id) || new Map();
+  const driverRowById = new Map(drivers.map((d) => [d.id, d]));
+  const coDriverFor = (driverId) => {
+    const d = driverRowById.get(coOf.get(driverId));
+    if (!d) return null;
+    const ov = nameOverrides.get(d.id);
+    return {
+      driverId: d.id,
+      name: ov?.displayName || d.name,
+      discordName: d.discordName,
+      country: d.country || identity.get(d.id)?.country || null,
+      photoUrl: d.photoUrl || d.discordAvatar || identity.get(d.id)?.photoUrl || null,
+    };
+  };
+
   const rows = sortByClass(applied
     .map((r) => {
       // The team of THIS drive, not of this driver today: a round stamped its
@@ -163,6 +181,8 @@ export async function raceDetailPayload(prisma, race) {
         photoUrl: r.driver.photoUrl || r.driver.discordAvatar || identity.get(r.driverId)?.photoUrl || null,
         role: roles.get(r.driverId) || null,
         driverTier: r.driver.tier,
+        // The other driver of a shared car (driver swap), null = drove alone.
+        coDriver: coDriverFor(r.driverId),
         // The car class on a multi-class race (null = one field): `position`
         // is then the position in the class.
         carClass: r.carClass ?? null,

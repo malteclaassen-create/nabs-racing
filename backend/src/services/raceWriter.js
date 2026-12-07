@@ -65,6 +65,24 @@ function validateResults(results, drivers, teams) {
     }
   }
 
+  // Shared cars (driver swap): the co-driver is a driver of this season, is
+  // not the row's own driver, and sits in no other car and on no row of their
+  // own. Undefined = the caller did not say (the manual editor), and the
+  // stored one stays; null = drove alone.
+  for (const r of results) {
+    if (!r.coDriverId) continue;
+    const who = nameOf.get(r.driverId) || r.driverId;
+    if (!driverIds.has(r.coDriverId)) {
+      problems.push(`${who}: co-driver ${r.coDriverId} is not part of this season`);
+    } else if (r.coDriverId === r.driverId) {
+      problems.push(`${who} is their own co-driver`);
+    } else if (seenDrivers.has(r.coDriverId)) {
+      problems.push(`${nameOf.get(r.coDriverId)} is a co-driver and also has a car of their own`);
+    } else if (results.filter((x) => x.coDriverId === r.coDriverId).length > 1) {
+      problems.push(`${nameOf.get(r.coDriverId)} is the co-driver of more than one car`);
+    }
+  }
+
   if (problems.length) {
     const err = new Error(`Results not saved: ${problems.join(" · ")}`);
     err.status = 400;
@@ -138,6 +156,9 @@ export async function saveRaceResults(prisma, raceId, results) {
     // The car class on a multi-class race: the import knows nothing of it, so
     // re-importing a file must not throw away the classes typed in.
     "carClass",
+    // The second driver of a shared car (driver swap). The manual editor that
+    // does not know about it must not drop it on a save.
+    "coDriverId",
   ];
   const existing = await prisma.$queryRawUnsafe(
     `SELECT "driverId", "teamId", "grid", "bestLapMs", "totalTimeMs", ${TELEMETRY_COLS.map((c) => `"${c}"`).join(", ")} FROM "RaceResult" WHERE "raceId" = ?`,

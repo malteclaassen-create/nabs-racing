@@ -306,6 +306,12 @@ export async function ensureAppSchema(prisma) {
   await addColumn(prisma, "Race", "carClasses", "TEXT");
   await addColumn(prisma, "RaceResult", "carClass", "TEXT");
 
+  // --- Co-driver of a shared car (migration result_co_driver): an endurance
+  // race with driver swaps puts two people in one car, and the result file
+  // has one row for that car. The row stays the first driver's; the second
+  // one rides on it here (a driver id of the same season, null = drove alone).
+  await addColumn(prisma, "RaceResult", "coDriverId", "TEXT");
+
   // --- Admin-set: remove a (deactivated) driver from the public driver
   // standings entirely. Race results and constructor points stay untouched;
   // reactivating the driver clears the flag. Admin Drivers tab.

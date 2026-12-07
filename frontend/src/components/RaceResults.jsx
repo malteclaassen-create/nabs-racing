@@ -526,6 +526,21 @@ function MobileClassification({ rowsKey, penaltyNote, results, scores, detailed,
                     )}
                     {r.role === "safety" && <SafetyCarBadge compact />}
                   </div>
+                  {/* A shared car's second driver gets a line of their own: two
+                      names side by side do not fit a phone row. */}
+                  {r.coDriver && (
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Flag code={countryFor(r.coDriver.driverId, r.coDriver.country)} />
+                      <Link
+                        to={`/drivers/${r.coDriver.driverId}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="truncate font-display text-[15px] font-bold uppercase tracking-tight text-dark"
+                        aria-label={`${r.coDriver.name}, shared this car`}
+                      >
+                        {r.coDriver.name}
+                      </Link>
+                    </div>
+                  )}
                   <div className="mt-0.5 flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-light">
                     <span className="min-w-0 truncate">
                       {team?.name}
@@ -601,6 +616,23 @@ function MobileClassification({ rowsKey, penaltyNote, results, scores, detailed,
 // the page hold the pick, so the facts under the table can follow it; left
 // off, the table keeps it itself.
 // ---------------------------------------------------------------------------
+// The second driver of a shared car (driver swap): "/ Name", linked to their
+// page like the first. Nothing when the car had one driver.
+function CoDriverName({ co, className, withFlag = false }) {
+  if (!co) return null;
+  return (
+    <>
+      <span className="shrink-0 text-light" title="Shared this car (driver swap)">
+        /
+      </span>
+      <Link to={`/drivers/${co.driverId}`} onClick={(e) => e.stopPropagation()} className={className}>
+        {co.name}
+      </Link>
+      {withFlag && <Flag code={countryFor(co.driverId, co.country)} />}
+    </>
+  );
+}
+
 export default function RaceResults({ race, results, quali = null, session = "race", carClass, onClassChange }) {
   const [ownPick, setOwnPick] = useState(null);
   const controlled = onClassChange !== undefined;
@@ -858,6 +890,11 @@ function Classification({ race, results, quali = null, session = "race", rowsKey
                           {r.name}
                         </Link>
                         <Flag code={countryFor(r.driverId, r.country)} />
+                        <CoDriverName
+                          co={r.coDriver}
+                          withFlag
+                          className="font-display text-base font-bold uppercase tracking-tight text-dark transition hover:text-brand"
+                        />
                       </span>
                       {tier != null && <TierBadge tier={tier} />}
                       {r.role === "safety" && <SafetyCarBadge compact />}

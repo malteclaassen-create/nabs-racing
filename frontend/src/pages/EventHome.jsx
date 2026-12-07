@@ -475,7 +475,7 @@ function EventAfter({ series, race }) {
               {lead.cls ? `${lead.cls} winner` : "Winner"} · {race.track}
             </span>
             <span className="font-display text-5xl font-black uppercase leading-[0.9] tracking-tight sm:text-7xl lg:text-8xl">
-              {winner?.name || "Result to come"}
+              {carName(winner) || "Result to come"}
             </span>
             {winner && (
               <span className="text-base text-slate-200">
@@ -503,7 +503,7 @@ function EventAfter({ series, race }) {
                     className={`flex items-center gap-3.5 rounded-xl px-3.5 ${g.cls ? "py-2" : "py-3"} ${i === 0 ? "bg-brand text-onbrand" : "bg-white/10"}`}
                   >
                     <span className={`w-7 font-display font-black ${g.cls ? "text-xl" : "text-2xl"}`}>{i + 1}</span>
-                    <span className="min-w-0 flex-1 truncate font-bold">{r.name}</span>
+                    <span className="min-w-0 flex-1 truncate font-bold">{carName(r)}</span>
                     <span className={`font-mono text-xs ${i === 0 ? "" : "text-slate-300"}`}>
                       {i === 0
                         ? fmtDuration(r.totalTimeMs)
@@ -522,11 +522,11 @@ function EventAfter({ series, race }) {
               {groups.length > 1 ? (
                 groups.map((g) => (
                   <dd key={g.cls} className="mt-1 font-bold">
-                    {g.cls} · {g.fastest ? `${g.fastest.name}${fmtLap(g.fastest.bestLapMs) ? ` · ${fmtLap(g.fastest.bestLapMs)}` : ""}` : "–"}
+                    {g.cls} · {g.fastest ? `${carName(g.fastest)}${fmtLap(g.fastest.bestLapMs) ? ` · ${fmtLap(g.fastest.bestLapMs)}` : ""}` : "–"}
                   </dd>
                 ))
               ) : (
-                <dd className="mt-1 font-bold">{fastest ? `${fastest.name} · ${fmtLap(fastest.bestLapMs)}` : "–"}</dd>
+                <dd className="mt-1 font-bold">{fastest ? `${carName(fastest)} · ${fmtLap(fastest.bestLapMs)}` : "–"}</dd>
               )}
             </div>
             <div>
@@ -574,7 +574,7 @@ function EventAfter({ series, race }) {
               {g.classified.slice(0, 10).map((r) => (
                 <li key={r.driverId} className="flex items-center gap-3.5 border-b border-border py-2.5">
                   <span className="w-6 font-mono font-bold text-dark">{r.position}</span>
-                  <span className="min-w-0 flex-1 truncate font-semibold text-dark">{r.name}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold text-dark">{carName(r)}</span>
                   <span className="font-mono text-sm text-light">
                     {r === g.winner
                       ? fmtDuration(r.totalTimeMs)
@@ -612,6 +612,13 @@ function EventAfter({ series, race }) {
       </section>
     </div>
   );
+}
+
+// A car's name on the results: its driver, or both drivers of a shared car
+// (driver swap) as "Rikkoz / DanielJ".
+function carName(r) {
+  if (!r) return null;
+  return r.coDriver ? `${r.name} / ${r.coDriver.name}` : r.name;
 }
 
 // Literal class names, so the stylesheet build keeps them.

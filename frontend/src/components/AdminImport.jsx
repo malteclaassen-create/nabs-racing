@@ -262,6 +262,86 @@ function RoundProgress({ items, disabled = false }) {
   );
 }
 
+// "Rikkoz, DanielJ" -> ["Rikkoz", "DanielJ"]: the way a server writes the
+// entry name of a car that two people shared. Same separators as the
+// backend's splitSharedName (lib/coDrivers.js).
+function sharedNameParts(name) {
+  return String(name || "")
+    .split(/\s*[,;/&+]\s*|\s+and\s+/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+// The second driver of a shared car (driver swap endurance race). Closed it is
+// one small link; open it is a second driver list under the first. A joined
+// entry name the list has nobody for can be created from its own part.
+function CoDriverPicker({ row: r, drivers, busy, creating, onChange, onCreate, ownName }) {
+  if (!r.showCo) {
+    return (
+      <button
+        type="button"
+        className="transition mt-1 block text-xs font-semibold text-link hover:underline"
+        title="Two people shared this car (driver swap). Both get the result."
+        onClick={() => onChange({ showCo: true })}
+      >
+        + Second driver
+      </button>
+    );
+  }
+  // The part of a joined name that is not the first driver's: offered for
+  // "create" when the list has nobody for it.
+  const own = String(ownName || "").trim().toLowerCase();
+  const parts = sharedNameParts(r.acDriverName);
+  const missing = parts.length > 1 ? parts.find((p) => p.toLowerCase() !== own) || null : null;
+  return (
+    <div className="mt-2 border-l-2 border-border pl-2">
+      <div className="mb-1 font-mono text-[10px] uppercase tracking-wider text-light">Co-driver</div>
+      <div className="flex items-center gap-2">
+        <select
+          aria-label={`Co-driver for ${r.acDriverName}`}
+          className="input py-1"
+          value={r.coDriverId}
+          onChange={(e) => onChange({ coDriverId: e.target.value, coMatchedBy: null })}
+        >
+          <option value="">Nobody (drove alone)</option>
+          {drivers
+            .filter((d) => d.id !== r.driverId)
+            .map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({d.team.name})
+              </option>
+            ))}
+        </select>
+        <button
+          type="button"
+          className="transition text-xs text-light hover:text-dark"
+          title="No second driver for this car"
+          aria-label="Remove the co-driver"
+          onClick={() => onChange({ coDriverId: "", coMatchedBy: null, showCo: false })}
+        >
+          ✕
+        </button>
+      </div>
+      {r.coDriverId && r.coMatchedBy === "steam" && (
+        <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-ok" title="Their Steam ID drove this car.">
+          ✓ matched by Steam ID
+        </div>
+      )}
+      {!r.coDriverId && missing && (
+        <button
+          type="button"
+          className="transition mt-1 block text-xs font-semibold text-link hover:underline disabled:opacity-50"
+          disabled={busy}
+          title="Creates them as a new driver in the reserve pool and puts them in this car."
+          onClick={() => onCreate(missing)}
+        >
+          {creating ? "Creating…" : `+ Create "${missing}" as new driver`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function AdminImport({ onCommitted }) {
   const ask = useAsk();
   const { current: currentSeason } = useSeason();
@@ -668,6 +748,12 @@ export default function AdminImport({ onCommitted }) {
         const takeover = driverId ? takeoverByDriver.get(driverId) : null;
         return {
           acDriverName: en.acDriverName,
+          // A shared car (driver swap): the second driver, when the file
+          // shows one ("Rikkoz, DanielJ", or a second Steam id on the car).
+          // The picker opens on its own for a joined name, else on request.
+          coDriverId: en.suggestedCoDriverId || "",
+          coMatchedBy: en.coMatchedBy ?? null,
+          showCo: !!en.suggestedCoDriverId || sharedNameParts(en.acDriverName).length > 1,
           // Road order: the race server's time penalties are taken back out
           // of the file's order and, when the series keeps them, re-added as
           // normal seconds in the penalty column below.
@@ -777,9 +863,14 @@ export default function AdminImport({ onCommitted }) {
   // turns the button into an explicit "yes, without them". Any change to the
   // mapping clears it, so the warning always describes the CURRENT table.
   const [skipsAcknowledged, setSkipsAcknowledged] = useState(false);
-  async function createFromRow(i) {
+  // `name`/`field` let the co-driver of a shared car be created the same way:
+  // the part of the joined name that is theirs, mapped onto coDriverId.
+  async function createFromRow(i, { name: asName, field = "driverId" } = {}) {
     const r = rows[i];
     if (!r?.acDriverName) return;
+    const name = (asName || r.acDriverName).trim();
+    // The row's Steam id belongs to its first driver, never to the co-driver.
+    const guid = field === "driverId" ? r.driverGuid : null;
     const reserve = (teams || []).find((t) => t.tier === 0) || (teams || [])[0];
     if (!reserve) return setError("No team to create the driver in. Create a team first.");
     setCreatingRow(i);
@@ -790,8 +881,8 @@ export default function AdminImport({ onCommitted }) {
         const db = await api.adminDriverDb();
         known = (db.entries || []).find(
           (e) =>
-            (r.driverGuid && e.steamId && e.steamId === r.driverGuid) ||
-            e.name.trim().toLowerCase() === r.acDriverName.trim().toLowerCase()
+            (guid && e.steamId && e.steamId === guid) ||
+            e.name.trim().toLowerCase() === name.toLowerCase()
         );
       } catch {
         /* database unreachable: fall through to a fresh row */
@@ -799,12 +890,12 @@ export default function AdminImport({ onCommitted }) {
       const d = known
         ? await api.addDriverFromDb(known.sourceDriverId, reserve.id)
         : await api.createDriver({
-            name: r.acDriverName.trim(),
-            discordName: r.acDriverName.trim(),
+            name,
+            discordName: name,
             teamId: reserve.id,
             tier: reserve.tier,
           });
-      setRow(i, { driverId: d.id });
+      setRow(i, { [field]: d.id });
       reloadTeams(); // the new driver appears in every row's picker
     } catch (err) {
       setError(err.message);
@@ -832,13 +923,20 @@ export default function AdminImport({ onCommitted }) {
       return;
     }
     const mapped = rows.filter((r) => r.driverId);
-    const dupes = mapped.map((r) => r.driverId).filter((id, i, a) => a.indexOf(id) !== i);
-    if (dupes.length) return setError("A driver is mapped to more than one entry.");
+    // A co-driver counts as a seat too: nobody may sit in two cars.
+    const seats = mapped.flatMap((r) => (r.coDriverId && r.coDriverId !== r.driverId ? [r.driverId, r.coDriverId] : [r.driverId]));
+    const dupes = seats.filter((id, i, a) => a.indexOf(id) !== i);
+    if (dupes.length) {
+      const names = [...new Set(dupes)].map((id) => driverById.get(id)?.name || id).join(", ");
+      return setError(`A driver is mapped to more than one entry: ${names}.`);
+    }
 
     setBusy(true);
     try {
       const results = mapped.map((r) => ({
         driverId: r.driverId,
+        // The second driver of a shared car (driver swap), null = alone.
+        coDriverId: r.coDriverId && r.coDriverId !== r.driverId ? r.coDriverId : null,
         position: r.position,
         status: r.status,
         subForTeamId: r.subForTeamId || null,
@@ -1638,7 +1736,15 @@ export default function AdminImport({ onCommitted }) {
                             aria-label={`Driver for ${r.acDriverName}`}
                             className="input py-1"
                             value={r.driverId}
-                            onChange={(e) => setRow(i, { driverId: e.target.value, subForTeamId: "", marketFor: null })}
+                            onChange={(e) =>
+                              setRow(i, {
+                                driverId: e.target.value,
+                                subForTeamId: "",
+                                marketFor: null,
+                                // Nobody shares a car with themselves.
+                                ...(e.target.value && e.target.value === r.coDriverId ? { coDriverId: "", coMatchedBy: null } : {}),
+                              })
+                            }
                           >
                             <option value="">Skip this row</option>
                             {drivers.map((d) => (
@@ -1653,9 +1759,11 @@ export default function AdminImport({ onCommitted }) {
                               className="transition mt-1 text-xs font-semibold text-link hover:underline disabled:opacity-50"
                               disabled={busy || creatingRow != null}
                               title="Creates this entrant as a new driver in the reserve pool and maps the row to them. Move them into a team later in the Drivers tab."
-                              onClick={() => createFromRow(i)}
+                              onClick={() => createFromRow(i, { name: sharedNameParts(r.acDriverName)[0] })}
                             >
-                              {creatingRow === i ? "Creating…" : `+ Create "${r.acDriverName}" as new driver`}
+                              {creatingRow === i
+                                ? "Creating…"
+                                : `+ Create "${sharedNameParts(r.acDriverName)[0] || r.acDriverName}" as new driver`}
                             </button>
                           )}
                           {r.driverId && r.matchedBy === "steam" && (
@@ -1665,6 +1773,17 @@ export default function AdminImport({ onCommitted }) {
                             >
                               ✓ matched by Steam ID
                             </div>
+                          )}
+                          {!r.isSafetyCar && r.driverId && (
+                            <CoDriverPicker
+                              row={r}
+                              drivers={drivers}
+                              busy={busy || creatingRow != null}
+                              creating={creatingRow === i}
+                              onChange={(patch) => setRow(i, patch)}
+                              onCreate={(name) => createFromRow(i, { name, field: "coDriverId" })}
+                              ownName={driverById.get(r.driverId)?.name}
+                            />
                           )}
                         </td>
                         <td className="px-3 py-2">

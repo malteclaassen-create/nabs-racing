@@ -7,6 +7,7 @@
 import { extractTelemetry, countCarContacts, CONTACT_DEFAULTS } from "./telemetryExtractor.js";
 import { findPitFile, loadPitStops, pitTrackKey } from "../lib/pitEventsStore.js";
 import { basename } from "node:path";
+import { suggestCoDriver, carGuidsOf } from "../lib/coDrivers.js";
 
 // Re-exported for callers/tests that historically imported them from here.
 export { countCarContacts, CONTACT_DEFAULTS };
@@ -228,6 +229,11 @@ export function parseAcRaceJson(json, drivers) {
         suggestedDriverId = best.driverId;
         matchedBy = "name";
       }
+      // A shared car (driver swap): who else drove it, from the car's Steam
+      // ids or a joined entry name ("Rikkoz, DanielJ"). Never for the SC.
+      const co = isSafetyCar
+        ? { coDriverId: null, coMatchedBy: null }
+        : suggestCoDriver({ json, r, drivers, primaryId: suggestedDriverId, score: similarity });
       // Telemetry distilled from the whole file (laps + events), keyed by GUID.
       const tel = guid != null ? byGuid.get(guid) : null;
       return {
@@ -254,7 +260,15 @@ export function parseAcRaceJson(json, drivers) {
         cuts: tel ? tel.cuts : null,
         overtakes: tel ? tel.overtakes : null,
         lapsLed: tel ? tel.lapsLed : null,
-        laps: tel ? tel.laps : null,
+        // A car two people shared (driver swap) has its laps split over two
+        // Steam ids; the per-id count would show half a race. The car's own
+        // lap count from the file is the distance it covered.
+        laps:
+          carGuidsOf(json, r).length > 1 && Number.isFinite(r.NumLaps)
+            ? Math.max(r.NumLaps, tel?.laps ?? 0)
+            : tel
+              ? tel.laps
+              : null,
         cleanLaps: tel ? tel.cleanLaps : null,
         consistencyMs: tel ? tel.consistencyMs : null,
         consistencyPct: tel ? tel.consistencyPct : null,
@@ -280,6 +294,9 @@ export function parseAcRaceJson(json, drivers) {
         // null (no confident match / safety car).
         matchedBy,
         suggestions,
+        // The second driver of a shared car, when the file shows one.
+        suggestedCoDriverId: co.coDriverId,
+        coMatchedBy: co.coMatchedBy,
       };
     });
 

@@ -539,6 +539,11 @@ model RaceResult {
   // (ensureAppSchema + lib/raceClasses.js), listed here so every result read
   // carries it.
   carClass           String?
+  // The second driver of a shared car (driver-swap endurance race): one
+  // result row per car, owned by the first driver, the other one named here
+  // (a driver id of the same season; null = drove alone). Both see the race
+  // on their pages. Raw-SQL managed (ensureAppSchema + lib/coDrivers.js).
+  coDriverId         String?
 
   @@unique([raceId, driverId])
   @@index([driverId])
