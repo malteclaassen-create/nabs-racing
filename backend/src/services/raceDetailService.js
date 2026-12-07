@@ -22,7 +22,8 @@ import { getSeasonScoring } from "./seasonService.js";
 import { getNameOverrides, getIdentityOverrides } from "../lib/persons.js";
 import { readDriverRoles } from "../lib/driverRoles.js";
 import { telemetryForRace } from "../lib/telemetryRead.js";
-import { readManualFastestLaps } from "../lib/raceHonours.js";
+import { readManualFastestLapHolders } from "../lib/raceHonours.js";
+import { readRaceClasses, readResultClasses, matchClass, sortByClass } from "../lib/raceClasses.js";
 import { readRaceFormat } from "../lib/raceFormat.js";
 import { readParentIds, readSprintChildren } from "../lib/sprintRaces.js";
 import { readRaceHighlights } from "../lib/raceHighlights.js";
@@ -49,6 +50,17 @@ export async function raceDetailPayload(prisma, race) {
     telemetryForRace(prisma, race.id),
   ]);
   const table = scoring.pointsTable || DEFAULT_POINTS_TABLE;
+
+  // Car classes (lib/raceClasses.js): on a multi-class race each row carries
+  // its class, and the classification below runs per class. Read raw rather
+  // than trusting the generated client to know the column yet.
+  const classes = (await readRaceClasses(prisma, [race.id])).get(race.id) || null;
+  if (classes) {
+    const classOf = await readResultClasses(prisma, race.id);
+    for (const r of results) r.carClass = matchClass(classOf.get(r.driverId), classes);
+  } else {
+    for (const r of results) r.carClass = null;
+  }
 
   // Qualifying best laps (raw-SQL column): set by a quali import or by an
   // admin-recorded pole lap (Race honours). Rides on each result row so the
@@ -80,7 +92,9 @@ export async function raceDetailPayload(prisma, race) {
   // season's fastest-lap bonus is stamped the same way the standings do it
   // (recorded holder first, then the best stored lap), so the points column
   // here is the figure the tables add up.
-  const manualFlHolder = (await readManualFastestLaps(prisma, [race.id])).get(race.id) || null;
+  // One recorded holder per classification: per class on a multi-class race.
+  const manualFlHolders = (await readManualFastestLapHolders(prisma, [race.id])).get(race.id) || [];
+  const manualFlHolder = manualFlHolders[0] || null;
   // The round's own points table, if any (a sprint child uses its round's).
   const parentForTable = (await readParentIds(prisma, [race.id])).get(race.id) || null;
   const tableFormat = await readRaceFormat(prisma, [race.id, parentForTable].filter(Boolean));
@@ -90,7 +104,7 @@ export async function raceDetailPayload(prisma, race) {
     stampFastestLapBonus(
       applyPenalties(results),
       scoring.fastestLapPoints || 0,
-      manualFlHolder ? new Map([[race.id, manualFlHolder]]) : new Map()
+      manualFlHolders.length ? new Map([[race.id, manualFlHolders]]) : new Map()
     ),
     new Map([[race.id, racePointsTable]])
   );
@@ -125,7 +139,7 @@ export async function raceDetailPayload(prisma, race) {
     });
   }
 
-  const rows = applied
+  const rows = sortByClass(applied
     .map((r) => {
       // The team of THIS drive, not of this driver today: a round stamped its
       // team when it was saved, so a later move to another team leaves the
@@ -149,6 +163,9 @@ export async function raceDetailPayload(prisma, race) {
         photoUrl: r.driver.photoUrl || r.driver.discordAvatar || identity.get(r.driverId)?.photoUrl || null,
         role: roles.get(r.driverId) || null,
         driverTier: r.driver.tier,
+        // The car class on a multi-class race (null = one field): `position`
+        // is then the position in the class.
+        carClass: r.carClass ?? null,
         position: r.position,
         rawPosition: rawById.get(r.driverId) ?? null,
         status: r.status,
@@ -207,7 +224,7 @@ export async function raceDetailPayload(prisma, race) {
       const bp = b.points ?? 0;
       if (ap !== bp) return bp - ap;
       return (a.position ?? 999) - (b.position ?? 999);
-    });
+    }), classes);
 
   // Driver of the Day (admin pick + who made the call) — columns may not be
   // in the generated client.
@@ -350,6 +367,11 @@ export async function raceDetailPayload(prisma, race) {
       // When set, the race page marks THIS driver instead of deriving the
       // holder from the stored lap times. null = derive as always.
       fastestLapDriverId: manualFlHolder,
+      // Every recorded holder: one per class on a multi-class race.
+      fastestLapDriverIds: manualFlHolders,
+      // The race's car classes, fastest first (["GTP", "GT3"]); null = one
+      // field. The rows come grouped by class in this order.
+      carClasses: classes,
       // Bonus the fastest race lap pays this season (0 = none).
       fastestLapPoints: scoring.fastestLapPoints || 0,
     },

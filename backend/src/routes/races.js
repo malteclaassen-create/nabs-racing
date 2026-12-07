@@ -7,6 +7,7 @@ import { buildRaceCalendar } from "../lib/ics.js";
 import { isAdminRequest } from "../middleware/auth.js";
 import { getNameOverrides, getIdentityOverrides } from "../lib/persons.js";
 import { readRaceFormat } from "../lib/raceFormat.js";
+import { readRaceClasses, sortByClass } from "../lib/raceClasses.js";
 import { readLiveryClose } from "../lib/eventCars.js";
 import { readDivisionChildIds, readDivisionChildren } from "../lib/divisions.js";
 import { readParentIds, readSprintChildren, withSprintRounds } from "../lib/sprintRaces.js";
@@ -29,13 +30,14 @@ const router = Router();
 async function raceWinners(races) {
   const ids = races.filter((r) => r.isCompleted).map((r) => r.id);
   if (!ids.length) return new Map();
-  const [results, nameOverrides, identity] = await Promise.all([
+  const [results, nameOverrides, identity, classesOf] = await Promise.all([
     prisma.raceResult.findMany({
       where: { raceId: { in: ids } },
       include: { driver: { include: { team: true } }, subForTeam: true },
     }),
     getNameOverrides(prisma),
     getIdentityOverrides(prisma),
+    readRaceClasses(prisma, ids),
   ]);
   const byRace = new Map();
   for (const r of results) {
@@ -53,7 +55,9 @@ async function raceWinners(races) {
   );
   const winners = new Map();
   for (const [raceId, rows] of byRace) {
-    const applied = applyPenalties(rows);
+    // A multi-class race has a winner per class; the calendar names the
+    // fastest class's (the first of the race's list).
+    const applied = sortByClass(applyPenalties(rows), classesOf.get(raceId));
     const finished = applied.filter((r) => r.status === "FINISHED");
     let win = finished.find((r) => r.position === 1);
     if (!win && finished.length && applied.every((r) => r.position == null)) {
@@ -131,7 +135,7 @@ router.get("/", async (req, res, next) => {
     // Session format + race type (raw-SQL columns) for the upcoming-race panel
     // and the calendar's grouping, and any published replay downloads so the
     // calendar can offer a Replay button.
-    const [format, types, replays, winners, countries, photoCounts, highlights, withQuali, heroes, liveryClose] = await Promise.all([
+    const [format, types, replays, winners, countries, photoCounts, highlights, withQuali, heroes, liveryClose, classes] = await Promise.all([
       readRaceFormat(prisma, races.map((r) => r.id)),
       readRaceTypes(prisma, races.map((r) => r.id)),
       dbReplaysByRace(prisma, races.map((r) => r.id)),
@@ -149,6 +153,8 @@ router.get("/", async (req, res, next) => {
       readRaceHeroes(prisma, races.map((r) => r.id)),
       // A special event's own livery deadline, for the admin's race editor.
       readLiveryClose(prisma, races.map((r) => r.id)),
+      // The car classes of a multi-class race (lib/raceClasses.js).
+      readRaceClasses(prisma, races.map((r) => r.id)),
     ]);
     // Whether a classification pays championship points: a championship round
     // does, and so does the SPRINT of one — the child row is typed SPECIAL so
@@ -183,6 +189,8 @@ router.get("/", async (req, res, next) => {
         pointsTable: format.get(r.id)?.pointsTable ?? null,
         // Set by an admin for a special event; null = 25 hours before the start.
         liveryClosesAt: liveryClose.get(r.id)?.toISOString() ?? null,
+        // The race's car classes (["GTP", "GT3"]), null = one field.
+        carClasses: classes.get(r.id) || null,
         // The event this row is the sprint classification of (only with
         // includeSprints), and the sprint child hanging off this event (so the
         // import page knows a sprint result is already in).

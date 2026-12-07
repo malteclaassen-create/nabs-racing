@@ -10,6 +10,8 @@ import { tyreCompound } from "../data/liveTiming.js";
 import { countryFor } from "../data/driverCountries.js";
 import { fmtDuration, fmtGap } from "../utils/raceDuration.js";
 import { fmtLap, isLapTime, NO_VALUE } from "../utils/format.js";
+import SlidingTabs from "./SlidingTabs.jsx";
+import { classTabs, shownClass, classSlice } from "../utils/raceClasses.mjs";
 
 // Small "?" help marker with a hover tooltip (native title).
 function Help({ text }) {
@@ -591,7 +593,58 @@ function MobileClassification({ rowsKey, penaltyNote, results, scores, detailed,
 
 // `session` ("race" | "quali") is owned by the caller — the switcher lives in
 // the round header row on the Races page, not inside this component.
-export default function RaceResults({ race, results, quali = null, session = "race" }) {
+// ---------------------------------------------------------------------------
+// A multi-class race (Le Mans with GTP and GT3 together) shows one class at a
+// time, picked on a switch over the table. Each class is its own
+// classification: its own P1, gaps to its own winner, its own fastest lap.
+// The qualifying sheet stays the whole field. `carClass`/`onClassChange` let
+// the page hold the pick, so the facts under the table can follow it; left
+// off, the table keeps it itself.
+// ---------------------------------------------------------------------------
+export default function RaceResults({ race, results, quali = null, session = "race", carClass, onClassChange }) {
+  const [ownPick, setOwnPick] = useState(null);
+  const controlled = onClassChange !== undefined;
+  const picked = controlled ? carClass : ownPick;
+  const tabs = classTabs(race, results);
+  if (!tabs.length || (session === "quali" && Array.isArray(quali) && quali.length > 0)) {
+    return <Classification race={race} results={results} quali={quali} session={session} />;
+  }
+  const shown = shownClass(race, results, picked);
+  const slice = classSlice(race, results, shown);
+  return (
+    <>
+      <ClassSwitch tabs={tabs} value={shown} onChange={controlled ? onClassChange : setOwnPick} />
+      <Classification
+        race={slice.race}
+        results={slice.results}
+        quali={quali}
+        session={session}
+        rowsKey={`${race?.id}-${shown}`}
+      />
+    </>
+  );
+}
+
+export function ClassSwitch({ tabs, value, onChange, className = "" }) {
+  if (tabs.length < 2) return null;
+  return (
+    <div className={`mb-3 flex items-center gap-3 ${className}`}>
+      <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-light">Class</span>
+      <SlidingTabs
+        wrapClassName="inline-flex gap-1.5"
+        btnClassName="min-w-[56px] rounded-md border border-border px-3 py-1 text-xs font-bold"
+        pillClassName="rounded-md bg-brand shadow"
+        activeClassName="text-ink border-transparent"
+        idleClassName="bg-surface2 text-light hover:text-dark"
+        items={tabs.map((t) => ({ key: t, label: t }))}
+        value={value}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
+function Classification({ race, results, quali = null, session = "race", rowsKey: keyOverride }) {
   const detailed = race.hasPositions;
   // Training sessions and special events are run for fun and score nothing, but
   // they open in this same table and it printed a full 35/30/25 points column
@@ -613,7 +666,7 @@ export default function RaceResults({ race, results, quali = null, session = "ra
   // Switching rounds keeps the card and its column heads on screen and only
   // swaps the rows: they are keyed on the round (so they deal in afresh), and
   // the folded-open strategies of the last round close.
-  const rowsKey = race?.id;
+  const rowsKey = keyOverride ?? race?.id;
   useEffect(() => setOpenStints(new Set()), [rowsKey]);
   const toggleStints = (driverId) =>
     setOpenStints((prev) => {

@@ -15,6 +15,7 @@ import { flagFor } from "../data/circuits.js";
 import { raceKickoff } from "../utils/raceTime.js";
 import { fmtDuration, fmtGap } from "../utils/raceDuration.js";
 import { fmtLap, fmtRaceDate } from "../utils/format.js";
+import { raceClassesOf, classSlice } from "../utils/raceClasses.mjs";
 
 // ---------------------------------------------------------------------------
 // The home page of a special event (Series.kind "event"): one race in a series
@@ -406,13 +407,25 @@ function EventAfter({ series, race }) {
   const info = detail.data?.race || {};
   const photos = detail.data?.photos || [];
 
-  const classified = results
-    .filter((r) => r.status === "FINISHED" && r.position != null)
-    .sort((a, b) => a.position - b.position);
-  const winner = classified[0] || null;
-  const margin = winner && classified[1] && classified[1].laps === winner.laps ? classified[1].totalTimeMs - winner.totalTimeMs : null;
-  const flId = info.fastestLapDriverId || results.reduce((b, r) => (r.bestLapMs > 0 && (!b || r.bestLapMs < b.bestLapMs) ? r : b), null)?.driverId;
-  const fastest = results.find((r) => r.driverId === flId) || null;
+  // A multi-class race (utils/raceClasses.mjs) is told class by class: each
+  // has its own winner, podium, fastest lap and top ten. The big picture
+  // carries the fastest class's winner. One field is one "class" without a
+  // name, so the page below is the same for both.
+  const classes = raceClassesOf(info);
+  const groups = (classes || [null]).map((cls) => {
+    const slice = classSlice(info, results, cls);
+    const rows = slice.results;
+    const done = rows.filter((r) => r.status === "FINISHED" && r.position != null).sort((a, b) => a.position - b.position);
+    const flId =
+      slice.race.fastestLapDriverId ||
+      rows.reduce((b, r) => (r.bestLapMs > 0 && (!b || r.bestLapMs < b.bestLapMs) ? r : b), null)?.driverId;
+    return { cls, rows, classified: done, winner: done[0] || null, fastest: rows.find((r) => r.driverId === flId) || null };
+  }).filter((g) => !classes || g.rows.length > 0);
+  const lead = groups[0] || { classified: [], winner: null, fastest: null };
+  const classified = results.filter((r) => r.status === "FINISHED" && r.position != null);
+  const winner = lead.winner;
+  const margin = winner && lead.classified[1] && lead.classified[1].laps === winner.laps ? lead.classified[1].totalTimeMs - winner.totalTimeMs : null;
+  const fastest = lead.fastest;
   const dotd = info.driverOfTheDay?.name || null;
   const picture = race.heroImageUrl || photos[0]?.url || season?.heroImageUrl || season?.carImageUrl || null;
   const flag = flagFor(race.track, race.country);
@@ -459,7 +472,7 @@ function EventAfter({ series, race }) {
             </span>
             <span className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.2em] text-slate-200">
               {flag && <Flag code={flag.country} title={flag.countryName} />}
-              Winner · {race.track}
+              {lead.cls ? `${lead.cls} winner` : "Winner"} · {race.track}
             </span>
             <span className="font-display text-5xl font-black uppercase leading-[0.9] tracking-tight sm:text-7xl lg:text-8xl">
               {winner?.name || "Result to come"}
@@ -480,24 +493,41 @@ function EventAfter({ series, race }) {
 
         <aside aria-label="Podium" className="flex xl:col-span-1 flex-col gap-4 rounded-xl bg-ink p-6 text-white">
           <div className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-brand">★ Podium</div>
-          <ol className="space-y-2">
-            {classified.slice(0, 3).map((r, i) => (
-              <li
-                key={r.driverId}
-                className={`flex items-center gap-3.5 rounded-xl px-3.5 py-3 ${i === 0 ? "bg-brand text-onbrand" : "bg-white/10"}`}
-              >
-                <span className="w-7 font-display text-2xl font-black">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate font-bold">{r.name}</span>
-                <span className={`font-mono text-xs ${i === 0 ? "" : "text-slate-300"}`}>
-                  {i === 0 ? fmtDuration(r.totalTimeMs) : r.laps === winner?.laps ? fmtGap(r.totalTimeMs - winner.totalTimeMs) : ""}
-                </span>
-              </li>
-            ))}
-          </ol>
+          {groups.map((g) => (
+            <div key={g.cls || "all"} className="space-y-2">
+              {g.cls && <div className="font-display text-sm font-black uppercase tracking-wide text-slate-300">{g.cls}</div>}
+              <ol className="space-y-2">
+                {g.classified.slice(0, 3).map((r, i) => (
+                  <li
+                    key={r.driverId}
+                    className={`flex items-center gap-3.5 rounded-xl px-3.5 ${g.cls ? "py-2" : "py-3"} ${i === 0 ? "bg-brand text-onbrand" : "bg-white/10"}`}
+                  >
+                    <span className={`w-7 font-display font-black ${g.cls ? "text-xl" : "text-2xl"}`}>{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate font-bold">{r.name}</span>
+                    <span className={`font-mono text-xs ${i === 0 ? "" : "text-slate-300"}`}>
+                      {i === 0
+                        ? fmtDuration(r.totalTimeMs)
+                        : r.laps === g.winner?.laps
+                          ? fmtGap(r.totalTimeMs - g.winner.totalTimeMs)
+                          : ""}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
           <dl className="grid grid-cols-2 gap-3.5 border-t border-white/10 pt-3.5 text-sm">
             <div>
               <dt className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Fastest lap</dt>
-              <dd className="mt-1 font-bold">{fastest ? `${fastest.name} · ${fmtLap(fastest.bestLapMs)}` : "–"}</dd>
+              {groups.length > 1 ? (
+                groups.map((g) => (
+                  <dd key={g.cls} className="mt-1 font-bold">
+                    {g.cls} · {g.fastest ? `${g.fastest.name}${fmtLap(g.fastest.bestLapMs) ? ` · ${fmtLap(g.fastest.bestLapMs)}` : ""}` : "–"}
+                  </dd>
+                ))
+              ) : (
+                <dd className="mt-1 font-bold">{fastest ? `${fastest.name} · ${fmtLap(fastest.bestLapMs)}` : "–"}</dd>
+              )}
             </div>
             <div>
               <dt className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Driver of the day</dt>
@@ -529,28 +559,36 @@ function EventAfter({ series, race }) {
         <RelivedTile to={resultPath} title="Full result" sub="Every car, every lap time." icon="flag" />
       </div>
 
-      {classified.length > 0 && (
-        <section aria-labelledby="top-h" className="card space-y-3 p-6">
-          <div className="flex items-baseline justify-between">
-            <h2 id="top-h" className="font-display text-2xl font-black uppercase tracking-tight text-dark">
-              Top 10
-            </h2>
-            <Link to={resultPath} className="text-sm font-bold text-link hover:underline">
-              All {results.length} →
-            </Link>
-          </div>
-          <ol className="grid gap-x-7 sm:grid-cols-2">
-            {classified.slice(0, 10).map((r) => (
-              <li key={r.driverId} className="flex items-center gap-3.5 border-b border-border py-2.5">
-                <span className="w-6 font-mono font-bold text-dark">{r.position}</span>
-                <span className="min-w-0 flex-1 truncate font-semibold text-dark">{r.name}</span>
-                <span className="font-mono text-sm text-light">
-                  {r === winner ? fmtDuration(r.totalTimeMs) : r.laps === winner?.laps ? fmtGap(r.totalTimeMs - winner.totalTimeMs) : `${r.laps} laps`}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
+      {groups.map((g) =>
+        g.classified.length > 0 ? (
+          <section key={g.cls || "all"} aria-labelledby={`top-h-${g.cls || "all"}`} className="card space-y-3 p-6">
+            <div className="flex items-baseline justify-between">
+              <h2 id={`top-h-${g.cls || "all"}`} className="font-display text-2xl font-black uppercase tracking-tight text-dark">
+                Top 10{g.cls ? ` · ${g.cls}` : ""}
+              </h2>
+              <Link to={resultPath} className="text-sm font-bold text-link hover:underline">
+                All {g.rows.length} →
+              </Link>
+            </div>
+            <ol className="grid gap-x-7 sm:grid-cols-2">
+              {g.classified.slice(0, 10).map((r) => (
+                <li key={r.driverId} className="flex items-center gap-3.5 border-b border-border py-2.5">
+                  <span className="w-6 font-mono font-bold text-dark">{r.position}</span>
+                  <span className="min-w-0 flex-1 truncate font-semibold text-dark">{r.name}</span>
+                  <span className="font-mono text-sm text-light">
+                    {r === g.winner
+                      ? fmtDuration(r.totalTimeMs)
+                      : r.laps === g.winner?.laps
+                        ? fmtGap(r.totalTimeMs - g.winner.totalTimeMs)
+                        : r.laps
+                          ? `${r.laps} laps`
+                          : ""}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null
       )}
 
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-ink px-6 py-5 text-white">

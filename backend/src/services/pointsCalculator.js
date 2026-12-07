@@ -62,7 +62,28 @@ export function getPointsForPosition(position, table = DEFAULT_POINTS_TABLE) {
 // sit beyond P18 where every slot is worth 0 — so past standings don't move.
 //
 // Returns a Map<driverId, effectivePosition> for the FINISHED results.
+//
+// CAR CLASSES (lib/raceClasses.js): on a multi-class race every result carries
+// the class its car ran in (`carClass`), and each class is a classification of
+// its own: its own P1..Pn, and a penalty only moves a car among the cars of its
+// class. Only the order inside a class matters, so the stored positions may be
+// the overall finishing order (an import) or the class order (typed in from
+// the results post). A race in one field has no `carClass` anywhere and is
+// classified exactly as before.
 export function classifyResults(raceResults) {
+  if (!raceResults.some((r) => r.carClass)) return classifyField(raceResults);
+  const byClass = new Map();
+  for (const r of raceResults) {
+    const key = r.carClass || "";
+    if (!byClass.has(key)) byClass.set(key, []);
+    byClass.get(key).push(r);
+  }
+  const out = new Map();
+  for (const rows of byClass.values()) for (const [id, pos] of classifyField(rows)) out.set(id, pos);
+  return out;
+}
+
+function classifyField(raceResults) {
   const finishers = raceResults
     .filter((r) => (!r.status || r.status === "FINISHED") && r.position != null)
     .sort((a, b) => a.position - b.position);
@@ -157,21 +178,32 @@ const MAX_LAP_MS = 1_800_000; // laps beyond 30 minutes are import artefacts
 const isRealLap = (ms) => ms != null && ms > 0 && ms <= MAX_LAP_MS;
 
 // Returns a copy of `results` with `fastestLapBonus: bonus` on each
-// classification's holder(s). `manualHolders` is a Map<raceId, driverId> of
-// admin-recorded holders. A bonus of 0 returns the rows untouched. Pure.
+// classification's holder(s). `manualHolders` is a Map<raceId, driverId> (or
+// Map<raceId, driverId[]>, one per class) of admin-recorded holders. A bonus of 0 returns the rows untouched. Pure.
 export function stampFastestLapBonus(results, bonus, manualHolders = new Map()) {
   if (!(bonus > 0) || !results?.length) return results;
+  // One classification per race, and on a multi-class race per class: each
+  // class has its own fastest lap (lib/raceClasses.js).
   const byRace = new Map();
   for (const r of results) {
     const key = r.raceId ?? "";
-    if (!byRace.has(key)) byRace.set(key, []);
-    byRace.get(key).push(r);
+    const group = `${key}|${r.carClass || ""}`;
+    if (!byRace.has(group)) byRace.set(group, { key, rows: [] });
+    byRace.get(group).rows.push(r);
   }
   const holders = new Set(); // "raceKey|driverId"
-  for (const [key, rows] of byRace) {
-    const recorded = manualHolders.get(key);
-    if (recorded) {
-      holders.add(`${key}|${recorded}`);
+  for (const { key, rows } of byRace.values()) {
+    // The recorded holder(s) of the race: one id, or a list with one per class
+    // on a multi-class race (lib/raceHonours.js readManualFastestLapHolders).
+    const rec = manualHolders.get(key);
+    const recorded = Array.isArray(rec) ? rec : rec ? [rec] : [];
+    const multiClass = rows.some((r) => r.carClass);
+    // A recorded holder counts for the classification they are in. In one
+    // field the record stands even without a row (nothing gets paid then),
+    // exactly as before classes existed.
+    const own = multiClass ? recorded.filter((id) => rows.some((r) => r.driverId === id)) : recorded.slice(0, 1);
+    if (own.length) {
+      for (const id of own) holders.add(`${key}|${id}`);
       continue;
     }
     let best = null;

@@ -15,6 +15,7 @@ import { invalidateRatingHistoryCache } from "./ratingHistoryService.js";
 import { invalidateCardRatingCache } from "./cardRatingService.js";
 import { readParentIds } from "../lib/sprintRaces.js";
 import { payRace } from "../lib/tokens.js";
+import { readRaceClasses, matchClass } from "../lib/raceClasses.js";
 
 // Rejects obviously broken input BEFORE anything is written, with messages an
 // admin can act on. Throws a 400-flagged error (the express error handler
@@ -51,11 +52,15 @@ function validateResults(results, drivers, teams) {
       if (!Number.isInteger(Number(r.position)) || Number(r.position) < 1) {
         problems.push(`${nameOf.get(r.driverId)}: invalid position ${r.position}`);
       } else if (status !== "DNS") {
+        // On a multi-class race each class counts its own positions, so two
+        // class winners may both be typed in as P1 (lib/raceClasses.js).
         const pos = Number(r.position);
-        if (seenPositions.has(pos)) {
-          problems.push(`Position P${pos} is assigned twice (${nameOf.get(seenPositions.get(pos))} and ${nameOf.get(r.driverId)})`);
+        const key = `${r.carClass || ""}|${pos}`;
+        if (seenPositions.has(key)) {
+          const where = r.carClass ? ` in ${r.carClass}` : "";
+          problems.push(`Position P${pos}${where} is assigned twice (${nameOf.get(seenPositions.get(key))} and ${nameOf.get(r.driverId)})`);
         }
-        seenPositions.set(pos, r.driverId);
+        seenPositions.set(key, r.driverId);
       }
     }
   }
@@ -98,8 +103,17 @@ export async function saveRaceResults(prisma, raceId, results) {
   ]);
   const table = scoring.pointsTable || DEFAULT_POINTS_TABLE;
 
+  // The race's car classes (lib/raceClasses.js): each result's class in the
+  // race's own spelling, null on a race in one field. A row the caller sent
+  // without the key (the import) keeps the class it had.
+  const classes = race ? (await readRaceClasses(prisma, [race.id])).get(race.id) || null : null;
+
   // Reject broken input before touching the database.
-  validateResults(results, drivers, teams);
+  validateResults(
+    results.map((r) => ({ ...r, carClass: r.carClass === undefined ? undefined : matchClass(r.carClass, classes) })),
+    drivers,
+    teams
+  );
 
   // Snapshot the AC-captured telemetry stored for this round (contacts, grid,
   // best lap, total time, and the distilled telemetry), so a manual results edit
@@ -121,6 +135,9 @@ export async function saveRaceResults(prisma, raceId, results) {
     // it was missing here before, so a manual edit silently wiped quali times.
     "fastestLap",
     "qualiTimeMs",
+    // The car class on a multi-class race: the import knows nothing of it, so
+    // re-importing a file must not throw away the classes typed in.
+    "carClass",
   ];
   const existing = await prisma.$queryRawUnsafe(
     `SELECT "driverId", "teamId", "grid", "bestLapMs", "totalTimeMs", ${TELEMETRY_COLS.map((c) => `"${c}"`).join(", ")} FROM "RaceResult" WHERE "raceId" = ?`,
@@ -167,6 +184,9 @@ export async function saveRaceResults(prisma, raceId, results) {
   }
   const stamped = results.map((r) => ({
     ...r,
+    carClass: classes
+      ? matchClass(r.carClass === undefined ? prevTelemetry.get(r.prevDriverId || r.driverId)?.carClass : r.carClass, classes)
+      : null,
     teamId:
       teamForRound(transfers.get(r.driverId), roundNo, null) ??
       prevTeam.get(r.driverId) ??

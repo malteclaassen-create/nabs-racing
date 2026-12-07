@@ -14,6 +14,7 @@ import { REPORTS_OPEN_TO_MEMBERS, reportsPath } from "../reportsAccess.js";
 import RaceResults from "../components/RaceResults.jsx";
 import RaceLapChart from "../components/RaceLapChart.jsx";
 import RaceFacts from "../components/RaceFacts.jsx";
+import { raceClassesOf, shownClass, classSlice } from "../utils/raceClasses.mjs";
 import { RaceRecapButton } from "../components/RaceRecap.jsx";
 import RaceGallery from "../components/RaceGallery.jsx";
 import RaceNews from "../components/RaceNews.jsx";
@@ -33,13 +34,26 @@ import { fmtRaceDate, fmtRaceDateFull } from "../utils/format.js";
 
 // The calendar is built entirely from the season's races (DB), so it stays in
 // sync with whatever the admin schedules. Championship rounds (number set) are
-// clickable once completed; special events (isSpecialEvent) are info-only.
+// clickable once completed; special events and training sessions once they
+// have stored results.
 
 // Pure + used both in early effects (deep-link handling, before any early
 // return) and in the render body, so it lives at module scope rather than
 // being redefined in two places.
 function kindOf(r) {
   return r.type || (r.isSpecialEvent ? "SPECIAL" : "CHAMPIONSHIP");
+}
+
+// The facts of the round, or on a multi-class race of the class the table
+// shows: its winner, its fastest lap, its pole. The qualifying sheet is the
+// whole field, so on such a race the pole comes from the class's grid instead.
+function ClassFacts({ race, results, quali, carClass }) {
+  if (!raceClassesOf(race)) {
+    return <RaceFacts key={`facts-${race.id}`} race={race} results={results} quali={quali} />;
+  }
+  const cls = shownClass(race, results, carClass);
+  const slice = classSlice(race, results, cls);
+  return <RaceFacts key={`facts-${race.id}-${cls}`} race={slice.race} results={slice.results} quali={null} />;
 }
 
 // A screen with a play mark on it, for the Highlights button. Deliberately not
@@ -338,8 +352,9 @@ function RaceCard({ r, isNext, selected, onSelect, index = 0 }) {
   const circuit = !se && hasOutline(r.track);
   const flag = se ? null : flagFor(r.track, r.country);
   const done = !!r.isCompleted;
-  // Trainings with imported results open like a round (not scored, but viewable).
-  const clickable = done && (kind === "CHAMPIONSHIP" || (kind === "TRAINING" && r.resultCount > 0));
+  // Trainings and special events with stored results open like a round (not
+  // scored, but viewable).
+  const clickable = done && (kind === "CHAMPIONSHIP" || r.resultCount > 0);
   const dbRace = r;
 
   const tone = training ? SKY : se || done ? EMERALD : isNext ? BRAND : null;
@@ -667,6 +682,11 @@ export default function Races() {
   const [showHighlights, setShowHighlights] = useState(false);
   useEffect(() => setShowHighlights(false), [selectedId]);
   useEffect(() => setView("table"), [selectedId]);
+  // The class shown on a multi-class race (GTP | GT3, utils/raceClasses.mjs).
+  // Held here rather than in the table so the facts under it follow the same
+  // class. Every race opens on its fastest class.
+  const [carClass, setCarClass] = useState(null);
+  useEffect(() => setCarClass(null), [selectedId]);
 
   // The sprint classification of a sprint+feature weekend: its own hidden race
   // row, fetched through the same endpoint as any round, but only once the
@@ -1499,12 +1519,19 @@ export default function Races() {
                       ) : view === "chart" && shownSession === "race" && detail.race?.hasLapChart ? (
                         lapPanel
                       ) : (
-                        <RaceResults race={detail.race} results={detail.results} quali={detail.quali} session={shownSession} />
+                        <RaceResults
+                          race={detail.race}
+                          results={detail.results}
+                          quali={detail.quali}
+                          session={shownSession}
+                          carClass={carClass}
+                          onClassChange={setCarClass}
+                        />
                       )}
                       {/* The facts belong to the feature race — under the
                           sprint's table they would caption the wrong result. */}
                       {!detailIsStale && detail.race.hasPositions && shownSession !== "sprint" && shownSession !== "div2" && shownSession !== "div2quali" && (
-                        <RaceFacts key={`facts-${detail.race.id}`} race={detail.race} results={detail.results} quali={detail.quali} />
+                        <ClassFacts race={detail.race} results={detail.results} quali={detail.quali} carClass={carClass} />
                       )}
                       {/* What the news desk wrote about the round, between
                           the facts and the photos. */}

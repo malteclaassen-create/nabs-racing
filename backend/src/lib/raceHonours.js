@@ -15,29 +15,76 @@
 // like lib/telemetryRead.js, tolerant of a database from before the column.
 // ---------------------------------------------------------------------------
 
+// Every admin-recorded fastest-lap row, optionally restricted to a set of
+// races: [{ raceId, driverId, carClass, carClasses }]. One per race, or on a
+// multi-class race (lib/raceClasses.js) one per class.
+async function readFlaggedRows(prisma, raceIds) {
+  const cols = `r."raceId", r."driverId", r."carClass", x."carClasses"`;
+  const from = `FROM "RaceResult" r JOIN "Race" x ON x."id" = r."raceId" WHERE r."fastestLap" = 1`;
+  const run = async (withClasses) => {
+    const select = withClasses ? cols : `r."raceId", r."driverId"`;
+    const base = withClasses ? from : `FROM "RaceResult" r WHERE r."fastestLap" = 1`;
+    if (!raceIds) return prisma.$queryRawUnsafe(`SELECT ${select} ${base}`);
+    const ids = [...raceIds];
+    if (!ids.length) return [];
+    const placeholders = ids.map(() => "?").join(",");
+    return prisma.$queryRawUnsafe(`SELECT ${select} ${base} AND r."raceId" IN (${placeholders})`, ...ids);
+  };
+  try {
+    return await run(true);
+  } catch {
+    // The class columns are missing (database from before them): one field.
+    return run(false);
+  }
+}
+
 // Map<raceId, driverId> of every admin-recorded fastest-lap holder, optionally
-// restricted to a set of races. At most one flagged row exists per race (the
-// write path clears the race's flags before setting one).
+// restricted to a set of races. One holder per race: the readers that count a
+// race's fastest lap (profiles, records, the Hall of Fame) count the race's
+// overall one, which on a multi-class race is the fastest class's holder (the
+// first class of the race's list).
 export async function readManualFastestLaps(prisma, raceIds = null) {
   try {
-    let rows;
-    if (raceIds) {
-      const ids = [...raceIds];
-      if (!ids.length) return new Map();
-      const placeholders = ids.map(() => "?").join(",");
-      rows = await prisma.$queryRawUnsafe(
-        `SELECT "raceId", "driverId" FROM "RaceResult" WHERE "fastestLap" = 1 AND "raceId" IN (${placeholders})`,
-        ...ids
-      );
-    } else {
-      rows = await prisma.$queryRawUnsafe(
-        `SELECT "raceId", "driverId" FROM "RaceResult" WHERE "fastestLap" = 1`
-      );
+    const rows = await readFlaggedRows(prisma, raceIds);
+    const out = new Map();
+    const rankOf = new Map();
+    for (const r of rows) {
+      const rank = classRank(r);
+      if (out.has(r.raceId) && rankOf.get(r.raceId) <= rank) continue;
+      out.set(r.raceId, r.driverId);
+      rankOf.set(r.raceId, rank);
     }
-    return new Map(rows.map((r) => [r.raceId, r.driverId]));
+    return out;
   } catch {
     // Column missing (database from before the migration): nothing recorded.
     return new Map();
+  }
+}
+
+// Map<raceId, driverId[]> of the recorded holders, every class's, for the
+// readers that classify per class (the race page, the points).
+export async function readManualFastestLapHolders(prisma, raceIds = null) {
+  try {
+    const rows = await readFlaggedRows(prisma, raceIds);
+    const out = new Map();
+    for (const r of rows) {
+      if (!out.has(r.raceId)) out.set(r.raceId, []);
+      out.get(r.raceId).push(r.driverId);
+    }
+    return out;
+  } catch {
+    return new Map();
+  }
+}
+
+function classRank(row) {
+  if (!row?.carClass || !row?.carClasses) return 0;
+  try {
+    const list = JSON.parse(row.carClasses);
+    const i = Array.isArray(list) ? list.indexOf(row.carClass) : -1;
+    return i === -1 ? 1e6 : i;
+  } catch {
+    return 0;
   }
 }
 

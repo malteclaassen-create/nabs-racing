@@ -2150,8 +2150,14 @@ function parseRaceTimeInput(text) {
 // The classification is compared on what the save sends, not on the row
 // objects: those also carry the baselines the overwrite guard asks from, and
 // a row added and removed again is no change at all.
-const EMPTY_META = { track: "", date: "", qualiMinutes: "", qualiT2Minutes: "", qualiT1Minutes: "", raceFormat: "SINGLE", sprintLaps: "", raceLaps: "", pointsTable: "", info: "" };
+const EMPTY_META = { track: "", date: "", qualiMinutes: "", qualiT2Minutes: "", qualiT1Minutes: "", raceFormat: "SINGLE", sprintLaps: "", raceLaps: "", pointsTable: "", carClasses: "", info: "" };
 const EMPTY_HONOURS = { pole: "", poleTime: "", fl: "", flTime: "" };
+// What the Classes field holds ("GTP, GT3"), as the list the server stores:
+// null for one field (backend lib/raceClasses.js says why a list is refused).
+function classesOf(text) {
+  const list = String(text || "").split(",").map((c) => c.replace(/\s+/g, " ").trim()).filter(Boolean);
+  return list.length >= 2 ? list : null;
+}
 function resultsSnap(rs) {
   return JSON.stringify(
     rs.map((r) => [
@@ -2165,6 +2171,7 @@ function resultsSnap(rs) {
       String(r.contacts).trim(),
       String(r.lapsLed).trim(),
       !!r.isNew,
+      r.carClass || "",
     ])
   );
 }
@@ -2175,7 +2182,7 @@ const EMPTY_BASELINE = {
   results: resultsSnap([]),
   details: detailsSnap(EMPTY_META),
   dotd: dotdSnap("", ""),
-  honours: honoursSnap(EMPTY_HONOURS),
+  honours: honoursSnap([EMPTY_HONOURS, {}]),
 };
 
 function EditResults() {
@@ -2220,8 +2227,11 @@ function EditResults() {
       if (r.sprintOf || r.division2Of) continue;
       const kind = r.type || (r.isSpecialEvent ? "SPECIAL" : "CHAMPIONSHIP");
       // Championship rounds always; trainings/events join once they have
-      // stored results (that's what there is to edit or delete).
-      if (kind !== "CHAMPIONSHIP" && !(r.resultCount > 0)) continue;
+      // stored results (that's what there is to edit or delete). A special
+      // event that has been run joins without, so an old one with nothing but
+      // a results post in Discord can be typed in by hand.
+      const runEvent = kind === "SPECIAL" && (!r.date || new Date(r.date).getTime() < Date.now());
+      if (kind !== "CHAMPIONSHIP" && !(r.resultCount > 0) && !runEvent) continue;
       pickerEntries.push({ value: r.id, label: raceLabel(r) });
       const child = childOf.get(r.id);
       if (child) pickerEntries.push({ value: child.id, label: raceLabel(child) });
@@ -2263,7 +2273,11 @@ function EditResults() {
   const isDiv2 = pendingDiv2 || !!(races || []).find((r) => r.id === pick)?.division2Of;
   const [rows, setRows] = useState([]);
   // race details editor (raceFormat: SINGLE | SPRINT_FEATURE, see lib/raceFormat.js)
-  const [meta, setMeta] = useState({ track: "", date: "", qualiMinutes: "", qualiT2Minutes: "", qualiT1Minutes: "", raceFormat: "SINGLE", sprintLaps: "", raceLaps: "", pointsTable: "", info: "" });
+  const [meta, setMeta] = useState(EMPTY_META);
+  // The race's car classes as stored (["GTP", "GT3"]), null = one field. The
+  // results table gets a Class column and the honours card a row per class
+  // while this is set; it follows the details card once that is saved.
+  const [raceClasses, setRaceClasses] = useState(null);
   const [dotd, setDotd] = useState(""); // Driver of the Day pick
   const [dotdBy, setDotdBy] = useState(""); // who made the pick (streamer)
   // Manually recorded honours (pole / fastest lap, each with an optional lap
@@ -2271,6 +2285,11 @@ function EditResults() {
   // with what the round currently shows (recorded or derived), so saving
   // unchanged is a no-op.
   const [honours, setHonours] = useState({ pole: "", poleTime: "", fl: "", flTime: "" });
+  // The same per class on a multi-class race: { [class]: { pole, poleTime,
+  // fl, flTime } }. Each class has its own pole and fastest lap.
+  const [classHonours, setClassHonours] = useState({});
+  // The class a driver added from the list below goes into.
+  const [addClass, setAddClass] = useState("");
   // The pole sitter named by the round's imported qualifying session, when
   // there is one. Then the pole is not editable here: the site takes it from
   // the session (lib/raceHonours.js), and the grid slot 1 the card used to
@@ -2321,9 +2340,11 @@ function EditResults() {
     // here is per-race and reloaded below.
     setRows([]);
     setMeta(EMPTY_META);
+    setRaceClasses(null);
     setDotd("");
     setDotdBy("");
     setHonours(EMPTY_HONOURS);
+    setClassHonours({});
     setPenalties(null);
     setPrefilled([]);
     setBaseline(EMPTY_BASELINE);
@@ -2363,9 +2384,12 @@ function EditResults() {
           sprintLaps: d.race?.sprintLaps ?? "",
           raceLaps: d.race?.raceLaps ?? "",
           pointsTable: Array.isArray(d.race?.pointsTable) ? d.race.pointsTable.join(", ") : "",
+          carClasses: Array.isArray(d.race?.carClasses) ? d.race.carClasses.join(", ") : "",
           info: d.race?.info || "",
         };
         setMeta(metaNow);
+        const classesNow = Array.isArray(d.race?.carClasses) && d.race.carClasses.length >= 2 ? d.race.carClasses : null;
+        setRaceClasses(classesNow);
         const dotdNow = d.race?.driverOfTheDay?.driverId || "";
         const dotdByNow = d.race?.driverOfTheDay?.pickedBy || "";
         setDotd(dotdNow);
@@ -2395,6 +2419,24 @@ function EditResults() {
           };
           setHonours(honoursNow);
         }
+        // Per class on a multi-class race: the recorded holder in the class,
+        // else the class's best stored lap; the pole is the class's grid 1.
+        const classHonoursNow = {};
+        for (const cls of classesNow || []) {
+          const inClass = d.results.filter((r) => r.carClass === cls);
+          const laps = inClass.filter((r) => r.bestLapMs > 0 && r.bestLapMs <= 1_800_000);
+          const recorded = (d.race?.fastestLapDriverIds || []).find((id) => inClass.some((r) => r.driverId === id));
+          const fl = recorded || (laps.length ? laps.reduce((b, r) => (r.bestLapMs < b.bestLapMs ? r : b)).driverId : "");
+          const flRow = inClass.find((r) => r.driverId === fl);
+          const poleRow = inClass.find((r) => r.grid === 1);
+          classHonoursNow[cls] = {
+            pole: poleRow?.driverId || "",
+            poleTime: msToLapInput(poleRow?.qualiTimeMs),
+            fl,
+            flTime: msToLapInput(flRow?.bestLapMs),
+          };
+        }
+        setClassHonours(classHonoursNow);
         // Stored race times prefill the Time / Gap inputs: the winner (and any
         // car with a smaller total, e.g. lapped ones) as a full time, the rest
         // as "+gap" behind the winner, exactly the way they'd be typed in.
@@ -2420,6 +2462,9 @@ function EditResults() {
               name: r.name,
               position: raw, // raw finishing position (penalty is separate)
               status: r.status,
+              // The car class on a multi-class race ("" = none picked yet).
+              carClass: r.carClass || "",
+              origClass: r.carClass || "",
               subForTeamId: r.subForTeam?.id || "",
               ownTeamName: r.team?.name || "", // so the sub dropdown can say which team "own team" is
               // The stored penalty PLUS whatever the stewards decided and the
@@ -2469,7 +2514,7 @@ function EditResults() {
           results: resultsSnap(rowsNow.map((r) => ({ ...r, penaltySeconds: r.origPenalty }))),
           details: detailsSnap(metaNow),
           dotd: dotdSnap(dotdNow, dotdByNow),
-          honours: honoursSnap(honoursNow),
+          honours: honoursSnap([honoursNow, classHonoursNow]),
         });
       })
       .catch((e) => {
@@ -2551,7 +2596,7 @@ function EditResults() {
   // Discord — and how a driver an import missed is added afterwards. A new
   // row starts blank apart from the driver; the finish position is the one
   // thing the save insists on, because that is what the points come from.
-  function newRow(d, position = "") {
+  function newRow(d, position = "", carClass = "") {
     return {
       rowKey: `new-${nextRowKey.current++}`,
       isNew: true,
@@ -2560,6 +2605,8 @@ function EditResults() {
       name: d.name,
       position: position === "" ? "" : String(position),
       status: "FINISHED",
+      carClass,
+      origClass: "",
       subForTeamId: "",
       ownTeamName: d.teamName || "",
       penaltySeconds: 0,
@@ -2584,13 +2631,21 @@ function EditResults() {
   // One driver, appended at the next free finishing position, so a
   // classification read off a Discord message can be typed in top to bottom:
   // pick the winner, pick second, pick third…
+  //
+  // On a multi-class race the new row goes into the class picked next to the
+  // driver list, numbered after the last car of that class: the results post
+  // lists each class top to bottom, and so can the typing.
   function addDriver(id) {
     const d = rosterById.get(id);
     if (!d) return;
+    const cls = raceClasses ? addClass || raceClasses[0] : "";
     setRows((rs) => {
       if (rs.some((r) => r.driverId === id)) return rs;
-      const taken = rs.map((r) => Number(r.position)).filter((n) => Number.isInteger(n) && n > 0);
-      return [...rs, newRow(d, taken.length ? Math.max(...taken) + 1 : 1)];
+      const taken = rs
+        .filter((r) => !raceClasses || r.carClass === cls)
+        .map((r) => Number(r.position))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      return [...rs, newRow(d, taken.length ? Math.max(...taken) + 1 : 1, cls)];
     });
   }
 
@@ -2651,6 +2706,8 @@ function EditResults() {
         grid: intOf(r.grid),
         contacts: intOf(r.contacts),
         lapsLed: intOf(r.lapsLed),
+        // Only on a multi-class race; left off, the server keeps what it has.
+        ...(raceClasses ? { carClass: r.carClass || null } : {}),
         points:
           String(r.position) !== r.origPos || r.status !== r.origStatus ? null : r.points ?? null,
       };
@@ -2678,6 +2735,15 @@ function EditResults() {
         }
       }
     }
+    // On a multi-class race every car is in a class: a row without one would
+    // be classified on its own, against nobody.
+    if (raceClasses) {
+      const loose = rows.find((r) => !raceClasses.includes(r.carClass));
+      if (loose) {
+        setError(`${loose.name} has no class yet. Pick ${raceClasses.join(" or ")} in the Class column.`);
+        return;
+      }
+    }
     if (rows.some((r) => parseRaceTimeInput(r.time).kind === "gap") && timeAnchorOf(rows) == null) {
       setError("Gaps (+…) need the winner's full race time in the P1 row first.");
       return;
@@ -2703,6 +2769,7 @@ function EditResults() {
       if (r.origPos !== "" && String(r.position).trim() !== r.origPos)
         mods.push(`finish P${r.origPos} → ${String(r.position).trim() || "none"}`);
       if (r.status !== r.origStatus) mods.push(`status ${r.origStatus} → ${r.status}`);
+      if (r.origClass && (r.carClass || "") !== r.origClass) mods.push(`class ${r.origClass} → ${r.carClass || "none"}`);
       if ((r.subForTeamId || "") !== r.origSub && r.origSub) mods.push("race team changed");
       if (r.origPenalty > 0 && Number(r.penaltySeconds) !== r.origPenalty)
         mods.push(`penalty ${r.origPenalty}s → ${Number(r.penaltySeconds) || 0}s`);
@@ -2760,6 +2827,7 @@ function EditResults() {
           isNew: false,
           origDriverId: r.driverId,
           origName: r.name,
+          origClass: r.carClass || "",
           origSub: r.subForTeamId || "",
           origPenalty: Number(r.penaltySeconds) || 0,
           origGrid: String(r.grid).trim(),
@@ -2820,6 +2888,8 @@ function EditResults() {
         sprintLaps: meta.raceFormat === "SPRINT_FEATURE" && meta.sprintLaps !== "" ? meta.sprintLaps : null,
         raceLaps: meta.raceLaps === "" ? null : meta.raceLaps,
         pointsTable: customPoints.value,
+        // Car classes of a multi-class race, "" = one field.
+        carClasses: meta.carClasses.trim() || null,
         // NOT the highlights link: that is edited in Photos & Videos, and an
         // omitted key leaves it alone. Sending it from here would mean saving a
         // renamed track quietly wiped the video.
@@ -2827,6 +2897,18 @@ function EditResults() {
       });
       setMsg("Race details saved.");
       setBaseline((b) => ({ ...b, details: sentMeta }));
+      // The table and the honours follow the classes as they are now stored.
+      // A class that went away takes itself off the rows that had it (the
+      // server does the same to the stored results).
+      const nowClasses = classesOf(meta.carClasses);
+      setRaceClasses(nowClasses);
+      setRows((rs) =>
+        rs.map((r) => {
+          const kept = nowClasses?.find((c) => c.toLowerCase() === String(r.carClass || "").toLowerCase()) || "";
+          return { ...r, carClass: kept, origClass: kept };
+        })
+      );
+      setClassHonours((h) => Object.fromEntries((nowClasses || []).map((c) => [c, h[c] || { ...EMPTY_HONOURS }])));
       reloadRaces(); // the round selector shows the new name
     } catch (e) {
       setError(e.message);
@@ -2901,31 +2983,40 @@ function EditResults() {
   // its own optional lap time, for the archive seasons where no imported data
   // exists to derive them from.
   async function saveHonours() {
-    const poleMs = lapInputToMs(honours.poleTime);
-    if (honours.poleTime.trim() && poleMs == null) {
-      setError("Pole lap time not readable. Use minutes:seconds, e.g. 1:23.456");
-      return;
-    }
-    const flMs = lapInputToMs(honours.flTime);
-    if (honours.flTime.trim() && flMs == null) {
-      setError("Fastest lap time not readable. Use minutes:seconds, e.g. 1:23.456");
-      return;
+    // One set per class on a multi-class race, else the race's own.
+    const sets = raceClasses
+      ? raceClasses.map((cls) => [cls, classHonours[cls] || EMPTY_HONOURS])
+      : [[null, honours]];
+    const bodies = [];
+    for (const [cls, h] of sets) {
+      const where = cls ? ` (${cls})` : "";
+      const poleMs = lapInputToMs(h.poleTime);
+      if (h.poleTime.trim() && poleMs == null) {
+        setError(`Pole lap time${where} not readable. Use minutes:seconds, e.g. 1:23.456`);
+        return;
+      }
+      const flMs = lapInputToMs(h.flTime);
+      if (h.flTime.trim() && flMs == null) {
+        setError(`Fastest lap time${where} not readable. Use minutes:seconds, e.g. 1:23.456`);
+        return;
+      }
+      // With a qualifying session on file the pole is the session's and is
+      // not sent at all: the server leaves the grid alone for a body without
+      // poleDriverId, so saving the fastest lap cannot rewrite slot 1. A
+      // multi-class race records a pole per class by hand either way.
+      bodies.push({
+        ...(cls ? { carClass: cls } : {}),
+        ...(qualiPole && !cls ? {} : { poleDriverId: h.pole || null, poleTimeMs: h.pole ? poleMs : null }),
+        fastestLapDriverId: h.fl || null,
+        fastestLapMs: h.fl ? flMs : null,
+      });
     }
     setBusy(true);
     setError(null);
     setMsg(null);
-    const sentHonours = honoursSnap(honours);
+    const sentHonours = honoursSnap([honours, classHonours]);
     try {
-      // With a qualifying session on file the pole is the session's and is
-      // not sent at all: the server leaves the grid alone for a body without
-      // poleDriverId, so saving the fastest lap cannot rewrite slot 1.
-      await api.setRaceHonours(raceId, {
-        ...(qualiPole
-          ? {}
-          : { poleDriverId: honours.pole || null, poleTimeMs: honours.pole ? poleMs : null }),
-        fastestLapDriverId: honours.fl || null,
-        fastestLapMs: honours.fl ? flMs : null,
-      });
+      for (const body of bodies) await api.setRaceHonours(raceId, body);
       setMsg("Race honours saved.");
       setBaseline((b) => ({ ...b, honours: sentHonours }));
     } catch (e) {
@@ -2960,7 +3051,7 @@ function EditResults() {
         resultsSnap(rows) !== baseline.results && "results",
         detailsSnap(meta) !== baseline.details && "race details",
         dotdSnap(dotd, dotdBy) !== baseline.dotd && "Driver of the Day",
-        honoursSnap(honours) !== baseline.honours && "honours",
+        honoursSnap([honours, classHonours]) !== baseline.honours && "honours",
       ].filter(Boolean);
   useUnsavedGuard(unsaved.length > 0, `Edit Results (${unsaved.join(", ")})`);
   const resultsDirty = unsaved.includes("results");
@@ -3023,6 +3114,7 @@ function EditResults() {
           <Field className="w-full" label="Custom points for this round (optional)" tone="plain">
             <RacePointsInput value={meta.pointsTable} onChange={(v) => setMeta({ ...meta, pointsTable: v })} />
           </Field>
+          <ClassesInput value={meta.carClasses} onChange={(v) => setMeta({ ...meta, carClasses: v })} />
           <Field className="w-full" label="Details (rules, mods, links… shown in the Discord post and on the site)" tone="plain">
             <textarea className="input min-h-20" value={meta.info}
               onChange={(e) => setMeta({ ...meta, info: e.target.value })} />
@@ -3063,7 +3155,18 @@ function EditResults() {
         </div>
       )}
 
-      {savedRows.length > 0 && (
+      {savedRows.length > 0 && raceClasses && (
+        <ClassHonoursCard
+          classes={raceClasses}
+          rows={savedRows}
+          value={classHonours}
+          onChange={setClassHonours}
+          busy={busy}
+          onSave={saveHonours}
+        />
+      )}
+
+      {savedRows.length > 0 && !raceClasses && (
         <div className="card flex flex-wrap items-end gap-3 p-4">
           {qualiPole ? (
             <Field label="Pole position" tone="plain">
@@ -3184,13 +3287,28 @@ function EditResults() {
                 ))}
               </select>
             </Field>
+            {raceClasses && (
+              <Field label="Into class" tone="plain">
+                <select
+                  className="input w-32"
+                  value={addClass || raceClasses[0]}
+                  onChange={(e) => setAddClass(e.target.value)}
+                >
+                  {raceClasses.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </Field>
+            )}
             {rows.length === 0 && unlistedGrid.length > 0 && (
               <button type="button" className="btn-secondary" disabled={busy} onClick={addGrid}>
                 Add the whole grid ({unlistedGrid.length} drivers)
               </button>
             )}
             <span className="pb-2 text-xs text-light">
-              {rows.length === 0
+              {raceClasses
+                ? "Each class counts its own positions. Pick the class, then its drivers in finishing order: the first pick of a class is its P1."
+                : rows.length === 0
                 ? "Picking drivers one by one numbers them in the order you pick them — first pick is P1. Adding the whole grid leaves the finish blank to fill in; remove anyone who was not there with the × on their row."
                 : "The new row goes at the bottom with the next free finishing position; nothing is stored until you save."}
             </span>
@@ -3201,11 +3319,21 @@ function EditResults() {
       {rows.length > 0 && (
         <>
           <div className="card overflow-x-auto">
-            <table className="w-full text-sm">
+            {/* A multi-class race has one column more: the table then scrolls
+                sideways rather than squeezing the status and team pickers. */}
+            <table className={`w-full text-sm ${raceClasses ? "min-w-max" : ""}`}>
               <thead>
                 <tr className="border-b border-border bg-surface2 text-left text-light">
                   <th className="px-3 py-2">Driver</th>
-                  <th className="px-3 py-2 w-20 text-center" title="Raw finishing position from the race">Finish</th>
+                  {raceClasses && (
+                    <th className="px-3 py-2" title="The class this car raced in. Positions and points count within the class.">Class</th>
+                  )}
+                  <th
+                    className="px-3 py-2 w-20 text-center"
+                    title={raceClasses ? "Finishing position: in the class, or overall (only the order within each class counts)" : "Raw finishing position from the race"}
+                  >
+                    Finish
+                  </th>
                   <th className="px-3 py-2 w-20 text-center" title="Starting position. 1 = pole, same as the Race honours card above. Powers the biggest-climber fact and the positions-gained stats.">Grid</th>
                   <th className="px-3 py-2 text-center" title="The winner's full race time (45:12.345 or 1:02:03.456); everyone else a gap behind them (+12.345) or a full time. Fills the Time column, the gaps and the winning-margin fact on the race page.">Time / Gap</th>
                   <th className="px-3 py-2">Status</th>
@@ -3243,6 +3371,21 @@ function EditResults() {
                         ))}
                       </select>
                     </td>
+                    {raceClasses && (
+                      <td className="px-3 py-2">
+                        <select
+                          aria-label={`Class for ${r.name}`}
+                          className={`input w-20 py-1 ${raceClasses.includes(r.carClass) ? "" : "border-bad"}`}
+                          value={raceClasses.includes(r.carClass) ? r.carClass : ""}
+                          onChange={(e) => setRow(i, { carClass: e.target.value })}
+                        >
+                          <option value="">Pick…</option>
+                          {raceClasses.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </td>
+                    )}
                     <td className="px-3 py-2">
                       <input
                         aria-label={`Finish position for ${r.name}`}
@@ -5064,7 +5207,7 @@ function DiscordEvents({ onJump }) {
   const [moreOptions, setMoreOptions] = useState(false);
   const [event, setEvent] = useState({
     number: "", track: "", date: "", type: "CHAMPIONSHIP",
-    qualiMinutes: "", qualiT2Minutes: "", qualiT1Minutes: "", raceFormat: "SINGLE", sprintLaps: "", raceLaps: "", pointsTable: "", info: "",
+    qualiMinutes: "", qualiT2Minutes: "", qualiT1Minutes: "", raceFormat: "SINGLE", sprintLaps: "", raceLaps: "", pointsTable: "", carClasses: "", info: "",
   });
 
   async function createEvent(e) {
@@ -5085,6 +5228,7 @@ function DiscordEvents({ onJump }) {
         sprintLaps: event.raceFormat === "SPRINT_FEATURE" ? event.sprintLaps || null : null,
         raceLaps: event.raceLaps || null,
         pointsTable: eventPoints.value,
+        carClasses: event.carClasses.trim() || null,
         info: event.info || null,
       });
       setMsg(
@@ -5096,7 +5240,7 @@ function DiscordEvents({ onJump }) {
       );
       setEvent({
         number: "", track: "", date: "", type: "CHAMPIONSHIP",
-        qualiMinutes: "", qualiT2Minutes: "", qualiT1Minutes: "", raceFormat: "SINGLE", sprintLaps: "", raceLaps: "", pointsTable: "", info: "",
+        qualiMinutes: "", qualiT2Minutes: "", qualiT1Minutes: "", raceFormat: "SINGLE", sprintLaps: "", raceLaps: "", pointsTable: "", carClasses: "", info: "",
       });
       reloadRaces();
     } catch (err) { setError(err.message); } finally { setBusy(false); }
@@ -5162,6 +5306,7 @@ function DiscordEvents({ onJump }) {
       sprintLaps: r.sprintLaps ?? "",
       raceLaps: r.raceLaps ?? "",
       pointsTable: Array.isArray(r.pointsTable) ? r.pointsTable.join(", ") : "",
+      carClasses: Array.isArray(r.carClasses) ? r.carClasses.join(", ") : "",
       info: r.info || "",
       liveryClosesAt: toLocalInput(r.liveryClosesAt),
     });
@@ -5182,6 +5327,7 @@ function DiscordEvents({ onJump }) {
         sprintLaps: edit.raceFormat === "SPRINT_FEATURE" && edit.sprintLaps !== "" ? edit.sprintLaps : null,
         raceLaps: edit.raceLaps === "" ? null : edit.raceLaps,
         pointsTable: editPoints.value,
+        carClasses: (edit.carClasses || "").trim() || null,
         info: edit.info || null,
         // Only a special event's race has liveries; elsewhere leave it alone.
         ...(isEvent && edit.type === "CHAMPIONSHIP" ? { liveryClosesAt: fromLocalInput(edit.liveryClosesAt) } : {}),
@@ -5306,7 +5452,7 @@ function DiscordEvents({ onJump }) {
             ) : (
               <ChevronDown className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
             )}
-            More options: own points table, text for the announcement
+            More options: own points table, car classes, text for the announcement
           </button>
           {moreOptions && (
             <>
@@ -5315,6 +5461,7 @@ function DiscordEvents({ onJump }) {
                   <RacePointsInput value={event.pointsTable} onChange={(v) => setEvent({ ...event, pointsTable: v })} />
                 </Field>
               )}
+              <ClassesInput value={event.carClasses} onChange={(v) => setEvent({ ...event, carClasses: v })} />
               <textarea aria-label="Details for the announcement & website: rules, mods, links… (optional)" className="input min-h-20" placeholder="Details for the announcement & website: rules, mods, links… (optional)"
                 value={event.info} onChange={(e) => setEvent({ ...event, info: e.target.value })} />
             </>
@@ -5421,6 +5568,7 @@ function DiscordEvents({ onJump }) {
                           <RacePointsInput value={edit.pointsTable} onChange={(v) => setEdit({ ...edit, pointsTable: v })} />
                         </Field>
                       )}
+                      <ClassesInput value={edit.carClasses || ""} onChange={(v) => setEdit({ ...edit, carClasses: v })} />
                       <QualiInput value={edit} onChange={(patch) => setEdit({ ...edit, ...patch })} />
                       <Field label={edit.raceFormat === "SPRINT_FEATURE" ? "Feature laps" : "Race laps"} tone="plain">
                         <input className="input" type="number" min="1" value={edit.raceLaps}
@@ -5775,6 +5923,93 @@ function RacePointsInput({ value, onChange }) {
       onChange={(e) => onChange(e.target.value)}
       title="Only for a round that pays differently from the rest of the season (a double-points finale, a one-off format). Points per finishing position from P1. Empty = the season's table."
     />
+  );
+}
+
+// The car classes of a multi-class race (backend lib/raceClasses.js), typed
+// as a list: "GTP, GT3", fastest class first. Empty = one field, which is
+// every race unless somebody fills this in. With classes, each class has its
+// own positions, points, podium, pole and fastest lap, and the race page gets
+// a switch between them.
+function ClassesInput({ value, onChange }) {
+  return (
+    <Field
+      className="w-full"
+      label="Classes (optional, for a race with several car classes)"
+      hint="Fastest class first. Leave empty for a normal race. Each class gets its own positions, points, pole and fastest lap."
+      tone="plain"
+    >
+      <input
+        className="input w-full font-mono text-xs"
+        placeholder="One field (leave empty) — or e.g. GTP, GT3"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </Field>
+  );
+}
+
+// Pole and fastest lap per class on a multi-class race: one line per class,
+// each offering only the drivers of that class. Saved together.
+function ClassHonoursCard({ classes, rows, value, onChange, busy, onSave }) {
+  const set = (cls, patch) => onChange({ ...value, [cls]: { ...EMPTY_HONOURS, ...(value[cls] || {}), ...patch } });
+  return (
+    <div className="card space-y-3 p-4">
+      {classes.map((cls) => {
+        const h = { ...EMPTY_HONOURS, ...(value[cls] || {}) };
+        const inClass = rows.filter((r) => r.carClass === cls);
+        return (
+          <div key={cls} className="flex flex-wrap items-end gap-3">
+            <span className="w-16 pb-2 font-display text-sm font-black uppercase text-dark">{cls}</span>
+            <Field label="Pole position" tone="plain">
+              <select className="input min-w-48" value={h.pole} onChange={(e) => set(cls, { pole: e.target.value })}>
+                <option value="">Not on record</option>
+                {inClass.map((r) => (
+                  <option key={r.driverId} value={r.driverId}>{r.name}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Pole lap time (optional)" tone="plain">
+              <input
+                className="input w-36"
+                type="text"
+                placeholder="1:23.456"
+                value={h.poleTime}
+                onChange={(e) => set(cls, { poleTime: e.target.value })}
+                disabled={!h.pole}
+              />
+            </Field>
+            <Field label="Fastest lap" tone="plain">
+              <select className="input min-w-48" value={h.fl} onChange={(e) => set(cls, { fl: e.target.value })}>
+                <option value="">Not on record</option>
+                {inClass.map((r) => (
+                  <option key={r.driverId} value={r.driverId}>{r.name}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Fastest lap time (optional)" tone="plain">
+              <input
+                className="input w-36"
+                type="text"
+                placeholder="1:23.456"
+                value={h.flTime}
+                onChange={(e) => set(cls, { flTime: e.target.value })}
+                disabled={!h.fl}
+              />
+            </Field>
+          </div>
+        );
+      })}
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn-secondary" disabled={busy} onClick={onSave}>
+          Save honours
+        </button>
+        <span className="text-xs text-light">
+          Each class has its own pole and fastest lap. Only drivers saved in a class can be picked for it, so save
+          the results with their classes first. Lap times are optional.
+        </span>
+      </div>
+    </div>
   );
 }
 
