@@ -168,6 +168,9 @@ const GLOBAL_SEGMENTS = new Set([
   "settings",
   "cockpit",
   "cards",
+  // Race pace S6-S8 (frontend pages/RacePace.jsx). Unlisted: it answers 200 to
+  // whoever has the address, robots.txt keeps crawlers off it.
+  "pace",
   "rules",
   "info",
   "admin",
@@ -247,6 +250,15 @@ export async function seriesSlugKnown(prisma, path) {
   // Never turn a real page into a 404 because the database was unreachable.
   if (!seriesCache.slugs) return true;
   return seriesCache.slugs.has(parts[1]);
+}
+
+// Pages that are real but unlisted: shared by link, never meant for a search
+// result. robots.txt keeps crawlers off them; this tag covers the address
+// turning up in a search anyway because somebody linked it.
+const UNLISTED_SEGMENTS = new Set(["pace"]);
+export function isUnlisted(path) {
+  const first = String(path || "").replace(/^\/+/, "").split("/")[0];
+  return UNLISTED_SEGMENTS.has(first);
 }
 
 // Tell a crawler not to keep an address the app answers with its 404 page.

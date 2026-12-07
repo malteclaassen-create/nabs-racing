@@ -58,6 +58,7 @@ const DISALLOW = [
   "/cards",
   "/downloads", // member-only files
   "/tools",
+  "/pace", // unlisted pace table, shared by link only
   "/auth/", // login callbacks
 ];
 

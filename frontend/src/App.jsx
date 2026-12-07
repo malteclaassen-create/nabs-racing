@@ -64,6 +64,9 @@ const Tools = lazy(() => import("./pages/Tools.jsx"));
 // cannot join, so it is never on anybody's first page view — and it carries an
 // MD5 implementation of its own, which has no business in the main bundle.
 const ContentCheck = lazy(() => import("./pages/ContentCheck.jsx"));
+// Race pace against the fastest, Seasons 6 to 8. Unlisted: only reachable by
+// its address, and it carries a data file of its own.
+const RacePace = lazy(() => import("./pages/RacePace.jsx"));
 // Your own feedback threads. Only ever opened from a notification or the
 // feedback panel, so it has no business in the initial bundle.
 const MyFeedback = lazy(() => import("./pages/MyFeedback.jsx"));
@@ -332,6 +335,8 @@ function AppRoutes() {
         {/* Race-prep calculators. Not in the nav on purpose: linked from the
             upcoming-race panel and the private profile. */}
         <Route path="/tools" element={<Tools />} />
+        {/* Race pace S6-S8. Not in the nav or the search, not for crawlers. */}
+        <Route path="/pace" element={<RacePace />} />
         {/* Theme, performance and where your own name in the bar takes you.
             For a member these are a panel of the personal area; this address
             exists for a VISITOR, who has no personal area but still wants the
