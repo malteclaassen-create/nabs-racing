@@ -260,7 +260,7 @@ export default function RacePace() {
         </div>
         <div className="sm:col-span-2">
           Counted laps: not lap 1, not under the safety car or the laps either side of it, not more than 7% off the
-          driver's own usual lap (pit stops, spins). A round counts with half the leader's laps and 5 counted laps.
+          driver's own best lap (pit stops, spins, damage). A round counts with half the leader's laps and 5 counted laps.
           Drivers are matched by Steam account.
         </div>
       </dl>
