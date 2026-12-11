@@ -280,21 +280,25 @@ describe("liveTiming position fast-lane", () => {
     }
   });
 
-  it("puts readings that arrived together after a stall back where they were taken", () => {
+  it("dates readings that arrived together after a stall by when they were taken", () => {
     ingest(fullSnap({ type: 1, drivers: { g1: { name: "Alice", carId: 4 } } }));
     vi.useFakeTimers();
     try {
       const t0 = Date.UTC(2026, 9, 16, 20, 0, 0);
       vi.setSystemTime(t0);
-      telemetry({ CarID: 4, Pos: { X: 0, Y: 0, Z: 0 }, NormalisedSplinePos: 0.1 });
+      // 50 m/s along X: one reading every 200ms is 10 m apart.
+      const at = (x) => ({ CarID: 4, Pos: { X: x, Y: 0, Z: 0 }, Velocity: { X: 50, Y: 0, Z: 0 }, NormalisedSplinePos: 0.1 + x / 1e4 });
+      telemetry(at(0));
       expect(takePositions(t0 + 10)).toHaveLength(1);
-      // The connection holds the next second back, then hands it over at once.
+      // The connection holds the next second back, then hands it over at once,
+      // and one of them never comes at all.
       vi.setSystemTime(t0 + 1000);
-      for (let i = 1; i <= 5; i++) telemetry({ CarID: 4, Pos: { X: i * 10, Y: 0, Z: 0 }, NormalisedSplinePos: 0.1 + i / 100 });
+      for (const x of [10, 20, 40, 50]) telemetry(at(x));
       const rows = takePositions(t0 + 1010);
-      // Every reading, oldest first, 200ms apart and ending at the newest.
-      expect(rows.map((r) => r[1])).toEqual([10, 20, 30, 40, 50]);
-      expect(rows.map((r) => r[4])).toEqual([810, 610, 410, 210, 10]);
+      // Every reading, oldest first, each dated by the distance it covered
+      // (a couple of per cent long, by design), the newest by its arrival.
+      expect(rows.map((r) => r[1])).toEqual([10, 20, 40, 50]);
+      expect(rows.map((r) => r[4])).toEqual([806, 602, 194, 10]);
     } finally {
       vi.useRealTimers();
     }
