@@ -87,8 +87,11 @@ function interpNow(st, now) {
 // markers marker-sized while the camera is zoomed in: the marker group is
 // scaled down by the square root of the zoom, written only when that changes.
 // A car the fast-lane moved this recently is not moved by the board as well:
-// the board's position is the same reading, up to 700ms older.
-const FAST_LANE_HOLD_MS = 1500;
+// the board's position is the same reading, up to 700ms older. Longer than the
+// pauses a stalling connection to the race server makes (and than the playback
+// delay that covers them), or a board landing just before the fast-lane frame
+// that ends such a pause threw the car's buffer away and the car jumped.
+const FAST_LANE_HOLD_MS = 8000;
 
 // Glide one car's state towards a new board point. The glide starts from
 // wherever the car is drawn right now and lasts as long as the gap since its
@@ -127,18 +130,22 @@ function glideTo(st, x, y, now) {
 // server's own pace, the wait for the backend's next frame (longer when its
 // timer runs late), the network. The longest of those over the last
 // PLAYOUT_WINDOW frames, plus a margin, is the delay. A steady connection plays
-// ~0.5s behind, a jumpy phone up to a second (still less than the board
-// alone ever managed). It changes gently
+// ~0.5s behind, a jumpy one up to three seconds. Three, not one: on 2026-12-11
+// the backend's own connection to the race server stalled for one to four
+// seconds at a time all through a qualifying, and with the delay capped at a
+// second every car stood still and then jumped. It changes gently
 // (PLAYOUT_SLOW / PLAYOUT_FAST), so the cars run a few per cent slow or fast
 // for a while rather than jumping when it does. The first hiccup on a smooth
 // connection is still seen once; after that the buffer has grown to cover it.
 const PLAYOUT_WINDOW = 150; // frames, ~30s at 200ms
 const PLAYOUT_MARGIN_MS = 80;
-const PLAYOUT_MAX_MS = 1000;
-// A car whose previous reading is older than this was away (garage, pit
-// reset, a dropped subscription), not late: its gap says nothing about the
-// connection.
-const PLAYOUT_AWAY_MS = 1500;
+const PLAYOUT_MAX_MS = 3000;
+// Two readings of a car this far apart, on the race server's clock, mean it
+// was away (garage, a dropped subscription), not late: its gap says nothing
+// about the connection, and the car starts over instead of gliding across.
+// Above the pauses a stalled connection makes, which the backend hands over
+// with every reading in between (or, from an older backend, only the newest).
+const PLAYOUT_AWAY_MS = 5000;
 const PLAYOUT_SLOW = 0.15; // the delay grows by at most this share of real time
 const PLAYOUT_FAST = 0.05; // …and shrinks by at most this
 
@@ -245,7 +252,7 @@ function useSmoothCars({ dots, focusGuid, zoom, camInfo, onPositions, project })
         // Out of order or repeated (a server switch, a reconnect): dropped.
         const prev = st.buf.length ? st.buf[st.buf.length - 1].ts : null;
         if (prev != null && ts <= prev) continue;
-        if (prev != null && t - prev < PLAYOUT_AWAY_MS) need = Math.max(need ?? -Infinity, arrival - prev);
+        if (prev != null && ts - prev < PLAYOUT_AWAY_MS) need = Math.max(need ?? -Infinity, arrival - prev);
         // Back after being away: start over from here, rather than glide
         // across the infield from wherever the car was last seen.
         else if (prev != null) st.buf.length = 0;

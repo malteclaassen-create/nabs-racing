@@ -176,6 +176,15 @@ const BROADCAST_MS = 700; // how often we push a fresh board to frontend clients
 // moved, as a small frame of [id, x, z, spline, age] rows, at the race server's
 // own pace. A full grid is ~1.5 kB a frame next to the board's ~45 kB.
 const POSITIONS_MS = 200;
+// The race server's own pace for one car's telemetry (measured: 200ms, like a
+// metronome), the readings kept per car between two frames (ten seconds of
+// them), and the widest step readings that arrived together are spread to
+// before they count as a car that was away rather than a connection that
+// stalled. See takePositions.
+const POSITIONS_UPSTREAM_MS = 200;
+const POSITIONS_KEPT = 50;
+const POSITIONS_SPREAD_MAX_MS = 1000;
+const POSITIONS_BACKLOG_MS = 2000;
 // Positions are worth something only while they are fresh, so a viewer still
 // holding a backlog skips frames instead of queueing them; the next one
 // carries the cars' newest positions anyway. Far under MAX_BUFFERED_BYTES: the
@@ -228,6 +237,22 @@ const MAX_SESSION_S = 6 * 60 * 60;
 // threshold on purpose: silence is normal and only means "nothing is happening",
 // while an unanswered ping means the server is not there at all.
 const HEARTBEAT_MS = 30000;
+// A stalled socket, as opposed to a quiet one. While anybody is on the server
+// the race server streams every car five times a second, so a socket that has
+// already carried telemetry and then goes this long without a single message
+// is stuck, not idle. Measured on 2026-12-11 during a qualifying at Zandvoort:
+// the race server sent like a metronome to any other listener, while ours got
+// it in bunches after pauses of one to four seconds, and once nothing for 46
+// seconds. A stuck TCP connection waits longer and longer before it tries
+// again, so after this long a new connection is quicker than waiting it out.
+// The heartbeat above only notices after a minute. Only armed once THIS socket
+// has seen telemetry, so an empty server (no cars, no telemetry) is never torn
+// down over and over: at most once, when the last driver leaves.
+const UPSTREAM_STALL_MS = 6000;
+// How often the stall watch looks, and how often it writes its summary of the
+// pauses it saw (see noteUpstreamGap) to the log while cars are streaming.
+const STALL_CHECK_MS = 1000;
+const GAP_REPORT_MS = 5 * 60 * 1000;
 // The same idea for the sockets on the OTHER side — the viewers. The upstream
 // connection has had a heartbeat since the day a dead race server could freeze
 // the board; the viewer sockets never got one, and they need it for the mirror
@@ -486,6 +511,14 @@ function createRelay(server) {
   // from lastMessageAt below, which is about whether the DATA is fresh; this one
   // is about whether the connection is real (see the heartbeat).
   let lastAliveAt = 0;
+  // Whether the socket in `upstream` has carried telemetry yet: what arms the
+  // stall watch (UPSTREAM_STALL_MS). Reset on every new socket.
+  let telemetryOnSocket = false;
+  let stallTimer = null;
+  // Pauses in the upstream flow over a second, while cars were streaming, since
+  // the last summary in the log. Nothing but a log line: it is how a race
+  // night's connection can be judged afterwards from the Railway logs.
+  const upstreamGaps = { count: 0, longestMs: 0, since: Date.now() };
 
   let status = null; // latest EventType 200 Message (full snapshot)
   // ---- The reset watch ------------------------------------------------------
@@ -716,10 +749,17 @@ function createRelay(server) {
   // the stints.
   const gapTracker = createGapTracker();
   // The position fast-lane (see POSITIONS_MS): every car that has sent
-  // telemetry since the last positions frame, with its newest frame and when it
-  // came in. One slot per car, overwritten in place, emptied by every frame
-  // that is built.
-  const movedByGuid = new Map();
+  // telemetry since the last positions frame, with EVERY reading since then and
+  // when each came in. Emptied by every frame that is built. All of them, not
+  // only the newest: when the connection to the race server stalls, the
+  // readings it held back arrive together once it recovers, and keeping only
+  // the last one made every car jump seconds ahead on the map.
+  // `cut` marks a car whose oldest readings were dropped (POSITIONS_KEPT).
+  const movedByGuid = new Map(); // guid -> { list: [{ live, at }], oldest first, cut }
+  // When the newest reading of each car sent to the map was taken, on this
+  // server's clock: where the next frame's readings are spaced out from (see
+  // takePositions).
+  const sentAtByGuid = new Map();
   const CROSSINGS_KEPT = 6;
 
   // IsInPits, cleaned up. See pitFlag.js for why the raw flag cannot be shown
@@ -1359,10 +1399,12 @@ function createRelay(server) {
       handshakeTimeout: 15000,
     });
 
+    telemetryOnSocket = false;
     upstream.on("open", () => {
       reconnectDelay = 1000;
       lastAliveAt = Date.now();
       startHeartbeat();
+      startStallWatch();
       console.log(`${tag} upstream connected:`, server.ws);
     });
 
@@ -1381,6 +1423,7 @@ function createRelay(server) {
     });
 
     upstream.on("message", (buf) => {
+      noteUpstreamGap(Date.now());
       lastMessageAt = Date.now();
       lastAliveAt = Date.now(); // traffic proves liveness as well as a pong does
       let msg;
@@ -1407,6 +1450,7 @@ function createRelay(server) {
 
     upstream.on("close", () => {
       stopHeartbeat();
+      stopStallWatch();
       console.log(`${tag} upstream closed; reconnecting…`);
       scheduleReconnect();
     });
@@ -1492,6 +1536,52 @@ function createRelay(server) {
     }, HEARTBEAT_MS);
   }
 
+  // The quick check for a socket that is stuck mid-session (UPSTREAM_STALL_MS).
+  function startStallWatch() {
+    stopStallWatch();
+    stallTimer = setInterval(() => {
+      const now = Date.now();
+      if (telemetryOnSocket && now - lastMessageAt > UPSTREAM_STALL_MS) {
+        console.log(`${tag} upstream stalled: nothing for ${Math.round((now - lastMessageAt) / 1000)}s while cars were streaming; reconnecting`);
+        const stuck = upstream;
+        telemetryOnSocket = false; // once per socket
+        try {
+          stuck.terminate();
+        } catch {
+          /* already gone */
+        }
+        // the close handler stops this timer and schedules the reconnect
+      }
+      if (now - upstreamGaps.since >= GAP_REPORT_MS) {
+        if (upstreamGaps.count) {
+          console.log(
+            `${tag} upstream pauses over 1s in the last ${Math.round((now - upstreamGaps.since) / 60000)} min: ${upstreamGaps.count}, longest ${(upstreamGaps.longestMs / 1000).toFixed(1)}s`
+          );
+        }
+        upstreamGaps.count = 0;
+        upstreamGaps.longestMs = 0;
+        upstreamGaps.since = now;
+      }
+    }, STALL_CHECK_MS);
+    stallTimer.unref?.();
+  }
+
+  function stopStallWatch() {
+    if (stallTimer) clearInterval(stallTimer);
+    stallTimer = null;
+  }
+
+  // A message came in: was the wait for it a pause worth counting? Only while
+  // this socket carries telemetry, which comes five times a second: anything
+  // over a second then is the connection, not the session.
+  function noteUpstreamGap(now) {
+    if (!telemetryOnSocket || !lastMessageAt) return;
+    const gap = now - lastMessageAt;
+    if (gap <= 1000) return;
+    upstreamGaps.count += 1;
+    if (gap > upstreamGaps.longestMs) upstreamGaps.longestMs = gap;
+  }
+
   function stopHeartbeat() {
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -1515,6 +1605,7 @@ function createRelay(server) {
   // pit-lane time counted from whenever that flicker happened.
   function ingestTelemetry(live) {
     lastMessageAt = Date.now();
+    telemetryOnSocket = true;
     if (!live || typeof live.CarID !== "number") return;
     liveByCar.set(live.CarID, live);
     const guid = carIdToGuid.get(live.CarID);
@@ -1524,7 +1615,15 @@ function createRelay(server) {
       const now = Date.now();
       deltaTracker.onFrame(guid, live.NormalisedSplinePos, now, !!inPits);
       gapTracker.onFrame(guid, live.NormalisedSplinePos, now);
-      movedByGuid.set(guid, { live, at: now });
+      const pending = movedByGuid.get(guid);
+      if (pending) {
+        pending.list.push({ live, at: now });
+        // Nobody watching the map asks for no frames; ten seconds is plenty.
+        if (pending.list.length > POSITIONS_KEPT) {
+          pending.list.shift();
+          pending.cut = true;
+        }
+      } else movedByGuid.set(guid, { list: [{ live, at: now }], cut: false });
     }
     liveIncidents.onTelemetry(server.key, {
       guid,
@@ -2360,23 +2459,50 @@ function createRelay(server) {
 
   // The cars that moved since the last call, as [public id, x, z, spline, age]
   // rows for the map, or null when there is nothing to send. `age` is how many
-  // ms before `now` the reading came in: the page places every reading on this
-  // server's clock and plays them back at an even pace, so a frame the network
-  // delayed does not stop the cars (see useSmoothCars). Nothing while a
+  // ms before `now` the reading was taken: the page places every reading on
+  // this server's clock and plays them back at an even pace, so a frame the
+  // network delayed does not stop the cars (see useSmoothCars). Nothing while a
   // finished race's result is held: the board shows the classification then,
   // and live positions would drag its frozen cars back onto the track.
   // Rounded like the board's own pos; the spline to five places (centimetres
   // on any circuit), where the board's raw float would double the frame.
+  //
+  // A car can have several readings waiting, oldest first, and then has one
+  // row for each. Normally that is one: the race server sends every 200ms and
+  // a frame goes out every 200ms. Several mean the connection to the race
+  // server stalled and then handed over everything it had held back at once:
+  // all of them stamped with the same moment, the moment they finally got
+  // here. They were taken evenly between the car's previous reading and the
+  // newest one, so that is where they are put back, and the page can play the
+  // stretch the cars drove instead of jumping them to the end of it.
   function takePositions(now = Date.now()) {
     if (finishedRace || movedByGuid.size === 0) {
       movedByGuid.clear();
       return null;
     }
     const rows = [];
-    for (const [guid, { live, at }] of movedByGuid) {
-      if (!live.Pos) continue;
-      const spline = Math.round((live.NormalisedSplinePos ?? 0) * 1e5) / 1e5;
-      rows.push([publicDriverId(guid), round1(live.Pos.X), round1(live.Pos.Z), spline, Math.max(0, now - at)]);
+    for (const [guid, { list, cut }] of movedByGuid) {
+      // Readings that waited here for somebody to open the map, rather than
+      // in a stalled connection, are history by now: the newest is enough.
+      const usable = list.filter((r, i) => r.live.Pos && (i === list.length - 1 || now - r.at <= POSITIONS_BACKLOG_MS));
+      if (!usable.length) continue;
+      const id = publicDriverId(guid);
+      const newest = usable[usable.length - 1].at;
+      const k = usable.length;
+      const before = sentAtByGuid.get(guid);
+      // Even steps from the previous reading sent. A car the map has not had
+      // for a while (new, or back from somewhere) gets the race server's own
+      // pace instead, counted back from the newest.
+      const step =
+        k > 1 && !cut && before != null && newest - before > 0 && newest - before <= k * POSITIONS_SPREAD_MAX_MS
+          ? (newest - before) / k
+          : POSITIONS_UPSTREAM_MS;
+      usable.forEach((r, i) => {
+        const at = k > 1 ? Math.min(r.at, newest - (k - 1 - i) * step) : r.at;
+        const spline = Math.round((r.live.NormalisedSplinePos ?? 0) * 1e5) / 1e5;
+        rows.push([id, round1(r.live.Pos.X), round1(r.live.Pos.Z), spline, Math.max(0, Math.round(now - at))]);
+      });
+      sentAtByGuid.set(guid, newest);
     }
     movedByGuid.clear();
     return rows.length ? rows : null;
@@ -2435,6 +2561,7 @@ function createRelay(server) {
       stoppedSinceByGuid.clear();
       liveByCar.clear();
       movedByGuid.clear();
+      sentAtByGuid.clear();
       finishedRace = null;
       raceFlagAt = null;
       stintSessionKey = null;
