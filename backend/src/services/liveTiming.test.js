@@ -257,23 +257,63 @@ describe("liveTiming: which roster rows a car is, by Steam id", () => {
 describe("liveTiming position fast-lane", () => {
   beforeEach(() => reset());
 
-  it("hands over each car that moved once, under the board's id and position", () => {
+  it("hands over each car that moved, under the board's id and position", () => {
     ingest(fullSnap({ type: 1, drivers: { g1: { name: "Alice", carId: 4 } } }));
     vi.useFakeTimers();
     try {
       const t0 = Date.UTC(2026, 9, 16, 20, 0, 0);
       vi.setSystemTime(t0);
       telemetry({ CarID: 4, Pos: { X: 10.04, Y: 2, Z: -3.26 }, NormalisedSplinePos: 0.1234567 });
+      expect(takePositions(t0 + 30)).toEqual([[getBoard().entries[0].guid, 10, -3.3, 0.12346, 30]]);
       vi.setSystemTime(t0 + 150);
       telemetry({ CarID: 4, Pos: { X: 12.51, Y: 2, Z: -4.02 }, NormalisedSplinePos: 0.1236 });
       const rows = takePositions(t0 + 200);
       const [e] = getBoard().entries;
-      // The newest frame only, keyed like the board, placed like the board,
-      // and dated: it came in 50ms before the frame was built.
+      // Keyed like the board, placed like the board, and dated: it came in
+      // 50ms before the frame was built.
       expect(rows).toEqual([[e.guid, e.pos.x, e.pos.z, 0.1236, 50]]);
       expect(rows[0][1]).toBe(12.5);
       // Nothing moved since: nothing to send.
       expect(takePositions(t0 + 400)).toBe(null);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts readings that arrived together after a stall back where they were taken", () => {
+    ingest(fullSnap({ type: 1, drivers: { g1: { name: "Alice", carId: 4 } } }));
+    vi.useFakeTimers();
+    try {
+      const t0 = Date.UTC(2026, 9, 16, 20, 0, 0);
+      vi.setSystemTime(t0);
+      telemetry({ CarID: 4, Pos: { X: 0, Y: 0, Z: 0 }, NormalisedSplinePos: 0.1 });
+      expect(takePositions(t0 + 10)).toHaveLength(1);
+      // The connection holds the next second back, then hands it over at once.
+      vi.setSystemTime(t0 + 1000);
+      for (let i = 1; i <= 5; i++) telemetry({ CarID: 4, Pos: { X: i * 10, Y: 0, Z: 0 }, NormalisedSplinePos: 0.1 + i / 100 });
+      const rows = takePositions(t0 + 1010);
+      // Every reading, oldest first, 200ms apart and ending at the newest.
+      expect(rows.map((r) => r[1])).toEqual([10, 20, 30, 40, 50]);
+      expect(rows.map((r) => r[4])).toEqual([810, 610, 410, 210, 10]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends only the newest of readings that waited for somebody to open the map", () => {
+    ingest(fullSnap({ type: 1, drivers: { g1: { name: "Alice", carId: 4 } } }));
+    vi.useFakeTimers();
+    try {
+      const t0 = Date.UTC(2026, 9, 16, 20, 0, 0);
+      for (let i = 0; i < 30; i++) {
+        vi.setSystemTime(t0 + i * 200);
+        telemetry({ CarID: 4, Pos: { X: i, Y: 0, Z: 0 }, NormalisedSplinePos: i / 100 });
+      }
+      const rows = takePositions(t0 + 29 * 200 + 5);
+      // The last two seconds' worth, at their own times.
+      expect(rows.map((r) => r[1])).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
+      expect(rows[0][4]).toBe(1805);
+      expect(rows[rows.length - 1][4]).toBe(5);
     } finally {
       vi.useRealTimers();
     }
