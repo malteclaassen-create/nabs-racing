@@ -1302,7 +1302,7 @@ function usePitWindowState({ pitWindow, cars, focusGuid, pickGuid, trackId, matc
 // and `onDimension("2d" | "3d")` puts the switch for it under the map; without
 // it (the TV board) there is no 3D. The followed car is the same in both, so a
 // name clicked in the tables puts the 3D camera behind that car too.
-export default function LiveTrackMap({ track, trackId = null, layout = "", cars, matchFn, map, follow, onCarTelemetry, onPositions = null, server = null, className = "", wrapClassName = "", incidents = null, sectorLines = null, focusGuid: focusProp = null, onFocusChange = null, pitWindow = null, three = false, onDimension = null, boardTime = null, demo = false }) {
+export default function LiveTrackMap({ track, trackId = null, layout = "", cars, matchFn, map, follow, onCarTelemetry, onPositions = null, server = null, className = "", wrapClassName = "", incidents = null, sectorLines = null, focusGuid: focusProp = null, onFocusChange = null, pitWindow = null, three = false, onDimension = null, boardTime = null, demo = false, isRace = false }) {
   // Which car the camera follows. The map keeps that itself, unless the page
   // around it does (onFocusChange): the Live page lets a click on a driver's
   // name in its tables put the map on them, so the choice has to live there.
@@ -1334,6 +1334,18 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
   // The followed car left the server -> drop the focus rather than staring at
   // an empty patch of tarmac.
   const focusedCar = focusGuid ? (cars || []).find((c) => c.guid === focusGuid) : null;
+  // The number a car goes by, the one the Driving Now table gives it: the
+  // running order in a race, the classification otherwise.
+  const rankOf = useCallback((c) => (c.isSafetyCar ? "SC" : (isRace ? c.racePosition : null) ?? c.position ?? "–"), [isRace]);
+  // Who the 3D camera can be sent to: the cars out on track, as Driving Now
+  // lists them, in its order. A car sitting in the pits or the garage is not
+  // in the list (the followed one stays, so the choice does not go blank
+  // while it stops).
+  const followable = useMemo(() => {
+    const out = (cars || []).filter((c) => c.onTrack || (focusedCar && c.guid === focusedCar.guid));
+    const n = (c) => (c.isSafetyCar ? -1 : Number(rankOf(c)) || 999);
+    return out.sort((a, b) => n(a) - n(b));
+  }, [cars, focusedCar, rankOf]);
   useEffect(() => {
     if (focusGuid && !focusedCar) setFocusGuid(null);
   }, [focusGuid, focusedCar]);
@@ -1461,6 +1473,8 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
           demo={demo}
           sectorLines={lines}
           view={camView}
+          fill={!!wrapClassName}
+          rankOf={rankOf}
           className={className}
           rotateRatio={ROTATE_RATIO}
         />
@@ -1571,9 +1585,9 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
                 onChange={(ev) => setFocusGuid((cars || []).find((c) => String(c.guid) === ev.target.value)?.guid ?? null)}
               >
                 <option value="">Whole circuit</option>
-                {(cars || []).map((c) => (
+                {followable.map((c) => (
                   <option key={c.guid} value={c.guid}>
-                    {c.isSafetyCar ? "SC" : c.racePosition ?? c.position ?? "–"} · {nameOf(c)}
+                    {rankOf(c)} · {nameOf(c)}
                   </option>
                 ))}
               </select>

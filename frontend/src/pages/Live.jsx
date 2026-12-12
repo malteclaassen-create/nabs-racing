@@ -2164,11 +2164,9 @@ function StreamLink({ url, stream }) {
 // Shares a row with the session card on lg+ (the map used to be its own
 // full-width section, which was mostly empty margin), so the heading moved
 // inside the card as a compact header strip.
-function TrackMapSection({ session, entries, boardTime = null, match, follow, onCarTelemetry, onPositions, streamUrl, server, pitLoss = null, demo = false, hotlap = null, hotlapTrack = null, className = "" }) {
-  // 2D or 3D (the switch under the map, LiveTrackMap). 2D unless a link asks
-  // for 3D with ?map=3d; switching changes no address, so the page stays where
-  // it is scrolled to.
-  const [dimension, setDimension] = useState(() => (new URLSearchParams(window.location.search).get("map") === "3d" ? "3d" : "2d"));
+function TrackMapSection({ session, entries, boardTime = null, match, follow, onCarTelemetry, onPositions, streamUrl, server, pitLoss = null, demo = false, dimension = "2d", setDimension = null, className = "" }) {
+  // 2D or 3D (the switch under the map, LiveTrackMap), kept by the page so
+  // TV mode opens the way the map was left (useMapDimension).
   const three = dimension === "3d";
   const realMap = session.map || null;
   // Live sessions carry the mod's display name ("NABS Monza F1 2025") which the
@@ -2187,7 +2185,7 @@ function TrackMapSection({ session, entries, boardTime = null, match, follow, on
   const stream = useMemo(() => streamEmbed(streamUrl), [streamUrl]);
   const [view, setView] = useState("map");
   // A driver picked in one of the tables below: back to the map if the stream
-  // or the hotlap was on, and the map brought into view if it has scrolled off.
+  // was on, and the map brought into view if it has scrolled off.
   const pick = useContext(MapPick);
   const sectionRef = useRef(null);
   const pickSeq = pick?.seq ?? 0;
@@ -2200,18 +2198,15 @@ function TrackMapSection({ session, entries, boardTime = null, match, follow, on
     if (r.top >= 0 && r.bottom <= window.innerHeight) return;
     el.scrollIntoView({ block: r.height > window.innerHeight ? "start" : "center", behavior: motionOff() ? "auto" : "smooth" });
   }, [pickSeq]);
-  // Map / stream / hotlap: the new one fades over the old instead of cutting.
+  // Map / stream: the new one fades over the old instead of cutting. The
+  // circuit's hotlap was a third view here and was taken out again: while
+  // the cars are out this card is the map. With nobody on track the hotlap
+  // has a card of its own (LiveHotlap).
   const mapSwap = useSwapClass(view);
   const showStream = !!stream && view === "stream";
-  // The circuit's hotlap is the third view, for a driver who wants the line
-  // while the cars are out: swapping it in for the map keeps it at the top of
-  // the page instead of under the whole board. No lap on file, no tab.
-  const hasHotlap = !!hotlap?.length;
-  const showHotlap = hasHotlap && view === "hotlap";
   const tabs = [
     { key: "map", label: "Map" },
     ...(stream ? [{ key: "stream", label: "Stream" }] : []),
-    ...(hasHotlap ? [{ key: "hotlap", label: "Hotlap" }] : []),
   ];
   return (
     <section ref={sectionRef} className={`reveal card flex flex-col overflow-hidden ${className}`}>
@@ -2237,8 +2232,6 @@ function TrackMapSection({ session, entries, boardTime = null, match, follow, on
       <div key={view} className={mapSwap}>
       {showStream ? (
         <VideoEmbed embedUrl={stream.embedUrl} poster={false} title={stream.title} accent={stream.accent} />
-      ) : showHotlap ? (
-        <HotlapVideos track={hotlapTrack} videos={hotlap} bare />
       ) : (
       // The same 12px the fullscreen board leaves around its map, at every
       // width — the map's own frame draws the border inside it.
@@ -2259,6 +2252,7 @@ function TrackMapSection({ session, entries, boardTime = null, match, follow, on
               onFocusChange={pick?.setFocus}
               three={three}
               onDimension={setDimension}
+              isRace={session.type === "Race"}
               boardTime={boardTime}
               demo={demo}
               server={server}
@@ -3213,7 +3207,7 @@ function TvPitLane({ entries, match, className = "" }) {
   );
 }
 
-function TvMode({ session, entries, receivedAt, match, follow, onCarTelemetry, onPositions, server, gap, connected, onExit, onSeen, rcAllowed = false, pitLoss = null, demo = false }) {
+function TvMode({ session, entries, receivedAt, boardTime = null, match, follow, onCarTelemetry, onPositions, server, gap, connected, onExit, onSeen, rcAllowed = false, pitLoss = null, demo = false, dimension = "2d", setDimension = null }) {
   const pick = useContext(MapPick);
   // The page underneath is still mounted, and without this it scrolls away
   // behind the board on any stray wheel event.
@@ -3619,6 +3613,12 @@ function TvMode({ session, entries, receivedAt, match, follow, onCarTelemetry, o
                   className={`${mapFit} text-medium`}
                   incidents={mapIncidents}
                   pitWindow={pitWindow}
+                  // The 2D/3D switch under the map, as on the page.
+                  three={dimension === "3d"}
+                  isRace={isRace}
+                  onDimension={setDimension}
+                  boardTime={boardTime}
+                  demo={demo}
                 />
               </div>
             )}
@@ -3866,10 +3866,10 @@ export default function Live() {
     return opener?.date ? { ...opener, seasonName: teaserApi.data?.name } : null;
   }, [racesApi.data, teaserApi.data]);
   const liveTrack = useMemo(() => liveTrackName(session), [session?.track, session?.trackName]);
-  const liveHotlap = useHotlapVideos(
-    liveTrack,
-    nextRace && liveTrack && trackKey(nextRace.track) === trackKey(liveTrack) ? nextRace.id ?? null : null
-  );
+  // 2D or 3D, for the map card and TV mode alike. 2D unless a link asks for
+  // 3D with ?map=3d; switching changes no address, so the page stays where
+  // it is scrolled to.
+  const [mapDimension, setMapDimension] = useState(() => (new URLSearchParams(window.location.search).get("map") === "3d" ? "3d" : "2d"));
   const entries = board?.entries || [];
   const onTrack = entries.filter((e) => e.onTrack);
   // A special event has no teams to tell the cars apart, so the cars do it
@@ -4157,6 +4157,9 @@ export default function Live() {
         onExit={exitTv}
         pitLoss={pitLoss}
         demo={!!board?.demo}
+        boardTime={board?.updatedAt ?? null}
+        dimension={mapDimension}
+        setDimension={setMapDimension}
       />
       </MapPick.Provider>
     );
@@ -4317,8 +4320,8 @@ export default function Live() {
                 server={board?.serverKey || serverKey}
                 pitLoss={pitLoss}
                 demo={!!board?.demo}
-                hotlap={liveHotlap.videos}
-                hotlapTrack={liveTrack}
+                dimension={mapDimension}
+                setDimension={setMapDimension}
               />
               {/* Phones skip the pit-lane card: the same drivers already show
                   as dimmed dots on the map above and carry a PIT badge in the

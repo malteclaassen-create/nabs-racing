@@ -15,7 +15,7 @@ import { api } from "../api/client.js";
 // from the start line like the race server counts the lap. Without them the
 // road is the AI line at a standard width, and without that the stylised
 // outline, where only the lap progress places a car.
-export default function LiveTrack3D({ cars, boardTime, match, map, server, line, outline, chosen, onPick, onPositions, onFail, demo, className, rotateRatio, sectorLines = null, view = "chase" }) {
+export default function LiveTrack3D({ cars, boardTime, match, map, server, line, outline, chosen, onPick, onPositions, onFail, demo, className, rotateRatio, sectorLines = null, view = "chase", fill = false, rankOf = null }) {
   const stage = useRef(null);
   const viewer = useRef(null);
   const latest = useRef(null);
@@ -51,13 +51,13 @@ export default function LiveTrack3D({ cars, boardTime, match, map, server, line,
           guid: car.guid,
           color: member?.teamColor || "#b1c2d8",
           code: car.isSafetyCar ? "SC" : name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 3).toUpperCase(),
-          rank: car.isSafetyCar ? "SC" : car.racePosition ?? car.position ?? "–",
+          rank: rankOf ? rankOf(car) : car.isSafetyCar ? "SC" : car.racePosition ?? car.position ?? "–",
           pos: car.pos,
           spline: car.spline,
           pit: car.inPits,
         };
       }),
-    [cars, match]
+    [cars, match, rankOf]
   );
   const follow = chosen?.guid ?? null;
   useEffect(() => {
@@ -118,16 +118,20 @@ export default function LiveTrack3D({ cars, boardTime, match, map, server, line,
   const w = map?.width || box[2];
   const h = map?.height || box[3];
   const estimated = !waiting && (!(road || centre) || drivers.some((d) => !d.pit && !(Number.isFinite(d.pos?.x) && Number.isFinite(d.pos?.z))));
+  // `fill` (TV mode): the box is the frame the board gives the map, whatever
+  // its shape, and the scene fills it; no sizer.
   return (
     <div
-      className={`relative overflow-hidden rounded-xl ${map ? className : ""}`}
+      className={`relative overflow-hidden rounded-xl ${fill ? "h-full w-full" : map ? className : ""}`}
       style={{ background: "radial-gradient(ellipse at 50% 35%, #22354d, #0a1120 85%)" }}
     >
-      <svg
-        aria-hidden="true"
-        viewBox={h / w > rotateRatio ? `0 0 ${h} ${w}` : `0 0 ${w} ${h}`}
-        className={map ? "mx-auto block h-auto max-h-[70vh] w-full" : className}
-      />
+      {!fill && (
+        <svg
+          aria-hidden="true"
+          viewBox={h / w > rotateRatio ? `0 0 ${h} ${w}` : `0 0 ${w} ${h}`}
+          className={map ? "mx-auto block h-auto max-h-[70vh] w-full" : className}
+        />
+      )}
       <div ref={stage} className="absolute inset-0 overflow-hidden" />
       {(nothing || status !== "ready") && (
         <div role="status" className="absolute inset-0 grid place-items-center p-4 text-center text-sm text-slate-300">
