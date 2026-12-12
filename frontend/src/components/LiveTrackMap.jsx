@@ -799,6 +799,10 @@ function CornerCard({ corner, markerOf, boxRef }) {
 
 // Sector lines as the board sends them, or null when they are not two sane
 // shares of the lap in order.
+// How long the 2D map takes to fade into the 3D view, the 3D camera holding
+// the view from straight above until it has.
+const REVEAL_MS = 450;
+
 const CAMERA_VIEWS = [
   { key: "chase", label: "Chase" },
   { key: "tv", label: "TV" },
@@ -1323,6 +1327,25 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
   const shownZoom = wholeMap ? 1 : zoom;
   // The 3D view's camera for a followed car (CAMERA_VIEWS).
   const [camView, setCamView] = useState("chase");
+  // The way in to 3D: `shown3d` once its first picture is there (the 2D map
+  // then fades out over it), `twoGone` once the 2D map has, and both cleared
+  // whenever the switch moves.
+  const [shown3d, setShown3d] = useState(false);
+  const [twoGone, setTwoGone] = useState(false);
+  const [threeWas, setThreeWas] = useState(three);
+  if (threeWas !== three) {
+    setThreeWas(three);
+    setShown3d(false);
+    setTwoGone(false);
+  }
+  const reveal3d = useCallback(() => setShown3d(true), []);
+  useEffect(() => {
+    if (!shown3d) return undefined;
+    const t = setTimeout(() => setTwoGone(true), REVEAL_MS + 50);
+    return () => clearTimeout(t);
+  }, [shown3d]);
+  const threeShown = three && shown3d;
+  const fillBox = wrapClassName ? "h-full w-full" : "";
   const [mapMode, setMapMode] = useState("track");
   const [imageFailed, setImageFailed] = useState(false);
   const [aerialLoaded, setAerialLoaded] = useState(false);
@@ -1455,71 +1478,88 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
     <div className={`${wrapClassName || "relative"} flex flex-col`}>
       {/* A click anywhere on the map that is not a corner closes a pinned card. */}
       <div ref={boxRef} className="relative min-h-0 flex-1" onClick={() => setTip(null)}>
-      {!three && tipCorner && <CornerCard corner={tipCorner} markerOf={markerOf} boxRef={boxRef} />}
-      {three ? (
-        <LiveTrack3D
-          key={`${server || ""}:${trackId || track || ""}:${map?.ver ?? ""}`}
-          cars={cars}
-          boardTime={boardTime}
-          match={matchFn}
-          map={real ? map : null}
-          server={server}
-          line={real ? line : null}
-          outline={outline}
-          chosen={focusedCar}
-          onPick={setFocusGuid}
-          onPositions={onPositions}
-          onFail={() => onDimension?.("2d")}
-          demo={demo}
-          sectorLines={lines}
-          view={camView}
-          fill={!!wrapClassName}
-          rankOf={rankOf}
-          className={className}
-          rotateRatio={ROTATE_RATIO}
-        />
-      ) : real ? (
-        <RealTrackMap
-          key={`${server || ""}:${map?.ver || ""}`}
-          cars={cars}
-          map={map}
-          onPositions={onPositions}
-          aerial={aerial}
-          aerialMap={aerialMap}
-          aerialLoaded={aerialLoaded}
-          loadAerial={aerialAvailable && loadAerial}
-          onAerialLoad={() => setAerialLoaded(true)}
-          matchFn={matchFn}
-          focusGuid={focusGuid}
-          zoom={shownZoom}
-          onFocus={setFocusGuid}
-          server={server}
-          className={className}
-          incidents={incidents}
-          line={line}
-          sectorLines={lines}
-          ghost={pit.ghost}
-          corners={showCorners ? corners : null}
-          tips={tips}
-          onImageError={() => { setImageFailed(true); setMapMode("track"); setAerialLoaded(false); setLoadAerial(false); }}
-        />
-      ) : (
-        <StylisedTrackMap
-          track={track}
-          trackId={trackId}
-          cars={cars}
-          onPositions={onPositions}
-          matchFn={matchFn}
-          focusGuid={focusGuid}
-          zoom={shownZoom}
-          onFocus={setFocusGuid}
-          className={className}
-          incidents={incidents}
-          sectorLines={lines}
-          ghost={pit.ghost}
-        />
+      {!threeShown && tipCorner && <CornerCard corner={tipCorner} markerOf={markerOf} boxRef={boxRef} />}
+      {/* 2D to 3D: the 2D map stays while the 3D view loads unseen behind
+          it, then fades out over the 3D view's first picture, which shows the
+          circuit as the 2D map did, from straight above (LiveTrack3D), before
+          the camera swings down. The 2D map sits in the same wrapper either
+          way, so switching does not build it again. */}
+      {(!three || !twoGone) && (
+        <div
+          className={`${three && shown3d ? "pointer-events-none absolute inset-0 z-[1] opacity-0" : ""} ${fillBox} transition-opacity duration-[450ms] ease-out motion-reduce:transition-none`}
+          aria-hidden={three && shown3d ? true : undefined}
+        >
+          {real ? (
+            <RealTrackMap
+              key={`${server || ""}:${map?.ver || ""}`}
+              cars={cars}
+              map={map}
+              onPositions={onPositions}
+              aerial={aerial}
+              aerialMap={aerialMap}
+              aerialLoaded={aerialLoaded}
+              loadAerial={aerialAvailable && loadAerial}
+              onAerialLoad={() => setAerialLoaded(true)}
+              matchFn={matchFn}
+              focusGuid={focusGuid}
+              zoom={shownZoom}
+              onFocus={setFocusGuid}
+              server={server}
+              className={className}
+              incidents={incidents}
+              line={line}
+              sectorLines={lines}
+              ghost={pit.ghost}
+              corners={showCorners ? corners : null}
+              tips={tips}
+              onImageError={() => { setImageFailed(true); setMapMode("track"); setAerialLoaded(false); setLoadAerial(false); }}
+            />
+          ) : (
+            <StylisedTrackMap
+              track={track}
+              trackId={trackId}
+              cars={cars}
+              onPositions={onPositions}
+              matchFn={matchFn}
+              focusGuid={focusGuid}
+              zoom={shownZoom}
+              onFocus={setFocusGuid}
+              className={className}
+              incidents={incidents}
+              sectorLines={lines}
+              ghost={pit.ghost}
+            />
+          )}
+        </div>
       )}
-      {!three && imageFailed && <p role="status" className="absolute bottom-2 left-2 rounded bg-black/80 px-2 py-1 text-xs text-white">Satellite image unavailable. Showing track map.</p>}
+      {three && (
+        <div className={`${shown3d ? "" : "pointer-events-none absolute inset-0 opacity-0"} ${fillBox}`} aria-hidden={shown3d ? undefined : true}>
+          <LiveTrack3D
+            key={`${server || ""}:${trackId || track || ""}:${map?.ver ?? ""}`}
+            cars={cars}
+            boardTime={boardTime}
+            match={matchFn}
+            map={real ? map : null}
+            server={server}
+            line={real ? line : null}
+            outline={outline}
+            chosen={focusedCar}
+            onPick={setFocusGuid}
+            onPositions={onPositions}
+            onFail={() => onDimension?.("2d")}
+            demo={demo}
+            sectorLines={lines}
+            view={camView}
+            fill={!!wrapClassName}
+            rankOf={rankOf}
+            className={className}
+            rotateRatio={ROTATE_RATIO}
+            onReady={reveal3d}
+            revealMs={REVEAL_MS}
+          />
+        </div>
+      )}
+      {!threeShown && imageFailed && <p role="status" className="absolute bottom-2 left-2 rounded bg-black/80 px-2 py-1 text-xs text-white">Satellite image unavailable. Showing track map.</p>}
       {focusedCar && (
         <>
           {/* Floats over the map from sm up; a phone gets it under the map
@@ -1527,7 +1567,7 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
           {cockpit && hud("absolute bottom-3 left-3 z-10 hidden max-w-[calc(100%-4.5rem)] sm:flex")}
           {/* zoom controls — how close the follow-camera sits (2D; the 3D
               chase camera sits at a fixed distance) */}
-          {!three && (
+          {!threeShown && (
             <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
               <button type="button" className={`${zoomBtn} border-b border-border`} onClick={() => zoomStep(1)} title="Zoom in" aria-label="Zoom in">
                 <Plus className="h-4 w-4" aria-hidden="true" />

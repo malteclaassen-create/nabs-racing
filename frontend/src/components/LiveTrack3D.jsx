@@ -15,7 +15,7 @@ import { api } from "../api/client.js";
 // from the start line like the race server counts the lap. Without them the
 // road is the AI line at a standard width, and without that the stylised
 // outline, where only the lap progress places a car.
-export default function LiveTrack3D({ cars, boardTime, match, map, server, line, outline, chosen, onPick, onPositions, onFail, demo, className, rotateRatio, sectorLines = null, view = "chase", fill = false, rankOf = null }) {
+export default function LiveTrack3D({ cars, boardTime, match, map, server, line, outline, chosen, onPick, onPositions, onFail, demo, className, rotateRatio, sectorLines = null, view = "chase", fill = false, rankOf = null, onReady = null, revealMs = 450 }) {
   const stage = useRef(null);
   const viewer = useRef(null);
   const latest = useRef(null);
@@ -84,6 +84,32 @@ export default function LiveTrack3D({ cars, boardTime, match, map, server, line,
   }, [view]);
   const [lineA, lineB] = Array.isArray(sectorLines) ? sectorLines : [];
 
+  // The way in from the 2D map (liveScene3d's intro): the 2D map stays on
+  // screen while this loads behind it, `onReady` once the first picture is
+  // drawn (or there is nothing to draw, or it failed: then the message has to
+  // be seen), and the scene starts from what the 2D map shows, from straight
+  // above, in its frame and turned the same way.
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
+  const box0 = (outline?.box || "0 0 100 100").split(/\s+/).map(Number);
+  const mapW = map?.width || box0[2];
+  const mapH = map?.height || box0[3];
+  // Both 2D maps lay a tall circuit on its side, the real one by its picture,
+  // the drawn one by its outline's box.
+  const rotated = mapH / mapW > (rotateRatio ?? Infinity);
+  const frame = useMemo(() => {
+    if (map && !map.affine && Number.isFinite(map.scaleFactor)) {
+      const pad = map.padding || 0;
+      const world = (px, py) => [(px - pad) * map.scaleFactor - (map.xOffset || 0), (py - pad) * map.scaleFactor - (map.zOffset || 0)];
+      return [...world(0, 0), ...world(mapW, mapH)];
+    }
+    if (!map && outline?.box) return [box0[0], box0[1], box0[0] + box0[2], box0[1] + box0[3]];
+    return null;
+    // box0 is read from outline.box, which is in the deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, outline?.box, mapW, mapH]);
+  const frameKey = frame ? frame.join(",") : "";
+
   const [status, setStatus] = useState("loading"); // loading | ready | failed
   const path = outline?.path || null;
   // Wait for whatever is still being asked (the road, the line) so the scene
@@ -101,20 +127,39 @@ export default function LiveTrack3D({ cars, boardTime, match, map, server, line,
         if (!active) return;
         viewer.current = module.createScene(stage.current, template, centre, path, onPick, road, () => {
           if (active) setStatus("failed");
-        }, { sectorLines: lineA != null && lineB != null ? [lineA, lineB] : null, mode: viewNow.current });
+        }, {
+          sectorLines: lineA != null && lineB != null ? [lineA, lineB] : null,
+          mode: viewNow.current,
+          intro: { frame: frameKey ? frameKey.split(",").map(Number) : null, rotated },
+        });
         const now = latest.current;
         if (now) viewer.current.update(now.drivers, now.follow, now.boardTime, performance.now());
         setStatus("ready");
+        // Two frames: the first picture is drawn before the 2D map goes.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (!active) return;
+          readyRef.current?.();
+          // The swing starts as the 2D map has faded into the view from above.
+          setTimeout(() => active && viewer.current?.playIntro(), revealMs);
+        }));
       })
       .catch(() => {
-        if (active) setStatus("failed");
+        if (!active) return;
+        setStatus("failed");
+        readyRef.current?.();
       });
     return () => {
       active = false;
       viewer.current?.dispose();
       viewer.current = null;
     };
-  }, [waiting, nothing, centre, path, road, onPick, lineA, lineB]);
+  }, [waiting, nothing, centre, path, road, onPick, lineA, lineB, frameKey, rotated, revealMs]);
+
+  // Nothing to draw, or the graphics driver gave up: shown at once, so the
+  // message is seen.
+  useEffect(() => {
+    if (nothing || status === "failed") readyRef.current?.();
+  }, [nothing, status]);
 
   // Exactly the box of the 2D map it replaces: the same intrinsic size and
   // height cap, so switching does not move the page.

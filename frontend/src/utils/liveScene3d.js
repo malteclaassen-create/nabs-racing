@@ -26,6 +26,10 @@ const FAST_LANE_HOLD_MS = 8000;
 // A stylised outline has no scale of its own: a lap of about this many metres.
 const SCHEMATIC_LAP_M = 5000;
 const FLY_MS = 1100;
+// The way in from the 2D map (`intro`, playIntro): the scene first holds the
+// circuit straight from above, framed and turned as the 2D map has it, so the
+// 2D map can fade into it; then the camera swings down into the 3D view.
+const INTRO_MS = 1800;
 
 function outlinePoints(path) {
   const shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -225,7 +229,7 @@ const VIEW = {
   tv: { near: .5, far: 900, fogFrom: 260, fogTo: 850, labelsTo: 260 },
 };
 
-export function createScene(stage, template, line, outline, pick, edges, onLost = null, { sectorLines = null, mode: startMode = "chase" } = {}) {
+export function createScene(stage, template, line, outline, pick, edges, onLost = null, { sectorLines = null, mode: startMode = "chase", intro = null } = {}) {
   const centre = edges ? roadCentre(edges.track) : line;
   // The uncalibrated SVG is for lap-progress demos and estimated positions.
   const circuit = centre
@@ -337,6 +341,73 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
   // camera and every moment of a flight, so a car never jumps in size.
   let iconScale = 1, iconPerUnit = 1 / 120;
   const carScale = (d) => T.MathUtils.clamp(d * iconPerUnit, m, iconScale);
+  // Lite graphics and reduced motion show each car where it was last seen,
+  // and the camera jumps instead of flying.
+  const instant = () => document.documentElement.classList.contains("fx-lite")
+    || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  // The intro: `hold` is the view from straight above while the 2D map fades
+  // out over it, `orbit` the swing from there into the 3D view.
+  let introPending = !!intro;
+  let hold = null;
+  let orbit = null;
+  // The circuit from straight above, as the 2D map shows it: what the 2D map
+  // frames (`intro.frame`, in the same units as the line, the map picture's
+  // corners or the outline's box) filling the box the way the 2D map fills
+  // it, x to the right and z down, or turned a quarter for a tall circuit
+  // the 2D map lays on its side (`intro.rotated`: z to the left, x down).
+  function topDown() {
+    let xs, zs;
+    if (intro?.frame) {
+      const [x0, z0, x1, z1] = intro.frame;
+      const a = circuit.project(x0, z0), b = circuit.project(x1, z1);
+      xs = [a.x, b.x];
+      zs = [a.y, b.y];
+    } else {
+      xs = circuit.points.map((p) => p.x);
+      zs = circuit.points.map((p) => p.y);
+    }
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+    const across = intro?.rotated ? maxZ - minZ : maxX - minX;
+    const down = intro?.rotated ? maxX - minX : maxZ - minZ;
+    const tan = Math.tan(20 * Math.PI / 180);
+    const d = Math.max(down / 2 / tan, across / 2 / (tan * camera.aspect));
+    const centre = new T.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
+    // A hair off vertical, towards what is to be the bottom of the picture,
+    // so "up" on screen is decided (straight down it is not).
+    const tilt = .0015;
+    const az = intro?.rotated ? Math.PI / 2 : 0;
+    const pos = centre.clone().add(new T.Vector3(Math.sin(az) * Math.sin(tilt) * d, Math.cos(tilt) * d, Math.cos(az) * Math.sin(tilt) * d));
+    return { pos, look: centre, d, az, tilt };
+  }
+  function holdTopDown() {
+    hold = topDown();
+    camera.position.copy(hold.pos);
+    look.copy(hold.look);
+    camera.lookAt(look);
+    controls.enabled = false;
+  }
+  // From the view from above into the 3D view: down to the whole circuit at
+  // an angle, or straight to a car somebody already picked.
+  function playIntro(now = performance.now()) {
+    if (!hold) return;
+    const from = hold;
+    hold = null;
+    if (follow != null) {
+      startFly(now);
+      return;
+    }
+    overviewPose(wantPos, wantLook);
+    const rel = wantPos.clone().sub(wantLook);
+    const r1 = rel.length();
+    const a1 = Math.atan2(rel.x, rel.z);
+    orbit = {
+      start: now,
+      r0: from.d, r1,
+      p0: from.tilt, p1: Math.acos(rel.y / r1),
+      a0: from.az, a1: from.az + Math.atan2(Math.sin(a1 - from.az), Math.cos(a1 - from.az)),
+      l0: from.look.clone(), l1: wantLook.clone(),
+    };
+  }
   // Straight to the whole circuit, no flight (first frame, a new width).
   function reset() {
     fly = null;
@@ -353,6 +424,10 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     controls.minDistance = 12 * m;
     camera.lookAt(controls.target);
     controls.update();
+    if (introPending || hold) {
+      introPending = false;
+      if (!instant()) holdTopDown();
+    }
   }
   let framedWidth = null;
   function resize() {
@@ -365,7 +440,7 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     // Only a new width frames the circuit again. A phone's address bar
     // coming and going changes the height alone, and must not throw away
     // where somebody has turned and zoomed the view to.
-    if (!follow && !fly && width !== framedWidth) {
+    if (!follow && !fly && !orbit && width !== framedWidth) {
       framedWidth = width;
       reset();
     }
@@ -380,6 +455,9 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     follow = want;
     chaseAngle = null;
     canvas.style.cursor = want == null ? "grab" : "pointer";
+    // Still above, waiting for the 2D map to fade: playIntro goes to the car.
+    if (hold) return;
+    orbit = null;
     if (from == null && want == null) return;
     startFly();
   }
@@ -494,10 +572,6 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
   const body = new T.Object3D();
   body.rotation.order = "YZX";
   const projection = new T.Vector3();
-  // Lite graphics and reduced motion show each car where it was last seen,
-  // and the camera jumps instead of flying.
-  const instant = () => document.documentElement.classList.contains("fx-lite")
-    || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   function frame(now) {
     const gap = now - (lastFrame ?? now);
     const dt = Math.min(64, Math.max(0, gap));
@@ -509,13 +583,42 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     for (const car of ordered) car.pose = interpolate(car.motion, time, circuit);
     const target = cars.get(follow)?.pose;
     let fov = null;
-    if (target) fov = poseFor(target, dt, gap);
+    if (hold) {
+      // Holding the view from above while the 2D map fades out over it.
+      camera.position.copy(hold.pos);
+      look.copy(hold.look);
+      camera.lookAt(look);
+    } else if (orbit) {
+      // The swing down: round the circuit's middle, by angle and distance,
+      // so the picture turns smoothly instead of skating sideways.
+      const t = still ? 1 : Math.min(1, (now - orbit.start) / INTRO_MS);
+      const e = easeInOut(t);
+      const mix = (a, b) => a + (b - a) * e;
+      const r = Math.exp(mix(Math.log(orbit.r0), Math.log(orbit.r1)));
+      const polar = mix(orbit.p0, orbit.p1);
+      const az = mix(orbit.a0, orbit.a1);
+      look.lerpVectors(orbit.l0, orbit.l1, e);
+      camera.position.set(
+        look.x + r * Math.sin(polar) * Math.sin(az),
+        look.y + r * Math.cos(polar),
+        look.z + r * Math.sin(polar) * Math.cos(az),
+      );
+      camera.lookAt(look);
+      if (t >= 1) {
+        orbit = null;
+        controls.target.copy(look);
+        controls.enabled = true;
+        controls.update();
+      }
+    } else if (target) fov = poseFor(target, dt, gap);
     else if (fly && !fly.home) {
       // Where the whole circuit is seen from, worked out once per flight.
       overviewPose(wantPos, wantLook);
       fly.home = true;
     }
-    if (fly) {
+    if (hold || orbit) {
+      // The camera is placed above.
+    } else if (fly) {
       const t = still ? 1 : Math.min(1, (now - fly.start) / FLY_MS);
       const e = easeInOut(t);
       // Up and over rather than through the scenery, only as much as the
@@ -557,7 +660,7 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
       look.copy(controls.target);
     }
     camera.updateMatrixWorld();
-    const close = target && !fly;
+    const close = target && !fly && !hold && !orbit;
     // The TV camera stands far off and zooms in: what counts is how far it
     // seems, its distance narrowed by the zoom.
     const scale = close ? m : carScale(camera.position.distanceTo(look) * Math.tan(camera.fov * Math.PI / 360) / Math.tan(20 * Math.PI / 180));
@@ -626,6 +729,7 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     update,
     push,
     setMode,
+    playIntro,
     dispose() {
       renderer.setAnimationLoop(null);
       seen.disconnect();
