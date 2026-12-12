@@ -42,9 +42,13 @@ export default function LiveTrack3D({ cars, boardTime, match, map, server, line,
     };
   }, [server, ver, demo]);
 
+  // Only the cars out on track, the ones Driving Now lists. A car parked in
+  // its garage is still on the server's list (the 2D map shows it faded in
+  // the pit lane), but in 3D it stood on the pit straight as if it were
+  // driving, with a tag over it.
   const drivers = useMemo(
     () =>
-      cars.map((car) => {
+      cars.filter((car) => car.onTrack).map((car) => {
         const member = match?.(car);
         const name = member?.nabsName || car.name || "?";
         return {
