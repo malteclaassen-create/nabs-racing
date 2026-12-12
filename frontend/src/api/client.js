@@ -703,8 +703,9 @@ export const api = {
   // The circuit on air as a line from the start line round, in world metres,
   // for the live map's sector colours. `ver` is the board's map version, so a
   // track change asks again instead of reading the cached answer.
-  liveTrackLine: (server = null, ver = 0) => {
+  liveTrackLine: (server = null, ver = 0, road = false) => {
     const parts = [`v=${encodeURIComponent(ver)}`];
+    if (road) parts.push("road=1");
     if (SELECTED_SERIES) parts.push(`series=${encodeURIComponent(SELECTED_SERIES)}`);
     if (server) parts.push(`server=${encodeURIComponent(server)}`);
     return request(`/live/track-line?${parts.join("&")}`);

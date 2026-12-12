@@ -613,3 +613,89 @@ export async function liveCentreLine(track, layout) {
   laps.set(key, job);
   return job;
 }
+
+// ---- The road, for the live 3D map ------------------------------------------
+//
+// The live map's 3D view draws the tarmac between the road's two edges (the
+// same road.json the telemetry viewer uses) and puts each car on it from its
+// world X/Z, with the lap progress (NormalisedSplinePos) to tell apart two
+// stretches that run close together. That only works when the road counts
+// the lap the way the race server does: from the start line, in the direction
+// of travel. roadFromAi's edges do, they are built from the AI line. The real
+// circuit's edges (lib/realTracks.js) start wherever the surveyed centre line
+// starts and may run the other way round, so they are turned to the AI line
+// here: started at the edge pair nearest its first point, and reversed (left
+// and right swapped with it) when they run against it.
+export function alignRoadToLine(lane, line) {
+  const left = lane?.left;
+  const right = lane?.right;
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length < 3 || left.length !== right.length) return lane;
+  if (!Array.isArray(line) || line.length < 3) return lane;
+  const n = left.length;
+  const mid = (i) => {
+    const a = left[((i % n) + n) % n];
+    const b = right[((i % n) + n) % n];
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
+  const nearest = ([x, z]) => {
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < n; i++) {
+      const [mx, mz] = mid(i);
+      const d = (mx - x) ** 2 + (mz - z) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  };
+  const start = nearest(line[0]);
+  // A point a little way round the AI line says which way the lap runs: the
+  // edges either reach it going forwards from `start`, or going backwards.
+  let along = 0;
+  let k = 1;
+  while (k < line.length - 1 && along < 60) {
+    along += Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]);
+    k++;
+  }
+  const ahead = nearest(line[k]);
+  const forwards = (((ahead - start) % n) + n) % n;
+  const reversed = forwards > n / 2;
+  const order = Array.from({ length: n }, (_, i) => (reversed ? (((start - i) % n) + n) % n : (start + i) % n));
+  return {
+    ...lane,
+    left: order.map((i) => (reversed ? right : left)[i]),
+    right: order.map((i) => (reversed ? left : right)[i]),
+  };
+}
+
+// A tenth of a metre is plenty for a road drawn a few hundred pixels across,
+// and it halves what goes over the wire.
+const tenth = (p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
+const slimLane = (lane) => (lane ? { closed: lane.closed, left: lane.left.map(tenth), right: lane.right.map(tenth) } : null);
+
+// One fetch per track however many viewers turn the 3D view on at once, kept
+// for the life of the process once found (like liveCentreLine). A miss is not
+// kept; ensureTrackRoad remembers those itself.
+const roads = new Map(); // "track|layout" -> road | Promise<road|null>
+
+export async function liveTrackRoad(track, layout) {
+  if (!track) return null;
+  const key = `${track}|${layout || ""}`;
+  const have = roads.get(key);
+  if (have) return have;
+  const job = Promise.all([ensureTrackRoad(track, layout), liveCentreLine(track, layout)])
+    .then(([road, line]) => {
+      if (!road?.track?.left?.length) return null;
+      return { track: slimLane(alignRoadToLine(road.track, line)), pit: slimLane(road.pit) };
+    })
+    .catch(() => null)
+    .then((road) => {
+      if (road) roads.set(key, road);
+      else roads.delete(key);
+      return road;
+    });
+  roads.set(key, job);
+  return job;
+}

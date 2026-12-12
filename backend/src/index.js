@@ -48,7 +48,7 @@ import tokensRoutes, { adminRouter as adminTokensRoutes } from "./routes/tokens.
 import adminRoutes from "./routes/admin.js";
 import { initLiveTiming, getBoard, getTrackMapPng, getTrackIds, publicDriverId } from "./services/liveTiming.js";
 import { ownSteamIds } from "./lib/liveOwnCar.js";
-import { liveCentreLine } from "./lib/trackMaps.js";
+import { liveCentreLine, liveTrackRoad } from "./lib/trackMaps.js";
 import { startMemoryLog } from "./services/memoryDiagnostics.js";
 import { serverKeyForSeries, serverConfigForSeries, resolveServerKey, LIVE_SERVERS } from "./lib/liveServers.js";
 import {
@@ -403,6 +403,16 @@ app.get("/api/live/livery.jpg", async (req, res) => {
 app.get("/api/live/track-line", async (req, res) => {
   try {
     const ids = getTrackIds(await resolveServerKey(prisma, { series: req.query.series, server: req.query.server }));
+    // `road=1`: the road's two edges instead, for the map's 3D view
+    // ({ road: { track: { left, right }, pit } }, [x, z] pairs in world
+    // metres, counted from the start line like the line above). 404 without
+    // them; the 3D view then lays a road of standard width along the line.
+    if (req.query.road === "1") {
+      const road = ids ? await liveTrackRoad(ids.track, ids.layout) : null;
+      if (!road) return res.status(404).json({ error: "No track edges" });
+      res.setHeader("Cache-Control", "public, max-age=300");
+      return res.json({ road });
+    }
     const line = ids ? await liveCentreLine(ids.track, ids.layout) : null;
     if (!line) return res.status(404).json({ error: "No track line" });
     res.setHeader("Cache-Control", "public, max-age=300");

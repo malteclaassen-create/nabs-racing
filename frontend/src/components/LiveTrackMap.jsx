@@ -6,8 +6,11 @@ import { useOwnLiveGuids, usePitWindowShown } from "../hooks/usePitWindow.js";
 import PitWindowPanel from "./PitWindowPanel.jsx";
 import { circuitForLive } from "../data/circuits.js";
 import { aerialForTrack } from "../data/aerialMaps.js";
+import { PLAYOUT_AWAY_MS, notePlayout, stepPlayout } from "../utils/livePlayout.mjs";
 import SlidingTabs from "./SlidingTabs.jsx";
 import SuggestHighlight from "./SuggestHighlight.jsx";
+import LiveTrack3D from "./LiveTrack3D.jsx";
+import { useTrackLine } from "../hooks/useTrackLine.js";
 
 // Live track map. Two modes:
 //
@@ -113,67 +116,7 @@ function glideTo(st, x, y, now) {
   st.next = { x, y, t: now };
 }
 
-// PLAYBACK for the fast-lane. Every reading carries the moment the backend got
-// it (frame `t` minus the row's age), so the map plays the cars back on the
-// SERVER's clock, a little behind it, instead of moving them when a frame
-// happens to arrive. The server sends as evenly as a metronome (700/200ms,
-// measured), but a phone's network does not deliver that way: it holds frames
-// for half a second and hands them over in a bunch. Moved on arrival, every
-// car stood still for that half second at once and then sprinted; played back
-// from a buffer, they keep rolling at their real speed through anything
-// shorter than the delay.
-//
-// The delay is measured, not fixed. A car can only be drawn between two of its
-// readings, so the playback must stay behind its newest one until the next
-// arrives: the delay needed is how long after a car's PREVIOUS reading the
-// next one reached this page. That sums everything on the way — the race
-// server's own pace, the wait for the backend's next frame (longer when its
-// timer runs late), the network. The longest of those over the last
-// PLAYOUT_WINDOW frames, plus a margin, is the delay. A steady connection plays
-// ~0.5s behind, a jumpy one up to three seconds. Three, not one: on 2026-12-11
-// the backend's own connection to the race server stalled for one to four
-// seconds at a time all through a qualifying, and with the delay capped at a
-// second every car stood still and then jumped. It changes gently
-// (PLAYOUT_SLOW / PLAYOUT_FAST), so the cars run a few per cent slow or fast
-// for a while rather than jumping when it does. The first hiccup on a smooth
-// connection is still seen once; after that the buffer has grown to cover it.
-const PLAYOUT_WINDOW = 150; // frames, ~30s at 200ms
-const PLAYOUT_MARGIN_MS = 80;
-const PLAYOUT_MAX_MS = 3000;
-// Two readings of a car this far apart, on the race server's clock, mean it
-// was away (garage, a dropped subscription), not late: its gap says nothing
-// about the connection, and the car starts over instead of gliding across.
-// Above the pauses a stalled connection makes, which the backend hands over
-// with every reading in between (or, from an older backend, only the newest).
-const PLAYOUT_AWAY_MS = 5000;
-const PLAYOUT_SLOW = 0.15; // the delay grows by at most this share of real time
-const PLAYOUT_FAST = 0.05; // …and shrinks by at most this
-
-// A frame arrived: what it says about this connection. Both clocks are mixed
-// in every number here (page time minus server time), which is fine: only
-// differences between them are ever used, and the lag below is one of them.
-// `need` is the frame's longest wait between a car's previous reading (server
-// time) and this arrival (page time), or null when no car in it had one.
-function notePlayout(pc, t, arrival, need) {
-  pc.frames.push([arrival - t, need ?? arrival - t]);
-  if (pc.frames.length > PLAYOUT_WINDOW) pc.frames.shift();
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const [transit, wait] of pc.frames) {
-    if (transit < lo) lo = transit;
-    if (wait > hi) hi = wait;
-  }
-  // page time minus this = the server time to show
-  pc.target = Math.min(lo + PLAYOUT_MAX_MS, hi + PLAYOUT_MARGIN_MS);
-  pc.lag ??= pc.target;
-}
-
-// Ease the playback lag towards its target; called once per animation frame.
-function stepPlayout(pc, dt) {
-  if (pc.lag == null) return;
-  const d = pc.target - pc.lag;
-  pc.lag += d > 0 ? Math.min(d, dt * PLAYOUT_SLOW) : Math.max(d, -dt * PLAYOUT_FAST);
-}
+// PLAYBACK for the fast-lane: see utils/livePlayout.mjs, shared with the 3D view.
 
 // Where a fast-lane car is at server time `ts`, from its buffered readings.
 function sampleAt(buf, ts) {
@@ -889,28 +832,6 @@ function projectXZ(x, z, map) {
     : [(x + map.xOffset) / map.scaleFactor + pad, (z + map.zOffset) / map.scaleFactor + pad];
 }
 
-// The circuit's AI line for the real map, fetched once per track (the
-// map version changes with the track). Null while loading or when the race
-// server does not publish the track's AI line.
-function useTrackLine(ver, server) {
-  const [line, setLine] = useState(null);
-  useEffect(() => {
-    setLine(null);
-    if (ver == null) return undefined;
-    let live = true;
-    api
-      .liveTrackLine(server, ver)
-      .then((res) => {
-        if (live && Array.isArray(res?.line) && res.line.length >= 3) setLine(res.line);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [ver, server]);
-  return line;
-}
-
 // Tall maps lie down: like the server manager's own live map (which rotates
 // anything with height/width > 1.07), a portrait circuit turns 90° so the panel
 // stays a sensible landscape instead of a skyscraper of empty margin.
@@ -1370,7 +1291,12 @@ function usePitWindowState({ pitWindow, cars, focusGuid, pickGuid, trackId, matc
 // picks it without zooming: the map stays on the whole circuit, so car and
 // ring are both in view. + still zooms in on purpose, and − back out to the
 // whole circuit. Without it the map is exactly what it was.
-export default function LiveTrackMap({ track, trackId = null, layout = "", cars, matchFn, map, follow, onCarTelemetry, onPositions = null, server = null, className = "", wrapClassName = "", incidents = null, sectorLines = null, focusGuid: focusProp = null, onFocusChange = null, pitWindow = null }) {
+//
+// `three` swaps the 2D map for the 3D view (LiveTrack3D.jsx) in the same box,
+// and `onDimension("2d" | "3d")` puts the switch for it under the map; without
+// it (the TV board) there is no 3D. The followed car is the same in both, so a
+// name clicked in the tables puts the 3D camera behind that car too.
+export default function LiveTrackMap({ track, trackId = null, layout = "", cars, matchFn, map, follow, onCarTelemetry, onPositions = null, server = null, className = "", wrapClassName = "", incidents = null, sectorLines = null, focusGuid: focusProp = null, onFocusChange = null, pitWindow = null, three = false, onDimension = null, boardTime = null, demo = false }) {
   // Which car the camera follows. The map keeps that itself, unless the page
   // around it does (onFocusChange): the Live page lets a click on a driver's
   // name in its tables put the map on them, so the choice has to live there.
@@ -1422,6 +1348,11 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
   const [lineA, lineB] = Array.isArray(sectorLines) ? sectorLines : [];
   const lines = useMemo(() => validLines([lineA, lineB]), [lineA, lineB]);
   const line = useTrackLine(real ? map.ver ?? 0 : null, server);
+  // The stylised outline: what the 3D view lays its road along where the
+  // race server publishes no line.
+  const outline = useMemo(() => circuitForLive(track, trackId), [track, trackId]);
+  const can3d = !!onDimension && (three || !!line || !!outline?.path);
+  const nameOf = (c) => matchFn?.(c)?.nabsName || c.name;
   const focusMatch = focusedCar && matchFn ? matchFn(focusedCar) : null;
   const focusName = focusedCar ? focusMatch?.nabsName || focusedCar.name : null;
   const focusColor = focusMatch?.teamColor || "#94a3b8";
@@ -1504,8 +1435,26 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
     <div className={`${wrapClassName || "relative"} flex flex-col`}>
       {/* A click anywhere on the map that is not a corner closes a pinned card. */}
       <div ref={boxRef} className="relative min-h-0 flex-1" onClick={() => setTip(null)}>
-      {tipCorner && <CornerCard corner={tipCorner} markerOf={markerOf} boxRef={boxRef} />}
-      {real ? (
+      {!three && tipCorner && <CornerCard corner={tipCorner} markerOf={markerOf} boxRef={boxRef} />}
+      {three ? (
+        <LiveTrack3D
+          key={`${server || ""}:${trackId || track || ""}:${map?.ver ?? ""}`}
+          cars={cars}
+          boardTime={boardTime}
+          match={matchFn}
+          map={real ? map : null}
+          server={server}
+          line={real ? line : null}
+          outline={outline}
+          chosen={focusedCar}
+          onPick={setFocusGuid}
+          onPositions={onPositions}
+          onFail={() => onDimension?.("2d")}
+          demo={demo}
+          className={className}
+          rotateRatio={ROTATE_RATIO}
+        />
+      ) : real ? (
         <RealTrackMap
           key={`${server || ""}:${map?.ver || ""}`}
           cars={cars}
@@ -1546,21 +1495,24 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
           ghost={pit.ghost}
         />
       )}
-      {imageFailed && <p role="status" className="absolute bottom-2 left-2 rounded bg-black/80 px-2 py-1 text-xs text-white">Satellite image unavailable. Showing track map.</p>}
+      {!three && imageFailed && <p role="status" className="absolute bottom-2 left-2 rounded bg-black/80 px-2 py-1 text-xs text-white">Satellite image unavailable. Showing track map.</p>}
       {focusedCar && (
         <>
           {/* Floats over the map from sm up; a phone gets it under the map
               (below), where it does not cover the cars it is about. */}
           {cockpit && hud("absolute bottom-3 left-3 z-10 hidden max-w-[calc(100%-4.5rem)] sm:flex")}
-          {/* zoom controls — how close the follow-camera sits */}
-          <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-            <button type="button" className={`${zoomBtn} border-b border-border`} onClick={() => zoomStep(1)} title="Zoom in" aria-label="Zoom in">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <button type="button" className={zoomBtn} onClick={() => zoomStep(-1)} title="Zoom out" aria-label="Zoom out">
-              <Minus className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
+          {/* zoom controls — how close the follow-camera sits (2D; the 3D
+              chase camera sits at a fixed distance) */}
+          {!three && (
+            <div className="absolute bottom-3 right-3 z-10 flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <button type="button" className={`${zoomBtn} border-b border-border`} onClick={() => zoomStep(1)} title="Zoom in" aria-label="Zoom in">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button type="button" className={zoomBtn} onClick={() => zoomStep(-1)} title="Zoom out" aria-label="Zoom out">
+                <Minus className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </>
       )}
       </div>
@@ -1570,10 +1522,38 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
           button and the background switch share a line, left and right; what
           belongs to the highlights (how to open one, suggesting a missing
           one) sits under the button in a small line of its own. */}
-      {(canSuggest || aerialAvailable) && (
+      {(can3d || (!three && (canSuggest || aerialAvailable))) && (
         <div className="mt-2 shrink-0 space-y-1.5 px-1">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            {corners.length > 0 ? (
+            {can3d && (
+              <div role="group" aria-label="Map view">
+                <SlidingTabs
+                  wrapClassName="inline-flex rounded-lg border border-border bg-card p-0.5 shadow-sm"
+                  btnClassName="px-3 py-1.5 text-xs uppercase tracking-wide"
+                  pillClassName="rounded-md bg-brand"
+                  items={[{ key: "2d", label: "2D" }, { key: "3d", label: "3D" }]}
+                  value={three ? "3d" : "2d"}
+                  onChange={onDimension}
+                />
+              </div>
+            )}
+            {three ? (
+              // Which car the camera rides behind: the same choice as a click
+              // on a car or a name, for a car that is out of view.
+              <select
+                aria-label="Follow a driver"
+                className="ml-auto h-[34px] min-w-0 max-w-[60%] truncate rounded-lg border border-border bg-card px-2 text-xs font-bold text-dark"
+                value={focusedCar?.guid ?? ""}
+                onChange={(ev) => setFocusGuid((cars || []).find((c) => String(c.guid) === ev.target.value)?.guid ?? null)}
+              >
+                <option value="">Whole circuit</option>
+                {(cars || []).map((c) => (
+                  <option key={c.guid} value={c.guid}>
+                    {c.isSafetyCar ? "SC" : c.racePosition ?? c.position ?? "–"} · {nameOf(c)}
+                  </option>
+                ))}
+              </select>
+            ) : corners.length > 0 ? (
               <button
                 type="button"
                 aria-pressed={cornersOn}
@@ -1590,7 +1570,7 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
               // No highlight on this circuit yet: the link takes the button's place.
               canSuggest && <SuggestHighlight trackName={circuitName || track || ""} corners={allCorners} labelOf={cornerLabel} />
             )}
-            {aerialAvailable && (
+            {!three && aerialAvailable && (
               <div className="ml-auto" role="group" aria-label="Map background">
                 <SlidingTabs
                   wrapClassName="inline-flex rounded-lg border border-border bg-card p-0.5 shadow-sm"
@@ -1603,7 +1583,7 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
               </div>
             )}
           </div>
-          {corners.length > 0 && canSuggest && (
+          {!three && corners.length > 0 && canSuggest && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {cornersOn && (
                 <span className="font-mono text-[10px] uppercase tracking-wider text-light">
@@ -1636,7 +1616,7 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
           }
         />
       )}
-      {aerialAvailable && (
+      {!three && aerialAvailable && (
         <div className="shrink-0 px-1 pt-2 text-xs leading-relaxed text-light">
           <a href={aerialMap.sourceUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-dark">{aerialMap.source}</a>
           {" · "}<a href={aerialMap.licenseUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-dark">{aerialMap.license}</a>

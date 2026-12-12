@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseFastLane, roadFromAi, cleanSides, parseMapIni, lapLine } from "./trackMaps.js";
+import { parseFastLane, roadFromAi, cleanSides, parseMapIni, lapLine, alignRoadToLine } from "./trackMaps.js";
 
 // An AI file for a circle of radius r: `count` points anticlockwise in x/z,
 // 4 m of road to the left of the line and 6 m to the right.
@@ -227,5 +227,57 @@ describe("lapLine", () => {
 describe("parseMapIni", () => {
   it("still reads the map calibration", () => {
     expect(parseMapIni("[PARAMETERS]\nWIDTH=100\nHEIGHT=200\nSCALE_FACTOR=0.5\nX_OFFSET=-3\nZ_OFFSET=4\n")).toEqual({ width: 100, height: 200, scaleFactor: 0.5, xOffset: -3, zOffset: 4, padding: 0 });
+  });
+});
+
+describe("alignRoadToLine", () => {
+  // A square loop of road, 100 m a side, 10 m wide, its edges starting in the
+  // wrong corner and running the wrong way round.
+  const square = (k) => {
+    const pts = [];
+    for (let i = 0; i < 40; i++) {
+      const s = i / 10;
+      const side = Math.floor(s);
+      const t = s - side;
+      pts.push([[t * 100, 0], [100, t * 100], [100 - t * 100, 100], [0, 100 - t * 100]][side]);
+    }
+    return pts.map(([x, z]) => {
+      const cx = x - 50;
+      const cz = z - 50;
+      const f = (Math.max(Math.abs(cx), Math.abs(cz)) + k) / Math.max(Math.abs(cx), Math.abs(cz));
+      return [50 + cx * f, 50 + cz * f];
+    });
+  };
+  const outer = square(5);
+  const inner = square(-5);
+  // The AI line: from (50, 0) along the bottom edge towards x = 0, i.e. the
+  // other way round from the edges, which start at (0, 0) towards x = 100.
+  const line = [[50, 0], [40, 0], [30, 0], [20, 0], [10, 0], [0, 0], [0, 10], [0, 20], [0, 30]];
+
+  it("starts the edges at the start line and turns them to run with the lap", () => {
+    const road = alignRoadToLine({ closed: true, left: outer, right: inner }, line);
+    expect(road.left).toHaveLength(40);
+    const mid = (i) => [(road.left[i][0] + road.right[i][0]) / 2, (road.left[i][1] + road.right[i][1]) / 2];
+    expect(mid(0)[0]).toBeCloseTo(50, 5);
+    expect(mid(0)[1]).toBeCloseTo(0, 5);
+    // The next pair is further along the lap: towards x = 0.
+    expect(mid(1)[0]).toBeLessThan(mid(0)[0]);
+    // Reversed, so the sides swap: left is still on the driver's left.
+    expect(road.left[0]).toEqual(inner[5]);
+    expect(road.right[0]).toEqual(outer[5]);
+  });
+
+  it("leaves a road that already runs with the line alone, apart from where it starts", () => {
+    const forwards = line.map(([x, z]) => [100 - x, z]);
+    const road = alignRoadToLine({ closed: true, left: outer, right: inner }, forwards);
+    expect(road.left[0]).toEqual(outer[5]);
+    expect(road.left[1]).toEqual(outer[6]);
+    expect(road.right[0]).toEqual(inner[5]);
+  });
+
+  it("hands back what it cannot line up", () => {
+    const lane = { left: outer, right: inner };
+    expect(alignRoadToLine(lane, null)).toBe(lane);
+    expect(alignRoadToLine({ left: outer, right: inner.slice(1) }, line)).toEqual({ left: outer, right: inner.slice(1) });
   });
 });

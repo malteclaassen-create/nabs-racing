@@ -2164,7 +2164,12 @@ function StreamLink({ url, stream }) {
 // Shares a row with the session card on lg+ (the map used to be its own
 // full-width section, which was mostly empty margin), so the heading moved
 // inside the card as a compact header strip.
-function TrackMapSection({ session, entries, match, follow, onCarTelemetry, onPositions, streamUrl, server, pitLoss = null, demo = false, hotlap = null, hotlapTrack = null, className = "" }) {
+function TrackMapSection({ session, entries, boardTime = null, match, follow, onCarTelemetry, onPositions, streamUrl, server, pitLoss = null, demo = false, hotlap = null, hotlapTrack = null, className = "" }) {
+  // 2D or 3D (the switch under the map, LiveTrackMap). 2D unless a link asks
+  // for 3D with ?map=3d; switching changes no address, so the page stays where
+  // it is scrolled to.
+  const [dimension, setDimension] = useState(() => (new URLSearchParams(window.location.search).get("map") === "3d" ? "3d" : "2d"));
+  const three = dimension === "3d";
   const realMap = session.map || null;
   // Live sessions carry the mod's display name ("NABS Monza F1 2025") which the
   // tidy resolver can't place, so try the AC id (session.track) too.
@@ -2252,6 +2257,10 @@ function TrackMapSection({ session, entries, match, follow, onCarTelemetry, onPo
               onPositions={onPositions}
               focusGuid={pick?.focusGuid ?? null}
               onFocusChange={pick?.setFocus}
+              three={three}
+              onDimension={setDimension}
+              boardTime={boardTime}
+              demo={demo}
               server={server}
               sectorLines={session.sectorLines}
               // Races only, and only until the flag: where a stop now would
@@ -2266,7 +2275,7 @@ function TrackMapSection({ session, entries, match, follow, onCarTelemetry, onPo
                 <span>
                   {mapCarCount} {mapCarCount === 1 ? "car" : "cars"} · tap a car or a name to follow
                 </span>
-                {cars.some((c) => c.inPits) && (
+                {!three && cars.some((c) => c.inPits) && (
                   <span className="flex items-center gap-1.5">
                     <span className="h-2 w-2 rounded-full bg-faint opacity-50" aria-hidden="true" />
                     faded = pit lane
@@ -2275,7 +2284,7 @@ function TrackMapSection({ session, entries, match, follow, onCarTelemetry, onPo
               </div>
             )}
             {/* The caveat only applies to the stylised outline; real map is exact. */}
-            {!realMap && (
+            {!realMap && !three && (
               <p className="mt-3 text-center font-mono text-[11px] uppercase tracking-wider text-light">
                 Car positions are approximate: dots follow each lap&rsquo;s progress, so the start line and
                 direction may not match the real circuit.
@@ -4296,6 +4305,7 @@ export default function Live() {
               <TrackMapSection
                 session={session}
                 entries={entries}
+                boardTime={board?.updatedAt ?? null}
                 match={match}
                 follow={follow}
                 onCarTelemetry={onCarTelemetry}

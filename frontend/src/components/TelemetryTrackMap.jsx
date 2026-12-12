@@ -223,7 +223,7 @@ export default function TelemetryTrackMap({lapA,lapB,n,cursor,cursorB,motionA,on
   const barPixels=barM/geo.mPerUnit/localPixel;
   const gridM=METRES.find(m=>m/geo.mPerUnit/localPixel>=42)||2000;
   const gridUnits=gridM/geo.mPerUnit;
-  const carPixels=Math.max(28,Math.min(68,5.2/geo.mPerUnit/localPixel));
+  const carPixels=Math.max(28,Math.min(68,5.6/geo.mPerUnit/localPixel));
   const carScale=carPixels*localPixel/(FORMULA_CAR_HALF*2);
   const pick=(event)=>{
     const svg=svgRef.current, matrix=svg?.getScreenCTM();

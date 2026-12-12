@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import { usePreviewMode, setPreview, isDevHost } from "../preview.js";
 import { useAuth } from "../hooks/useAuth.js";
 import SlidingTabs from "./SlidingTabs.jsx";
@@ -7,12 +8,13 @@ import SlidingTabs from "./SlidingTabs.jsx";
 //
 // On the live site it stays hidden until someone deliberately turns preview
 // mode on (`/?preview=welcome`), so visitors never see it. On localhost it is
-// always there: running the site locally IS the act of checking both sides, and
+// available outside Live Timing, where it would cover the timing rows, and
 // having to remember a URL trick to get the switch back is a nuisance.
 export default function PreviewToggle() {
   const mode = usePreviewMode();
   const { isLoggedIn } = useAuth();
-  if (!mode && !isDevHost()) return null;
+  const { pathname } = useLocation();
+  if (/\/live\/?$/.test(pathname) || (!mode && !isDevHost())) return null;
 
   // With no override the page follows the login, so that's what the switch has
   // to show — otherwise it would sit on "Newcomer" while a signed-in member is
