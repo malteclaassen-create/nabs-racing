@@ -744,11 +744,29 @@ async function ensureTrackHeights(track, layout) {
   return null;
 }
 
-// The height under each edge pair of a lane: the AI point nearest the pair's
-// middle. On the lap only among the points about as far round as the pair
-// (the road and the AI line both start at the start line, alignRoadToLine),
-// so where the circuit crosses itself (Suzuka's bridge) each level keeps its
-// own height; the nearest of all where nothing that far round is close.
+// The height under each edge pair of a lane, on the AI line between its two
+// nearest points rather than at the nearest one: the AI points are ~5 m
+// apart and the pairs 3 m, so taking the nearest point gave runs of pairs at
+// one height and then a step, and a hill climbed like a staircase. On the lap
+// only the stretch about as far round as the pair is searched (the road and
+// the AI line both start at the start line, alignRoadToLine), so where the
+// circuit crosses itself (Suzuka's bridge) each level keeps its own height;
+// the whole line where nothing that far round is close. Then smoothed over a
+// few metres either way: what is left of the AI line's own small wobble
+// would read as bumps on a straight.
+const HEIGHT_SMOOTH_M = 10; // either way
+
+function heightOnSegment(points, j, x, z, closed) {
+  const m = points.length;
+  const a = points[j];
+  const b = points[closed ? (j + 1) % m : Math.min(j + 1, m - 1)];
+  const dx = b[0] - a[0], dz = b[2] - a[2];
+  const len2 = dx * dx + dz * dz;
+  const t = len2 ? Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / len2)) : 0;
+  const px = a[0] + dx * t, pz = a[2] + dz * t;
+  return { d: (px - x) ** 2 + (pz - z) ** 2, y: a[1] + (b[1] - a[1]) * t };
+}
+
 export function heightsAlong(lane, points, { closed = true } = {}) {
   const left = lane?.left;
   const right = lane?.right;
@@ -757,34 +775,55 @@ export function heightsAlong(lane, points, { closed = true } = {}) {
   const m = points.length;
   const WINDOW = 0.04; // share of the lap either way
   const NEAR_M = 25;
-  const out = new Array(n);
+  const segs = closed ? m : m - 1;
+  const mids = new Array(n);
+  const raw = new Array(n);
   for (let i = 0; i < n; i++) {
     const x = (left[i][0] + right[i][0]) / 2;
     const z = (left[i][1] + right[i][1]) / 2;
-    let best = -1;
-    let bestD = Infinity;
+    mids[i] = [x, z];
+    let best = null;
     if (closed) {
       const at = i / n;
-      for (let j = 0; j < m; j++) {
+      for (let j = 0; j < segs; j++) {
         const d = Math.abs(j / m - at);
         if (Math.min(d, 1 - d) > WINDOW) continue;
-        const dd = (points[j][0] - x) ** 2 + (points[j][2] - z) ** 2;
-        if (dd < bestD) {
-          bestD = dd;
-          best = j;
-        }
+        const hit = heightOnSegment(points, j, x, z, closed);
+        if (!best || hit.d < best.d) best = hit;
       }
     }
-    if (best < 0 || bestD > NEAR_M * NEAR_M) {
-      for (let j = 0; j < m; j++) {
-        const dd = (points[j][0] - x) ** 2 + (points[j][2] - z) ** 2;
-        if (dd < bestD) {
-          bestD = dd;
-          best = j;
-        }
+    if (!best || best.d > NEAR_M * NEAR_M) {
+      for (let j = 0; j < Math.max(1, segs); j++) {
+        const hit = heightOnSegment(points, j, x, z, closed);
+        if (!best || hit.d < best.d) best = hit;
       }
     }
-    out[i] = points[best][1];
+    raw[i] = best.y;
+  }
+  // Smoothing: a triangle of HEIGHT_SMOOTH_M either way, by distance along
+  // the lane, round the start line on a lap, held at the ends of a pit lane.
+  const gap = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = closed ? (i + 1) % n : Math.min(i + 1, n - 1);
+    gap[i] = Math.hypot(mids[k][0] - mids[i][0], mids[k][1] - mids[i][1]);
+  }
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = raw[i], weight = 1;
+    for (const dir of [1, -1]) {
+      let dist = 0;
+      for (let k = 1; k < n; k++) {
+        const prev = i + dir * (k - 1), at = i + dir * k;
+        if (!closed && (at < 0 || at >= n)) break;
+        const step = dir > 0 ? gap[((prev % n) + n) % n] : gap[((at % n) + n) % n];
+        dist += step;
+        if (dist >= HEIGHT_SMOOTH_M) break;
+        const w = 1 - dist / HEIGHT_SMOOTH_M;
+        sum += raw[((at % n) + n) % n] * w;
+        weight += w;
+      }
+    }
+    out[i] = sum / weight;
   }
   return out;
 }
@@ -799,7 +838,7 @@ const slimLane = (lane, height = null, base = 0) =>
         left: lane.left.map(tenth),
         right: lane.right.map(tenth),
         // Metres above the lowest point of the lap, one per edge pair.
-        ...(height ? { height: height.map((h) => Math.round((h - base) * 20) / 20) } : {}),
+        ...(height ? { height: height.map((h) => Math.round((h - base) * 100) / 100) } : {}),
       }
     : null;
 

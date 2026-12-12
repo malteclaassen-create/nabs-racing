@@ -297,14 +297,16 @@ describe("heights for the live 3D road", () => {
   });
 
   it("keeps each level of a crossing on its own height", () => {
-    // A figure of eight: the lap passes (0, 0) twice, at 0 m and on a bridge
-    // at 10 m, a quarter and three quarters of the way round.
+    // A figure of eight: the lap passes (0, 0) twice, at the start at 0 m
+    // and half way round on a bridge at 10 m.
     const pts = [];
     for (let i = 0; i < 400; i++) {
       const a = (i / 400) * 2 * Math.PI;
       const x = 100 * Math.sin(a);
       const z = 50 * Math.sin(2 * a);
-      pts.push([x, i < 200 ? 0 : 10, z]);
+      // The bridge level is the middle half of the lap; the climbs onto it
+      // and off it are well away from the crossing.
+      pts.push([x, i >= 100 && i < 300 ? 10 : 0, z]);
     }
     const lane = {
       left: pts.filter((_, i) => i % 4 === 0).map(([x, , z]) => [x - 1, z]),
@@ -312,8 +314,23 @@ describe("heights for the live 3D road", () => {
     };
     const h = heightsAlong(lane, pts);
     expect(h).toHaveLength(100);
-    expect(h[0]).toBe(0);
-    expect(h[50]).toBe(10); // the bridge, where the lap crosses (0, 0) again
-    expect(h[99]).toBe(10);
+    expect(h[0]).toBeCloseTo(0, 5);
+    expect(h[50]).toBeCloseTo(10, 5); // the bridge, where the lap crosses (0, 0) again
+  });
+});
+
+describe("smooth heights for the live 3D road", () => {
+  it("climbs a slope evenly, with no steps between the AI points", () => {
+    // AI points every 5 m up a 10% slope; edge pairs every 3 m.
+    const pts = [];
+    for (let i = 0; i <= 200; i++) pts.push([i * 5, i * 0.5, 0]);
+    const lane = { left: [], right: [] };
+    for (let x = 0; x <= 1000; x += 3) {
+      lane.left.push([x, -5]);
+      lane.right.push([x, 5]);
+    }
+    const h = heightsAlong(lane, pts, { closed: false });
+    // Away from the ends, every 3 m is 0.3 m higher than the last.
+    for (let i = 10; i < h.length - 10; i++) expect(h[i] - h[i - 1]).toBeCloseTo(0.3, 5);
   });
 });
