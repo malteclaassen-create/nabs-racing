@@ -301,29 +301,43 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     pos.copy(dir).setLength(distance);
     return distance;
   }
-  // Clipping and haze for the whole circuit, or for a camera near a car.
-  function viewFor(close) {
+  // Clipping and haze for the whole circuit, or for a camera near a car:
+  // [near, far, haze from, haze to], in scene units. The whole circuit has
+  // haze too, too far away to be seen, so a flight can thin it out smoothly.
+  const OPEN = [.05, 1600, 4000, 8000];
+  const viewOf = (close) => {
+    if (!close) return OPEN;
     const v = VIEW[mode];
-    scene.fog = close ? fog : null;
-    grid.visible = !close;
-    if (close) {
-      camera.near = v.near * m;
-      camera.far = v.far * m;
-      fog.near = v.fogFrom * m;
-      fog.far = v.fogTo * m;
-    } else {
-      camera.near = .05;
-      camera.far = 1600;
-      camera.fov = 40;
-    }
+    return [v.near * m, v.far * m, v.fogFrom * m, v.fogTo * m];
+  };
+  scene.fog = fog;
+  function applyView([near, far, from, to], fov = camera.fov) {
+    camera.near = near;
+    camera.far = far;
+    camera.fov = fov;
+    fog.near = from;
+    fog.far = to;
     camera.updateProjectionMatrix();
   }
+  let shown = OPEN; // the view as it is right now
+  function viewFor(close) {
+    grid.visible = !close;
+    shown = viewOf(close);
+    applyView(shown);
+  }
+  // A flight from wherever the camera is now, keeping what it sees (zoom,
+  // haze, car size) as it is and blending to the new view on the way.
   function startFly(now = performance.now()) {
-    fly = { from: camera.position.clone(), fromLook: look.clone(), start: now };
-    viewFor(false);
+    fly = { from: camera.position.clone(), fromLook: look.clone(), start: now, fromView: shown, fromFov: camera.fov };
     controls.enabled = false;
   }
-  // Straight to the whole circuit, no flight (first frame, a resize).
+  // How big a car is drawn for a camera `d` scene units from what it looks
+  // at: true size up close, and further out a size that stays the same on
+  // screen, up to the map icon of the whole circuit. One rule for every
+  // camera and every moment of a flight, so a car never jumps in size.
+  let iconScale = 1, iconPerUnit = 1 / 120;
+  const carScale = (d) => T.MathUtils.clamp(d * iconPerUnit, m, iconScale);
+  // Straight to the whole circuit, no flight (first frame, a new width).
   function reset() {
     fly = null;
     follow = null;
@@ -331,11 +345,16 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     controls.enabled = true;
     canvas.style.cursor = "grab";
     const distance = overviewPose(camera.position, controls.target);
+    iconScale = T.MathUtils.clamp(Math.sqrt(distance / 120), .65, 1.25);
+    iconPerUnit = iconScale / distance;
     look.copy(controls.target);
     controls.maxDistance = distance * 1.65;
+    // Close enough to see a car at its true size, no closer.
+    controls.minDistance = 12 * m;
     camera.lookAt(controls.target);
     controls.update();
   }
+  let framedWidth = null;
   function resize() {
     width = Math.max(stage.clientWidth, 1);
     height = Math.max(stage.clientHeight, 1);
@@ -343,7 +362,13 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
     canvas.style.width = canvas.style.height = "100%";
-    if (!follow) reset();
+    // Only a new width frames the circuit again. A phone's address bar
+    // coming and going changes the height alone, and must not throw away
+    // where somebody has turned and zoomed the view to.
+    if (!follow && !fly && width !== framedWidth) {
+      framedWidth = width;
+      reset();
+    }
   }
   resize();
   const observer = new ResizeObserver(resize);
@@ -490,17 +515,26 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
     if (fly) {
       const t = still ? 1 : Math.min(1, (now - fly.start) / FLY_MS);
       const e = easeInOut(t);
-      // Up and over rather than through the scenery: the flight arcs with
-      // the distance it covers.
-      const lift = Math.sin(Math.PI * e) * Math.min(fly.from.distanceTo(wantPos) * .35, 140 * m);
+      // Up and over rather than through the scenery, only as much as the
+      // flight is long: a change of camera beside one car barely rises.
+      const lift = Math.sin(Math.PI * e) * Math.min(fly.from.distanceTo(wantPos) * .2, 60 * m);
       camera.position.lerpVectors(fly.from, wantPos, e);
       camera.position.y += lift;
       look.lerpVectors(fly.fromLook, wantLook, e);
       camera.lookAt(look);
+      // Zoom, clipping and haze blend from the old view to the new one.
+      const to = viewOf(!!target);
+      const [n0, f0, h0, g0] = fly.fromView;
+      const mix = (a, b) => a + (b - a) * e;
+      // Haze in log steps: the whole circuit's is thousands of units out.
+      const lmix = (a, b) => Math.exp(mix(Math.log(a), Math.log(b)));
+      applyView([Math.min(n0, to[0]), Math.max(f0, to[1]), lmix(h0, to[2]), lmix(g0, to[3])], mix(fly.fromFov, fov ?? 40));
       if (t >= 1) {
         fly = null;
         if (target) viewFor(true);
         else {
+          viewFor(false);
+          applyView(shown, 40);
           controls.target.copy(wantLook);
           controls.enabled = true;
           controls.update();
@@ -520,9 +554,10 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
       look.copy(controls.target);
     }
     camera.updateMatrixWorld();
-    // True GLB dimensions near a car. Only the overview needs map icons.
     const close = target && !fly;
-    const scale = close ? m : T.MathUtils.clamp(Math.sqrt(camera.position.distanceTo(look) / 120), .65, 1.25);
+    // The TV camera stands far off and zooms in: what counts is how far it
+    // seems, its distance narrowed by the zoom.
+    const scale = close ? m : carScale(camera.position.distanceTo(look) * Math.tan(camera.fov * Math.PI / 360) / Math.tan(20 * Math.PI / 180));
     body.scale.setScalar(scale);
     const labelsTo = (close ? VIEW[mode].labelsTo : Infinity) * m;
     let i = 0;
