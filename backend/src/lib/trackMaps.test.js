@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseFastLane, roadFromAi, cleanSides, parseMapIni, lapLine, alignRoadToLine } from "./trackMaps.js";
+import { parseFastLane, roadFromAi, cleanSides, parseMapIni, lapLine, alignRoadToLine, parseFastLaneHeights, heightsAlong } from "./trackMaps.js";
 
 // An AI file for a circle of radius r: `count` points anticlockwise in x/z,
 // 4 m of road to the left of the line and 6 m to the right.
@@ -279,5 +279,41 @@ describe("alignRoadToLine", () => {
     const lane = { left: outer, right: inner };
     expect(alignRoadToLine(lane, null)).toBe(lane);
     expect(alignRoadToLine({ left: outer, right: inner.slice(1) }, line)).toEqual({ left: outer, right: inner.slice(1) });
+  });
+});
+
+describe("heights for the live 3D road", () => {
+  it("reads the height of each AI point", () => {
+    const buf = Buffer.alloc(16 + 3 * 20);
+    buf.writeInt32LE(7, 0);
+    buf.writeInt32LE(3, 4);
+    [[1, 5, 2], [3, 6, 4], [5, 7, 6]].forEach(([x, y, z], i) => {
+      buf.writeFloatLE(x, 16 + i * 20);
+      buf.writeFloatLE(y, 16 + i * 20 + 4);
+      buf.writeFloatLE(z, 16 + i * 20 + 8);
+    });
+    expect(parseFastLaneHeights(buf)).toEqual([[1, 5, 2], [3, 6, 4], [5, 7, 6]]);
+    expect(parseFastLaneHeights(Buffer.alloc(8))).toBeNull();
+  });
+
+  it("keeps each level of a crossing on its own height", () => {
+    // A figure of eight: the lap passes (0, 0) twice, at 0 m and on a bridge
+    // at 10 m, a quarter and three quarters of the way round.
+    const pts = [];
+    for (let i = 0; i < 400; i++) {
+      const a = (i / 400) * 2 * Math.PI;
+      const x = 100 * Math.sin(a);
+      const z = 50 * Math.sin(2 * a);
+      pts.push([x, i < 200 ? 0 : 10, z]);
+    }
+    const lane = {
+      left: pts.filter((_, i) => i % 4 === 0).map(([x, , z]) => [x - 1, z]),
+      right: pts.filter((_, i) => i % 4 === 0).map(([x, , z]) => [x + 1, z]),
+    };
+    const h = heightsAlong(lane, pts);
+    expect(h).toHaveLength(100);
+    expect(h[0]).toBe(0);
+    expect(h[50]).toBe(10); // the bridge, where the lap crosses (0, 0) again
+    expect(h[99]).toBe(10);
   });
 });

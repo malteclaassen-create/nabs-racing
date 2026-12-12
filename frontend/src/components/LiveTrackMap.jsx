@@ -799,6 +799,12 @@ function CornerCard({ corner, markerOf, boxRef }) {
 
 // Sector lines as the board sends them, or null when they are not two sane
 // shares of the lap in order.
+const CAMERA_VIEWS = [
+  { key: "chase", label: "Chase" },
+  { key: "tv", label: "TV" },
+  { key: "heli", label: "Heli" },
+];
+
 function validLines(lines) {
   if (!Array.isArray(lines) || lines.length !== 2) return null;
   const [a, b] = lines.map(Number);
@@ -1315,6 +1321,8 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
   useEffect(() => setCloseUp(false), [focusGuid]);
   const wholeMap = !!pitWindow && !closeUp;
   const shownZoom = wholeMap ? 1 : zoom;
+  // The 3D view's camera for a followed car (CAMERA_VIEWS).
+  const [camView, setCamView] = useState("chase");
   const [mapMode, setMapMode] = useState("track");
   const [imageFailed, setImageFailed] = useState(false);
   const [aerialLoaded, setAerialLoaded] = useState(false);
@@ -1451,6 +1459,8 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
           onPositions={onPositions}
           onFail={() => onDimension?.("2d")}
           demo={demo}
+          sectorLines={lines}
+          view={camView}
           className={className}
           rotateRatio={ROTATE_RATIO}
         />
@@ -1534,6 +1544,20 @@ export default function LiveTrackMap({ track, trackId = null, layout = "", cars,
                   items={[{ key: "2d", label: "2D" }, { key: "3d", label: "3D" }]}
                   value={three ? "3d" : "2d"}
                   onChange={onDimension}
+                />
+              </div>
+            )}
+            {three && focusedCar && (
+              // How the camera films the followed car: behind it, from
+              // cameras beside the track, or from above.
+              <div role="group" aria-label="Camera">
+                <SlidingTabs
+                  wrapClassName="inline-flex rounded-lg border border-border bg-card p-0.5 shadow-sm"
+                  btnClassName="px-2.5 py-1.5 text-xs uppercase tracking-wide"
+                  pillClassName="rounded-md bg-brand"
+                  items={CAMERA_VIEWS}
+                  value={camView}
+                  onChange={setCamView}
                 />
               </div>
             )}

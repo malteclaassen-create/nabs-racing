@@ -15,7 +15,7 @@ import { api } from "../api/client.js";
 // from the start line like the race server counts the lap. Without them the
 // road is the AI line at a standard width, and without that the stylised
 // outline, where only the lap progress places a car.
-export default function LiveTrack3D({ cars, boardTime, match, map, server, line, outline, chosen, onPick, onPositions, onFail, demo, className, rotateRatio }) {
+export default function LiveTrack3D({ cars, boardTime, match, map, server, line, outline, chosen, onPick, onPositions, onFail, demo, className, rotateRatio, sectorLines = null, view = "chase" }) {
   const stage = useRef(null);
   const viewer = useRef(null);
   const latest = useRef(null);
@@ -71,6 +71,15 @@ export default function LiveTrack3D({ cars, boardTime, match, map, server, line,
     return onPositions((rows, t, arrival) => viewer.current?.push(rows, t, arrival));
   }, [onPositions]);
 
+  // The camera (chase, tv, heli) changes in the running scene, which flies
+  // over to it; the scene is built with whichever is on at the time.
+  const viewNow = useRef(view);
+  useEffect(() => {
+    viewNow.current = view;
+    viewer.current?.setMode(view);
+  }, [view]);
+  const [lineA, lineB] = Array.isArray(sectorLines) ? sectorLines : [];
+
   const [status, setStatus] = useState("loading"); // loading | ready | failed
   const path = outline?.path || null;
   // Wait for whatever is still being asked (the road, the line) so the scene
@@ -88,7 +97,7 @@ export default function LiveTrack3D({ cars, boardTime, match, map, server, line,
         if (!active) return;
         viewer.current = module.createScene(stage.current, template, centre, path, onPick, road, () => {
           if (active) setStatus("failed");
-        });
+        }, { sectorLines: lineA != null && lineB != null ? [lineA, lineB] : null, mode: viewNow.current });
         const now = latest.current;
         if (now) viewer.current.update(now.drivers, now.follow, now.boardTime, performance.now());
         setStatus("ready");
@@ -101,7 +110,7 @@ export default function LiveTrack3D({ cars, boardTime, match, map, server, line,
       viewer.current?.dispose();
       viewer.current = null;
     };
-  }, [waiting, nothing, centre, path, road, onPick]);
+  }, [waiting, nothing, centre, path, road, onPick, lineA, lineB]);
 
   // Exactly the box of the 2D map it replaces: the same intrinsic size and
   // height cap, so switching does not move the page.

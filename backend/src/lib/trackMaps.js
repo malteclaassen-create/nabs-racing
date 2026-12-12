@@ -208,6 +208,24 @@ export function parseFastLane(buf) {
   return points;
 }
 
+// The AI file's points with their height: [x, y, z], in metres. The road
+// itself (above) is flat; the live map's 3D view lifts it onto these. Null
+// when the bytes are not an AI file we understand.
+export function parseFastLaneHeights(buf) {
+  if (!buf || buf.length < AI_HEADER + 4) return null;
+  const version = buf.readInt32LE(0);
+  const count = buf.readInt32LE(4);
+  if (version !== AI_VERSION || count < 3 || count > 200000 || buf.length < AI_HEADER + count * AI_POINT) return null;
+  const points = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const p = AI_HEADER + i * AI_POINT;
+    const x = buf.readFloatLE(p), y = buf.readFloatLE(p + 4), z = buf.readFloatLE(p + 8);
+    if (![x, y, z].every(Number.isFinite)) return null;
+    points[i] = [x, y, z];
+  }
+  return points;
+}
+
 // The edge distances as the AI file has them are not always the tarmac. For a
 // stretch they can measure out into a run-off instead (Bahrain T10: the road
 // is 14 m wide, then up to 42 m for 70 m, then 14 m again), a single point can
@@ -670,10 +688,120 @@ export function alignRoadToLine(lane, line) {
   };
 }
 
+// The heights of the lap and of the pit lane, a point every few metres, kept
+// beside the map like the road (heights.json). Fetched from the same AI files.
+const HEIGHTS_VERSION = 1;
+const HEIGHT_STEP_M = 4;
+
+function thinHeights(points) {
+  if (!points) return null;
+  const out = [points[0]];
+  let since = 0;
+  for (let i = 1; i < points.length; i++) {
+    since += Math.hypot(points[i][0] - points[i - 1][0], points[i][2] - points[i - 1][2]);
+    if (since >= HEIGHT_STEP_M) {
+      out.push(points[i]);
+      since = 0;
+    }
+  }
+  return out.length >= 3 ? out.map((p) => p.map((v) => Math.round(v * 100) / 100)) : null;
+}
+
+function readTrackHeights(track, layout) {
+  const file = join(dirFor(track, layout), "heights.json");
+  if (!existsSync(file)) return null;
+  try {
+    const h = JSON.parse(readFileSync(file, "utf8"));
+    return h?.v === HEIGHTS_VERSION && h?.track?.length ? h : null;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureTrackHeights(track, layout) {
+  const have = readTrackHeights(track, layout);
+  if (have) return have;
+  const key = `heights:${track}|${layout || ""}`;
+  const missedAt = misses.get(key);
+  if (missedAt && Date.now() - missedAt < MISS_TTL_MS) return null;
+  const enc = encodeURIComponent;
+  for (const server of LIVE_SERVERS) {
+    const base = `${String(server.origin).replace(/\/+$/, "")}/content/tracks`;
+    const folders = layout ? [`${base}/${enc(track)}/${enc(layout)}`, `${base}/${enc(track)}`] : [`${base}/${enc(track)}`];
+    for (const folder of folders) {
+      const lap = thinHeights(parseFastLaneHeights(await get(`${folder}/ai/fast_lane.ai`, "buf")));
+      if (!lap) continue;
+      const pit = thinHeights(parseFastLaneHeights(await get(`${folder}/ai/pit_lane.ai`, "buf")));
+      const heights = { v: HEIGHTS_VERSION, track: lap, pit };
+      const dir = dirFor(track, layout);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "heights.json"), JSON.stringify(heights));
+      misses.delete(key);
+      return heights;
+    }
+  }
+  misses.set(key, Date.now());
+  return null;
+}
+
+// The height under each edge pair of a lane: the AI point nearest the pair's
+// middle. On the lap only among the points about as far round as the pair
+// (the road and the AI line both start at the start line, alignRoadToLine),
+// so where the circuit crosses itself (Suzuka's bridge) each level keeps its
+// own height; the nearest of all where nothing that far round is close.
+export function heightsAlong(lane, points, { closed = true } = {}) {
+  const left = lane?.left;
+  const right = lane?.right;
+  if (!left?.length || left.length !== right?.length || !points?.length) return null;
+  const n = left.length;
+  const m = points.length;
+  const WINDOW = 0.04; // share of the lap either way
+  const NEAR_M = 25;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (left[i][0] + right[i][0]) / 2;
+    const z = (left[i][1] + right[i][1]) / 2;
+    let best = -1;
+    let bestD = Infinity;
+    if (closed) {
+      const at = i / n;
+      for (let j = 0; j < m; j++) {
+        const d = Math.abs(j / m - at);
+        if (Math.min(d, 1 - d) > WINDOW) continue;
+        const dd = (points[j][0] - x) ** 2 + (points[j][2] - z) ** 2;
+        if (dd < bestD) {
+          bestD = dd;
+          best = j;
+        }
+      }
+    }
+    if (best < 0 || bestD > NEAR_M * NEAR_M) {
+      for (let j = 0; j < m; j++) {
+        const dd = (points[j][0] - x) ** 2 + (points[j][2] - z) ** 2;
+        if (dd < bestD) {
+          bestD = dd;
+          best = j;
+        }
+      }
+    }
+    out[i] = points[best][1];
+  }
+  return out;
+}
+
 // A tenth of a metre is plenty for a road drawn a few hundred pixels across,
 // and it halves what goes over the wire.
 const tenth = (p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
-const slimLane = (lane) => (lane ? { closed: lane.closed, left: lane.left.map(tenth), right: lane.right.map(tenth) } : null);
+const slimLane = (lane, height = null, base = 0) =>
+  lane
+    ? {
+        closed: lane.closed,
+        left: lane.left.map(tenth),
+        right: lane.right.map(tenth),
+        // Metres above the lowest point of the lap, one per edge pair.
+        ...(height ? { height: height.map((h) => Math.round((h - base) * 20) / 20) } : {}),
+      }
+    : null;
 
 // One fetch per track however many viewers turn the 3D view on at once, kept
 // for the life of the process once found (like liveCentreLine). A miss is not
@@ -685,10 +813,14 @@ export async function liveTrackRoad(track, layout) {
   const key = `${track}|${layout || ""}`;
   const have = roads.get(key);
   if (have) return have;
-  const job = Promise.all([ensureTrackRoad(track, layout), liveCentreLine(track, layout)])
-    .then(([road, line]) => {
+  const job = Promise.all([ensureTrackRoad(track, layout), liveCentreLine(track, layout), ensureTrackHeights(track, layout).catch(() => null)])
+    .then(([road, line, heights]) => {
       if (!road?.track?.left?.length) return null;
-      return { track: slimLane(alignRoadToLine(road.track, line)), pit: slimLane(road.pit) };
+      const lane = alignRoadToLine(road.track, line);
+      const lapH = heightsAlong(lane, heights?.track);
+      const pitH = road.pit && lapH ? heightsAlong(road.pit, heights.pit || heights.track, { closed: false }) : null;
+      const base = lapH ? Math.min(...lapH) : 0;
+      return { track: slimLane(lane, lapH, base), pit: slimLane(road.pit, pitH, base) };
     })
     .catch(() => null)
     .then((road) => {

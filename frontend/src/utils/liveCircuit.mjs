@@ -7,7 +7,9 @@ const KNOTS = 40;
 
 // A single map plane for the road and the server's X/Z coordinates.
 // Arc length, not point index, determines a car's progress around the loop.
-export function makeCircuit(line, schematicLengthM = null) {
+// `heights`: metres above the lap's lowest point, one per point of `line`
+// (the road's height from the backend); without them the lap is flat.
+export function makeCircuit(line, schematicLengthM = null, heights = null) {
   const xs = line.map(p => p[0]), zs = line.map(p => p[1]);
   const x = Math.min(...xs), z = Math.min(...zs);
   const w = Math.max(...xs) - x, h = Math.max(...zs) - z;
@@ -85,7 +87,29 @@ export function makeCircuit(line, schematicLengthM = null) {
     const q = centre(s), a = heading(s) * Math.PI / 180;
     return { s, lateral: (p.y-q.y)*Math.cos(a) - (p.x-q.x)*Math.sin(a) };
   }
-  return { at, centre, heading, project, lane, locate, length, metre, points, portrait: h > w };
+  const shares = lengths.map((l) => l / length);
+  const n = line.length;
+  const hasHeights = Array.isArray(heights) && heights.length === n && heights.every(Number.isFinite);
+  // Metres up at lap share s, along the same arc as `at`.
+  function elevation(s) {
+    if (!hasHeights) return 0;
+    const d = ((s % 1 + 1) % 1) * length;
+    let a = 0, b = lengths.length - 1;
+    while (b > a + 1) {
+      const mid = (a + b) >> 1;
+      if (lengths[mid] <= d) a = mid;
+      else b = mid;
+    }
+    const t = (d - lengths[a]) / (lengths[b] - lengths[a] || 1);
+    return heights[a % n] + (heights[b % n] - heights[a % n]) * t;
+  }
+  // Rise per metre at lap share s, over a few metres either way.
+  const grade = (s, spanM = 4) => {
+    if (!hasHeights) return 0;
+    const ds = spanM * metre / length;
+    return (elevation(s + ds) - elevation(s - ds)) / (2 * spanM);
+  };
+  return { at, centre, heading, project, lane, locate, length, metre, points, shares, elevation, grade, portrait: h > w };
 }
 
 export function roadCentre(road) {
