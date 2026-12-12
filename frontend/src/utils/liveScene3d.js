@@ -476,8 +476,11 @@ export function createScene(stage, template, line, outline, pick, edges, onLost 
       return tvFov(wantPos.distanceTo(wantLook) / m);
     }
     if (mode === "heli") {
-      wantPos.set(target.x - dx * 26 * m, (ground + 34) * m, target.y - dz * 26 * m);
-      wantLook.set(target.x + dx * 16 * m, ground * m, target.y + dz * 16 * m);
+      // Above and behind, looking at a point a few metres behind the car,
+      // so the car sits a little above the middle of the picture: low in
+      // it, it was a speck under the driver panel in the bottom corner.
+      wantPos.set(target.x - dx * 24 * m, (ground + 19) * m, target.y - dz * 24 * m);
+      wantLook.set(target.x - dx * 3 * m, ground * m, target.y - dz * 3 * m);
       return null;
     }
     const rear = Math.max(18, 15 / camera.aspect);
