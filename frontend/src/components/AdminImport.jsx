@@ -14,6 +14,13 @@ import { pickNightSession, sessionOfFile, leaderLapsOf } from "../utils/sprintWe
 
 const STATUSES = ["FINISHED", "DNS", "DNF", "DSQ"];
 
+// True when the race server disqualified every car of a file with more than
+// one. That is a server rule misfiring (a mandatory stop on a race nobody
+// stops in), never a real verdict, so the import does not carry it over.
+function serverDsqEveryone(rows) {
+  return rows.length > 1 && rows.every((r) => r.serverDsq);
+}
+
 // The round is picked FIRST and everything below is scoped to it. This value
 // stands for the one case the calendar can't answer: a round that was raced but
 // never entered, which is created on the fly from a typed number.
@@ -374,14 +381,22 @@ export default function AdminImport({ onCommitted }) {
   function applyPenaltyMode(next) {
     if (next === penaltyMode) return false;
     const prev = penaltyMode;
-    setRows((rs) =>
-      rs.map((r) => {
+    setRows((rs) => {
+      const everyoneDsq = serverDsqEveryone(rs);
+      return rs.map((r) => {
+        let out = r;
+        // The server's disqualifications follow the same switch as its
+        // seconds. A file where it disqualified every car never brings them.
+        if (r.serverDsq && !everyoneDsq) {
+          if (next === "OWN" && r.status === "DSQ") out = { ...out, status: "FINISHED" };
+          if (next === "KEEP" && r.status === "FINISHED") out = { ...out, status: "DSQ" };
+        }
         const server = r.serverPenaltySeconds || 0;
-        if (!server) return r;
+        if (!server) return out;
         const own = Math.max(0, (Number(r.penaltySeconds) || 0) - (prev === "KEEP" ? server : 0));
-        return { ...r, penaltySeconds: own + (next === "KEEP" ? server : 0) };
-      })
-    );
+        return { ...out, penaltySeconds: own + (next === "KEEP" ? server : 0) };
+      });
+    });
     setPenaltyMode(next);
     return true;
   }
@@ -749,6 +764,11 @@ export default function AdminImport({ onCommitted }) {
     setSwapMode(
       res.entries.some((en) => !!en.suggestedCoDriverId || sharedNameParts(en.acDriverName).length > 1)
     );
+    // A race server with a mandatory pit stop rule disqualifies every car that
+    // never changed tyres, and on a one-compound race that is the whole field
+    // (Sunday series, 2026-12-13). A DSQ for everyone is a rule that misfired,
+    // not a stewarding decision, so those rows start as finished.
+    const everyoneDsq = serverDsqEveryone(res.entries.map((en) => ({ serverDsq: !!en.disqualified })));
     setRows(
       res.entries.map((en) => {
         const driverId = en.suggestedDriverId || "";
@@ -766,7 +786,8 @@ export default function AdminImport({ onCommitted }) {
           // normal seconds in the penalty column below.
           position: en.roadPosition ?? en.position,
           driverId,
-          status: en.disqualified ? "DSQ" : "FINISHED",
+          status: en.disqualified && !everyoneDsq && penaltyMode === "KEEP" ? "DSQ" : "FINISHED",
+          serverDsq: !!en.disqualified,
           subForTeamId: takeover ? takeover.teamId : "",
           marketFor: takeover ? takeover.forName : null,
           serverPenaltySeconds: en.serverPenaltySeconds || 0,
@@ -1096,6 +1117,8 @@ export default function AdminImport({ onCommitted }) {
   }, [rows]);
 
   const serverPenalized = rows.filter((r) => r.serverPenaltySeconds > 0);
+  const serverDisqualified = rows.filter((r) => r.serverDsq);
+  const serverDsqAll = serverDsqEveryone(rows);
 
   const remoteList = remote.data?.results || [];
   const filteredRemote = remoteQuery.trim()
@@ -1682,8 +1705,8 @@ export default function AdminImport({ onCommitted }) {
             </div>
             <p className="text-sm text-light">
               {penaltyMode === "KEEP"
-                ? "The seconds the race server handed out are filled into the penalty column. Change or clear any of them there before saving."
-                : "The race server's seconds are ignored: every car is placed where it crossed the line, and only the penalties your stewards enter count."}{" "}
+                ? "The seconds and disqualifications the race server handed out are filled into the table. Change or clear any of them there before saving."
+                : "The race server's seconds and disqualifications are ignored: every car is placed where it crossed the line, and only the penalties your stewards enter count."}{" "}
               Saved for the whole series, so the next import starts the same way.
             </p>
             {serverPenalized.length > 0 ? (
@@ -1692,6 +1715,19 @@ export default function AdminImport({ onCommitted }) {
               </p>
             ) : (
               <p className="text-sm text-light">This file carries no time penalties from the race server.</p>
+            )}
+            {serverDsqAll ? (
+              <Notice kind="warn">
+                The race server disqualified every car in this file. That is its mandatory pit stop rule, not a steward
+                call, so all of them start as finished here. Set a DSQ by hand where one is really meant, and switch
+                the pit stop rule off on the server for races without a stop.
+              </Notice>
+            ) : (
+              serverDisqualified.length > 0 && (
+                <p className="text-sm text-medium">
+                  Disqualified by the server: {serverDisqualified.map((r) => r.acDriverName).join(", ")}
+                </p>
+              )
             )}
             {penaltyModeError && <Notice kind="error">{penaltyModeError}</Notice>}
           </div>
