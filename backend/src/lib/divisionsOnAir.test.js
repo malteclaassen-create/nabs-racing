@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isRaceDay, sameCircuit, division2OnAir } from "./divisions.js";
+import { isRaceDay, sameCircuit, division2OnAir, fieldCar, sameCar, sameSetup } from "./divisions.js";
 
 // The Live page calls the two servers "Division 1" and "Division 2" only while
 // Division 2 is racing: race day, and the same circuit on both servers. The
@@ -55,8 +55,36 @@ describe("sameCircuit", () => {
   });
 });
 
+const field = (...cars) => cars.map((carModel) => ({ carModel }));
+const F1 = field("rss_formula_hybrid_2023", "rss_formula_hybrid_2023");
+
+describe("fieldCar and sameCar", () => {
+  it("takes the car most of the field is in, leaving the safety car out", () => {
+    expect(fieldCar([...field("f1_2023", "f1_2023", "f1_2007"), { carModel: "sc", isSafetyCar: true }])).toBe("f1_2023");
+  });
+
+  it("has no car without drivers", () => {
+    expect(fieldCar([])).toBe(null);
+    expect(sameCar([], [])).toBe(false);
+    expect(sameCar(F1, [])).toBe(false);
+  });
+
+  it("compares the cars of both fields", () => {
+    expect(sameCar(F1, field("RSS_Formula_Hybrid_2023"))).toBe(true);
+    expect(sameCar(F1, field("f1_2007"))).toBe(false);
+  });
+
+  it("wants the circuit and the car to match", () => {
+    const suzuka = { track: "suzuka" };
+    expect(sameSetup({ track: suzuka, entries: F1 }, { track: suzuka, entries: F1 })).toBe(true);
+    expect(sameSetup({ track: suzuka, entries: F1 }, { track: suzuka, entries: field("f1_2007") })).toBe(false);
+    expect(sameSetup({ track: suzuka, entries: F1 }, { track: { track: "monza" }, entries: F1 })).toBe(false);
+  });
+});
+
 describe("division2OnAir", () => {
   const HOCKENHEIM = { track: "nabs_hockenheim_2026", layout: "" };
+  const cars = { mainCars: F1, otherCars: F1 };
   // Answers like the database would: only rounds inside the asked window.
   const fakePrisma = (races, seen = {}) => ({
     race: {
@@ -73,8 +101,23 @@ describe("division2OnAir", () => {
 
   it("is on when it is race day and both servers run the same circuit", async () => {
     expect(
-      await division2OnAir(fakePrisma([FRIDAY]), "s1", { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, now: raceNight })
+      await division2OnAir(fakePrisma([FRIDAY]), "s1", { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, ...cars, now: raceNight })
     ).toBe(true);
+  });
+
+  it("is off on race day while the second server runs another car", async () => {
+    expect(
+      await division2OnAir(fakePrisma([FRIDAY]), "s1", {
+        mainTrack: HOCKENHEIM,
+        otherTrack: HOCKENHEIM,
+        mainCars: F1,
+        otherCars: field("f1_2007"),
+        now: raceNight,
+      })
+    ).toBe(false);
+    expect(
+      await division2OnAir(fakePrisma([FRIDAY]), "s1", { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, mainCars: F1, otherCars: [], now: raceNight })
+    ).toBe(false);
   });
 
   it("is off in the week, with both servers practising on next Friday's circuit", async () => {
@@ -98,7 +141,7 @@ describe("division2OnAir", () => {
 
   it("only looks at the season's own rounds", async () => {
     const seen = {};
-    await division2OnAir(fakePrisma([FRIDAY], seen), "s1", { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, now: raceNight });
+    await division2OnAir(fakePrisma([FRIDAY], seen), "s1", { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, ...cars, now: raceNight });
     expect(seen.where.seasonId).toBe("s1");
     // Training sessions, special events and Division 2's own hidden row of a
     // round all carry this flag, so none of them makes a race day.
@@ -106,10 +149,10 @@ describe("division2OnAir", () => {
   });
 
   it("is off rather than broken without a season or a database", async () => {
-    expect(await division2OnAir(fakePrisma([FRIDAY]), null, { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, now: raceNight })).toBe(
+    expect(await division2OnAir(fakePrisma([FRIDAY]), null, { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, ...cars, now: raceNight })).toBe(
       false
     );
     const broken = { race: { findMany: async () => { throw new Error("down"); } } };
-    expect(await division2OnAir(broken, "s1", { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, now: raceNight })).toBe(false);
+    expect(await division2OnAir(broken, "s1", { mainTrack: HOCKENHEIM, otherTrack: HOCKENHEIM, ...cars, now: raceNight })).toBe(false);
   });
 });

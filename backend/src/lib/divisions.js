@@ -176,8 +176,9 @@ export async function seasonHasDivision2(prisma, seasonId) {
 //
 //   1. it is race day: a championship round of the season is on today
 //      (German time, like every other "today" of the league), and
-//   2. both servers have the same circuit loaded, which is what the second
-//      field racing the same round looks like from here.
+//   2. both servers have the same circuit loaded and their drivers are in the
+//      same car, which is what the second field racing the same round looks
+//      like from here.
 //
 // Outside of that the page goes back to what the series' own assignment says
 // (lib/liveServers.js), and nobody is sent to the second server by default.
@@ -210,9 +211,39 @@ export function sameCircuit(a, b) {
   return !!one && one === trackFolder(b);
 }
 
+// The car a server's field is driving, by its AC folder, read off the board's
+// entries (the server's status names no car of its own, only the drivers'
+// cars do). The most common one wins, so a stray old lap on another car or a
+// safety car does not decide it. Null while nobody has been on the server.
+export function fieldCar(entries) {
+  const counts = new Map();
+  for (const e of entries || []) {
+    if (e?.isSafetyCar) continue;
+    const car = String(e?.carModel || "").trim().toLowerCase();
+    if (car) counts.set(car, (counts.get(car) || 0) + 1);
+  }
+  let best = null;
+  for (const [car, n] of counts) if (!best || n > best[1]) best = [car, n];
+  return best ? best[0] : null;
+}
+
+// Same car on both boards. Never true while either has nobody to say which.
+export function sameCar(a, b) {
+  const one = fieldCar(a);
+  return !!one && one === fieldCar(b);
+}
+
+// Same circuit AND same car: what two servers set up for the same race look
+// like. Only then does the Live page offer both of them.
+export function sameSetup(a, b) {
+  return sameCircuit(a?.track, b?.track) && sameCar(a?.entries, b?.entries);
+}
+
 // `mainTrack` and `otherTrack` are what the two servers have loaded.
-export async function division2OnAir(prisma, seasonId, { mainTrack, otherTrack, now = new Date() } = {}) {
-  if (!seasonId || !sameCircuit(mainTrack, otherTrack)) return false;
+// `mainCars` and `otherCars` are the two boards' entries, for the car: the
+// switch waits until both servers run the same car as well as the same circuit.
+export async function division2OnAir(prisma, seasonId, { mainTrack, otherTrack, mainCars, otherCars, now = new Date() } = {}) {
+  if (!seasonId || !sameSetup({ track: mainTrack, entries: mainCars }, { track: otherTrack, entries: otherCars })) return false;
   try {
     const at = new Date(now).getTime();
     // Division 2's own row of a round is a hidden special event (see the top
