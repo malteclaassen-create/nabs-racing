@@ -3713,20 +3713,14 @@ export default function Live() {
       })
       .catch(() => {});
   }, [d2Key, serverKey, setServer]);
-  // And back again when that race is over and the switch goes with it (a
-  // series that shows one board only): somebody still on Division 2's board
-  // would otherwise sit on the second server with no button to leave it.
-  // Where the switch stays, as the plain two servers, they can do that by hand.
-  const lastD2Key = useRef(null);
+  // And back again when the switch goes away (that race is over, or the second
+  // server no longer runs the same circuit and car): somebody still on the
+  // second server's board would otherwise sit there with no button to leave it.
+  // `serverKey` is only ever set through the switch, so with no switch any
+  // board but the series' own is one the viewer cannot get out of.
   useEffect(() => {
-    if (d2Key) {
-      lastD2Key.current = d2Key;
-      return;
-    }
-    const was = lastD2Key.current;
-    lastD2Key.current = null;
-    if (was && !liveServers && serverKey === was) setServer(null);
-  }, [d2Key, liveServers, serverKey, setServer]);
+    if (!liveServers && serverKey) setServer(null);
+  }, [liveServers, serverKey, setServer]);
   const { shown: board, gap } = useHeldBoard(feed);
   const { data: teams } = useApi(useCallback(() => api.teams(), []));
   // The division marks are for practice only: there both fields share one
