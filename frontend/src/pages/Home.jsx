@@ -1649,20 +1649,18 @@ export default function Home() {
       )}
 
       {/* ===================== POINTS PROGRESSION ===================== */}
-      {/* Hidden on phones ON PURPOSE (the dense line charts don't read well
-          there); shown from md up. This is a deliberate call, not an oversight —
-          making the chart fit a narrow screen was tried and reverted, so please
-          leave the breakpoint alone. Skipped entirely for archived seasons with
-          no per-race data. */}
+      {/* On phones too, since 2026-12-18 (asked for by the league): the chart
+          has a narrow layout of its own (components/PointsChart.jsx). Skipped
+          entirely for archived seasons with no per-race data. */}
       {completedNumbers.length > 0 && (
         <>
-          <section className="reveal hidden md:block">
+          <section className="reveal">
             <Heading index="04" eyebrow="Points Progression" title={hasT2 ? "Tier 1" : "Constructors"} to="/constructors" />
             <PointsChart standings={t1.data?.standings || []} completed={completedNumbers} allRounds={t1.data?.raceNumbers || []} dropWorst={t1.data?.dropWorst} dropMode={t1.data?.dropMode} teamDropWorst={t1.data?.teamDropWorst} />
           </section>
 
           {hasT2 && (
-            <section className="reveal hidden md:block">
+            <section className="reveal">
               <Heading index="05" eyebrow="Points Progression" title="Tier 2" to="/constructors" />
               <PointsChart standings={t2.data?.standings || []} completed={completedNumbers} allRounds={t2.data?.raceNumbers || []} dropWorst={t2.data?.dropWorst} dropMode={t2.data?.dropMode} teamDropWorst={t2.data?.teamDropWorst} />
             </section>
