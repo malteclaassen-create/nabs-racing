@@ -52,7 +52,7 @@ import { liveCentreLine, liveTrackRoad } from "./lib/trackMaps.js";
 import { startMemoryLog } from "./services/memoryDiagnostics.js";
 import { serverKeyForSeries, serverConfigForSeries, resolveServerKey, LIVE_SERVERS } from "./lib/liveServers.js";
 import {
-  seasonHasDivision2, readDivision2Drivers, readReserveDrivers, filledDivision1Seats, division2OnAir,
+  seasonHasDivision2, readDivision2Drivers, readReserveDrivers, filledDivision1Seats, division2OnAir, sameSetup,
 } from "./lib/divisions.js";
 import { getLinkedDriverIds } from "./lib/persons.js";
 import { resolveSeasonId as resolveSeasonForLive } from "./services/seasonService.js";
@@ -319,14 +319,24 @@ app.get("/api/live/servers", async (req, res) => {
     // somebody else's race. The rest of the week the second server is a
     // practice server again and the series' own assignment decides, as it did
     // before Division 2 existed.
+    const setupOf = (key) => ({ track: getTrackIds(key), entries: getBoard(key).entries });
     const onAir = div2Key
-      ? await division2OnAir(prisma, seasonId, { mainTrack: getTrackIds(defaultKey), otherTrack: getTrackIds(div2Key) })
+      ? await division2OnAir(prisma, seasonId, {
+          mainTrack: getTrackIds(defaultKey),
+          otherTrack: getTrackIds(div2Key),
+          mainCars: getBoard(defaultKey).entries,
+          otherCars: getBoard(div2Key).entries,
+        })
       : false;
+    // Outside of that, a second server only shows up beside the series' own
+    // when it runs the same circuit with the same car. Anything else on it is
+    // not this league's session, and the page stays on one board.
+    const main = setupOf(defaultKey);
     const shown = onAir
       ? [LIVE_SERVERS.find((srv) => srv.key === defaultKey), LIVE_SERVERS.find((srv) => srv.key === div2Key)].filter(Boolean)
       : only
         ? LIVE_SERVERS.filter((srv) => srv.key === defaultKey)
-        : LIVE_SERVERS;
+        : LIVE_SERVERS.filter((srv) => srv.key === defaultKey || sameSetup(main, setupOf(srv.key)));
     res.json({
       defaultKey,
       division2Key: div2Key,

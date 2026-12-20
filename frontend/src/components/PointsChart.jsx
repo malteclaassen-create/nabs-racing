@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-// The home page shows the whole field and keeps that version off phones (its
-// call sites wrap it in `hidden md:block`): a dozen equal lines do not read at
-// that width. A team page instead passes `highlight`: that team's line is drawn
-// bold with its name and total at the end, the rest of its tier stays behind it
-// as faint context. One line to follow reads fine on a phone. At every width
+// The home page shows the whole field, on phones too. A dozen equal lines are
+// hard to read at that width, so a narrow card works differently: the chart is
+// taller, a tap on it reads out that round in a list UNDER the chart (an
+// overlay would cover the lines it describes), and the legend is a ranked
+// two-column list where a tap follows one team. A team page instead passes
+// `highlight`: that team's line is drawn bold with its name and total at the
+// end, the rest of its tier stays behind it as faint context. At every width
 // the viewBox is as wide as the card itself, so the axis type keeps its real
 // size and the chart its height instead of both scaling with the drawing.
 
@@ -82,7 +84,7 @@ export default function PointsChart({ standings = [], completed = [], allRounds 
   // across a desktop). Before the first measurement the old fixed box is used.
   const compact = boxW != null && boxW < 560;
   const W = boxW != null ? Math.max(260, boxW) : 820;
-  const H = compact ? 260 : boxW != null ? 320 : 360;
+  const H = compact ? 300 : boxW != null ? 320 : 360;
   const padL = compact ? 38 : 46, padR = compact ? 10 : 16, padT = 20, padB = compact ? 30 : 36;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
@@ -103,14 +105,28 @@ export default function PointsChart({ standings = [], completed = [], allRounds 
   const activeSeries = active ? series.find((s) => s.teamId === active) : null;
   const AXIS = { fill: "var(--c-text3)", fontFamily: "JetBrains Mono, monospace", fontSize: 11, fontWeight: 600 };
 
-  function onMove(e) {
+  function roundAt(e) {
     const svg = svgRef.current;
-    if (!svg) return;
+    if (!svg) return null;
     const r = svg.getBoundingClientRect();
     const vbX = ((e.clientX - r.left) / r.width) * W;
     let idx = Math.round(((vbX - padL) / plotW) * N);
     idx = Math.max(0, Math.min(N, idx));
-    setHover({ idx, x: (xFor(idx) / W) * r.width, w: r.width });
+    return { idx, x: (xFor(idx) / W) * r.width, w: r.width };
+  }
+  function onMove(e) {
+    // A finger has no hover: on touch the round is chosen by a tap (onTap).
+    if (e.pointerType === "touch") return;
+    const at = roundAt(e);
+    if (at) setHover(at);
+  }
+  // A tap picks the round under the finger and keeps it, a second tap on the
+  // same round lets it go. The page still scrolls: only a tap counts.
+  function onTap(e) {
+    if (e.pointerType && e.pointerType !== "touch" && !compact) return;
+    const at = roundAt(e);
+    if (!at) return;
+    setHover((h) => (h && h.idx === at.idx ? null : at));
   }
 
   // Tooltip rows for the hovered round.
@@ -212,7 +228,7 @@ export default function PointsChart({ standings = [], completed = [], allRounds 
                 d={d}
                 fill="none"
                 stroke={s.color}
-                strokeWidth={on ? 4 : resting ? 1.75 : isLeader ? 3 : 2}
+                strokeWidth={on ? 4 : resting ? 1.75 : isLeader ? (compact ? 2.5 : 3) : compact ? 1.5 : 2}
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 opacity={dim ? dimOpacity : on ? 1 : isLeader ? 1 : 0.85}
@@ -278,8 +294,9 @@ export default function PointsChart({ standings = [], completed = [], allRounds 
             width={plotW}
             height={plotH}
             fill="transparent"
-            onMouseMove={onMove}
-            onMouseLeave={() => setHover(null)}
+            onPointerMove={onMove}
+            onPointerLeave={(e) => e.pointerType !== "touch" && setHover(null)}
+            onClick={onTap}
             style={{ cursor: "crosshair" }}
           />
         </svg>
@@ -290,7 +307,7 @@ export default function PointsChart({ standings = [], completed = [], allRounds 
             won — it ends on `transform: none`, which threw away the centring
             for good, so the box hung its full width to the RIGHT of the guide
             line and out over the edge of the card. */}
-        {tip && (
+        {tip && !compact && (
           <div
             className="pointer-events-none absolute top-1 z-10 -translate-x-1/2"
             style={{ left: tip.left }}
@@ -318,9 +335,38 @@ export default function PointsChart({ standings = [], completed = [], allRounds 
         )}
       </div>
 
-      {/* legend — hover to highlight, click to pin */}
-      <div className="mt-4 flex flex-wrap gap-x-2 gap-y-1.5 border-t border-border pt-4">
-        {series.map((s) => {
+      {/* Phones: the tapped round, read out under the chart in the same order
+          as the table, two columns so a full tier fits without scrolling. */}
+      {compact && (
+        <div className="mt-2 rounded-lg border border-border bg-surface2/40 px-3 py-2">
+          {tip ? (
+            <>
+              <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] font-bold uppercase tracking-wider text-light">
+                <span>{tip.label}</span>
+                <button type="button" onClick={() => setHover(null)} className="-my-1 -mr-1 rounded px-1.5 py-1 text-light hover:text-dark" aria-label="Close">
+                  ✕
+                </button>
+              </div>
+              <div className={tip.rows.length > 1 ? "grid grid-cols-2 gap-x-3 gap-y-1" : ""}>
+                {tip.rows.map((r) => (
+                  <div key={r.teamId} className="flex min-w-0 items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: r.color }} />
+                    <span className="min-w-0 truncate font-display text-[11px] font-bold uppercase tracking-tight text-dark">{r.name}</span>
+                    <span className="ml-auto font-mono text-[11px] font-bold tabular-nums text-dark">{r.cum}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="font-mono text-[10px] uppercase tracking-wider text-light">Tap the chart for a round, or a team below to follow it</p>
+          )}
+        </div>
+      )}
+
+      {/* legend — hover to highlight, click to pin. On a phone a ranked
+          two-column list, so each team's place and total line up. */}
+      <div className={`mt-4 border-t border-border pt-4 ${compact ? "grid grid-cols-2 gap-x-1 gap-y-0.5" : "flex flex-wrap gap-x-2 gap-y-1.5"}`}>
+        {series.map((s, i) => {
           const on = active === s.teamId;
           const dim = active && !on && !resting;
           return (
@@ -330,15 +376,16 @@ export default function PointsChart({ standings = [], completed = [], allRounds 
               onMouseEnter={() => setFocus(s.teamId)}
               onMouseLeave={() => setFocus(null)}
               onClick={() => setPinned((p) => (p === s.teamId ? null : s.teamId))}
-              className={`flex items-center gap-2 rounded-md px-2 py-1 transition ${
+              className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition ${
                 on ? "bg-surface2 ring-1 ring-border" : "hover:bg-surface2"
               } ${dim ? "opacity-40" : ""}`}
             >
-              <span className="h-2.5 w-4 rounded-sm" style={{ backgroundColor: s.color }} />
-              <span className={`font-display text-[13px] uppercase tracking-tight ${resting && !on ? "font-semibold text-medium" : "font-bold text-dark"}`}>
+              {compact && <span className="w-4 shrink-0 font-mono text-[10px] tabular-nums text-light">{i + 1}</span>}
+              <span className={`h-2.5 shrink-0 rounded-sm ${compact ? "w-2.5" : "w-4"}`} style={{ backgroundColor: s.color }} />
+              <span className={`${compact ? "min-w-0 truncate" : ""} font-display text-[13px] uppercase tracking-tight ${resting && !on ? "font-semibold text-medium" : "font-bold text-dark"}`}>
                 {s.name}
               </span>
-              <span className={`font-mono text-xs ${resting && on ? "font-bold text-dark" : "text-light"}`}>{s.total}</span>
+              <span className={`${compact ? "ml-auto" : ""} font-mono text-xs ${resting && on ? "font-bold text-dark" : "text-light"}`}>{s.total}</span>
             </button>
           );
         })}
