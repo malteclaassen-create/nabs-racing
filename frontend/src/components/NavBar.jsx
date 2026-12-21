@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useSeries, useSeriesPath } from "../context/SeriesContext.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { useTransfersVisible } from "../hooks/useTransfersVisible.js";
+import { useGamesVisible } from "../hooks/useGamesVisible.js";
 import { useEventRace } from "../hooks/useEventRace.js";
 import { useMyEventEntry } from "../hooks/useMyEventEntry.js";
 import { useVisiblePoll } from "../hooks/useVisiblePoll.js";
@@ -29,7 +30,7 @@ import { useMenuPagePreview, useStandingsPreview } from "../hooks/useStandingsPr
 import { StandingsPreviewPanel } from "./StandingsPreview.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import { Check, ChevronRight } from "lucide-react";
-import { ArrowDownUp, CalendarCheck, CircleHelp, FileText, FlagCheckered as Flag, House, Mail, MessageSquare, Radio, TriangleAlert, Trophy, User, Users, Newspaper } from "./icons/filled.jsx";
+import { ArrowDownUp, CalendarCheck, CircleHelp, FileText, FlagCheckered as Flag, House, Mail, MessageSquare, Radio, TriangleAlert, Trophy, User, Users, Newspaper, Grid } from "./icons/filled.jsx";
 
 // The token count, sitting against the profile chip. Only there while the trial
 // is switched on (the hook returns null otherwise) and only for a signed-in
@@ -325,6 +326,7 @@ function navLinks(p) {
     { to: p("/season-signup"), label: "Sign-up" },
     { to: p("/live"), label: "Live", tour: "nav-live" },
     { to: "/news", label: "News" },
+    { to: "/games", label: "Games" },
     { to: "/downloads", label: "Race Info" },
   ];
 }
@@ -962,6 +964,8 @@ export default function NavBar() {
   // no threads to read (there is no account for an answer to land in).
   const { isLoggedIn } = useAuth();
   const transfersVisible = useTransfersVisible();
+  // The games page is not public yet (hooks/useGamesVisible.js).
+  const gamesVisible = useGamesVisible();
   // …and neither has a member who has never written one. "Your messages" only
   // earns its row once there is a message in it, otherwise it is a row that
   // leads to an empty page.
@@ -1136,7 +1140,10 @@ export default function NavBar() {
   const links = isEvent
     ? [...eventNavLinks(seriesPath, eventRace, eventPhase, eventSignedUp, serverUp), ...eventReport]
     : navLinks(seriesPath).filter(
-        (l) => (l.label !== "Attendance" || attendanceOpen) && (l.label !== "Sign-up" || seasonSignupOpen)
+        (l) =>
+          (l.label !== "Attendance" || attendanceOpen) &&
+          (l.label !== "Sign-up" || seasonSignupOpen) &&
+          (l.label !== "Games" || gamesVisible)
       );
   // Reserve drivers only, and only until they have looked or applied.
   const seats = useReserveSeats();
@@ -1524,6 +1531,7 @@ export default function NavBar() {
                   }
                 />
                 {!isEvent && <SheetTile to="/news" Icon={Newspaper} label="News" hint="Race reports & stories" />}
+                {!isEvent && gamesVisible && <SheetTile to="/games" Icon={Grid} label="Games" hint="Daily puzzles & 1v1 duels" />}
                 <SheetTile to="/downloads" Icon={FileText} label="Race Info" hint="Rules & downloads" />
                 <SheetTile to="/help" Icon={CircleHelp} label="Help" hint="Checksums, kicks, sign-up" />
                 {/* The phone's way to the feedback panel: the floating button in

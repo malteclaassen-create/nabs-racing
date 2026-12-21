@@ -522,6 +522,17 @@ function constructorStandings(tier, season, upTo, drops) {
 }
 
 export const api = {
+  // The games page (backend lib/games). userAuth so a signed-in member's go is
+  // kept and named on the board; everything works signed out too.
+  games: () => request("/games", { userAuth: true }),
+  gamePlay: (game, key, moves = []) => request(`/games/${game}/play`, { method: "POST", body: { key, moves }, userAuth: true }),
+  gameBoard: (game) => request(`/games/${game}/board`, { userAuth: true }),
+  gameDuels: () => request("/games/duels", { userAuth: true }),
+  gameDuel: (id) => request(`/games/duels/${encodeURIComponent(id)}`, { userAuth: true }),
+  createGameDuel: (game) => request("/games/duels", { method: "POST", body: { game }, userAuth: true }),
+  joinGameDuel: (id) => request(`/games/duels/${encodeURIComponent(id)}/join`, { method: "POST", userAuth: true }),
+  rematchGameDuel: (id) => request(`/games/duels/${encodeURIComponent(id)}/rematch`, { method: "POST", userAuth: true }),
+  cancelGameDuel: (id) => request(`/games/duels/${encodeURIComponent(id)}`, { method: "DELETE", userAuth: true }),
   // public (season-scoped reads honour the selected season)
   // Season-scoped reads default to the selected season; pass an explicit season
   // number to target a specific one (the Welcome page pins the active season).

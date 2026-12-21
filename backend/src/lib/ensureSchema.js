@@ -17,6 +17,7 @@ import { ensureNewsReactionTables } from "./newsReactions.js";
 import { ensureSeasonAwardTable } from "./seasonAwards.js";
 import { ensureWrappedViewTable } from "./wrappedViews.js";
 import { ensureTeamSignupTable } from "./teamSignups.js";
+import { ensureGameTables } from "./games/store.js";
 
 // Add a column only if it isn't already there (SQLite has no
 // ADD COLUMN IF NOT EXISTS). `def` is everything after the name, e.g. "INTEGER".
@@ -979,6 +980,9 @@ export async function ensureAppSchema(prisma) {
   await ensureNewsCommentTable(prisma);
   // ...the reactions on both, and who has seen an article (lib/newsReactions.js).
   await ensureNewsReactionTables(prisma);
+  // The games page: daily puzzles, who played them, duels (lib/games/store.js,
+  // migration games).
+  await ensureGameTables(prisma);
   // The awards the league hands out per season (lib/seasonAwards.js,
   // migration season_awards).
   await ensureSeasonAwardTable(prisma);

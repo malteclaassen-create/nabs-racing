@@ -496,6 +496,20 @@ export async function buildPageMeta(prisma, pathname, query = {}) {
           "Checksum failed, kicked from the server, Real Penalty, signing up and stewarding: the common problems and what to do about each.",
       };
     }
+    // The games page (pages/Games.jsx). A duel link is what gets pasted into
+    // Discord, so it says what it is.
+    if (parts[0] === "games") {
+      if (parts[1] === "duel") {
+        return {
+          title: `1v1 duel · ${SITE}`,
+          description: "You have been challenged. Same puzzle for both of you, more points wins.",
+        };
+      }
+      return {
+        title: `Games · ${SITE}`,
+        description: "Wordle, NABS trivia, guess the track, guess the driver, higher or lower and start lights. A new puzzle every day, a leaderboard, and 1v1 duels.",
+      };
+    }
     // /career/<handle>: a person, not a season.
     if (parts[0] === "career" && parts[1]) return await careerMeta(prisma, decodeURIComponent(parts[1]));
     if (parts[0] !== "s" || !parts[1]) return null;
