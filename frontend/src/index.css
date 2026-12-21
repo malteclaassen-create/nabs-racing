@@ -3402,3 +3402,81 @@ html.in-android-app #root:has(> [data-crawl])::before {
   z-index: 100;
   background: #080d18 url("/logo-dark.png") center / 160px no-repeat;
 }
+
+/* --- Winter: frost on the menu bar --------------------------------------- */
+/* Only while <html> has .winter (1 Dec to 6 Jan, unless switched off in
+   Settings; see hooks/useWinter.js). Ice crystals creep in from both top
+   corners of the bar and a cold sheen runs along its top edge. Drawn once,
+   no animation, so Lite and reduced motion keep it as it is. */
+.nav-frost { display: none; }
+html.winter .nav-frost {
+  display: block;
+  background: linear-gradient(to bottom, rgb(186 230 253 / 0.10), transparent 55%);
+}
+html.winter .nav-frost::before,
+html.winter .nav-frost::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: min(420px, 45vw);
+  height: 100%;
+  background:
+    url(/winter-frost.svg) left top / 420px 84px no-repeat,
+    radial-gradient(ellipse 100% 90% at left top, rgb(186 230 253 / 0.16), transparent 70%);
+  -webkit-mask-image: linear-gradient(to right, #000 30%, transparent);
+  mask-image: linear-gradient(to right, #000 30%, transparent);
+}
+/* Phones: the bar is narrow and full of buttons, so the frost keeps to the
+   very corners, drawn smaller. */
+@media (max-width: 639px) {
+  html.winter .nav-frost::before,
+  html.winter .nav-frost::after {
+    width: 30vw;
+    background-size: 260px 52px, auto;
+  }
+}
+html.winter .nav-frost::before { left: 0; }
+/* The frost creeps in from the corner when the page opens (and when the
+   switch in Settings turns it back on), then a crystal glints now and then. */
+html.winter .nav-frost::before,
+html.winter .nav-frost::after {
+  animation: frost-in 1.8s var(--e-out, ease-out) both;
+}
+@keyframes frost-in {
+  from { clip-path: circle(0 at 0 0); opacity: 0; }
+  to { clip-path: circle(150% at 0 0); opacity: 1; }
+}
+.nav-frost-glint {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  margin: -6px 0 0 -6px;
+  opacity: 0;
+  background:
+    radial-gradient(circle, #fff 0 1px, rgb(224 242 254 / 0.5) 1.5px, transparent 3.5px),
+    linear-gradient(90deg, transparent 44%, rgb(255 255 255 / 0.9) 50%, transparent 56%),
+    linear-gradient(0deg, transparent 44%, rgb(255 255 255 / 0.9) 50%, transparent 56%);
+  animation: frost-glint 8s ease-in-out infinite;
+}
+.nav-frost-glint[style*="right"] { margin: -6px -6px 0 0; }
+@keyframes frost-glint {
+  0%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  6% { opacity: 1; transform: scale(1) rotate(45deg); }
+  12% { opacity: 0; transform: scale(0.2) rotate(90deg); }
+}
+html:not(.dark) .nav-frost-glint { filter: brightness(0.55) sepia(1) hue-rotate(170deg) saturate(2.5); }
+@media (prefers-reduced-motion: reduce) {
+  html.winter .nav-frost::before,
+  html.winter .nav-frost::after { animation: none; }
+  .nav-frost-glint { display: none; }
+}
+.fx-lite.winter .nav-frost::before,
+.fx-lite.winter .nav-frost::after { animation: none; }
+.fx-lite .nav-frost-glint { display: none; }
+html.winter .nav-frost::after { right: 0; transform: scaleX(-1); }
+/* On light the white crystals need a colder, darker tone to show at all. */
+html.winter:not(.dark) .nav-frost::before,
+html.winter:not(.dark) .nav-frost::after {
+  filter: brightness(0.55) sepia(1) hue-rotate(170deg) saturate(2.5);
+  opacity: 0.55;
+}

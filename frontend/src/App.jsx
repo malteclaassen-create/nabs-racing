@@ -17,6 +17,7 @@ import SocialLinks, { useSocial, SocialIcon } from "./components/SocialLinks.jsx
 import { useAuth } from "./hooks/useAuth.js";
 import PreviewToggle from "./components/PreviewToggle.jsx";
 import ScrollBar from "./components/ScrollBar.jsx";
+import Snowfall from "./components/Snowfall.jsx";
 import FeedbackWidget from "./components/FeedbackWidget.jsx";
 import UpdateBanner from "./components/UpdateBanner.jsx";
 import AndroidAppNotice from "./components/AndroidAppNotice.jsx";
@@ -551,6 +552,9 @@ function SeriesScopedApp() {
         </div>
         <PreviewToggle />
         <ScrollBar />
+        {/* Snow in the winter weeks, 1 December to 6 January. Never on the live
+            page, and off with Lite, reduced motion or the switch in Settings. */}
+        <Snowfall />
         {/* Bug reports & feature wishes. Its own floating button on desktop
             (bottom right); on phones it has no button of its own and is opened
             from the "Feedback" row in the burger menu. */}
