@@ -1,23 +1,25 @@
 // The pictures the snow is drawn with (see Snowfall.jsx). Each is painted once
-// onto a small off-screen canvas when the snow starts, then stamped for every
-// flake on every frame, which is far cheaper than drawing gradients and
-// crystal arms over and over.
+// onto a small off-screen canvas, then stamped for every flake on every frame,
+// which is far cheaper than drawing gradients and crystal arms over and over.
+//
+// Painted at the size they are shown, in screen pixels, not shrunk from one
+// big picture: shrinking a 64 px picture to a 2 px flake makes its brightness
+// jump by up to three quarters from one frame to the next as it moves, and the
+// far flakes flickered on ordinary (1x) screens.
 //
 //   soft    a round flake with a soft edge, for far and middle flakes
 //   bokeh   a big out-of-focus blur, for the few that pass right in front
 //   crystal a six-armed snow crystal, for the near flakes; a few designs
 
-const SIZE = 64;
-
-function canvas() {
+function canvas(SIZE) {
   const c = document.createElement("canvas");
   c.width = SIZE;
   c.height = SIZE;
   return c;
 }
 
-export function softSprite(rgb) {
-  const c = canvas();
+export function softSprite(rgb, SIZE) {
+  const c = canvas(SIZE);
   const g = c.getContext("2d");
   const grad = g.createRadialGradient(SIZE / 2, SIZE / 2, 0, SIZE / 2, SIZE / 2, SIZE / 2);
   grad.addColorStop(0, `rgba(${rgb}, 1)`);
@@ -29,8 +31,8 @@ export function softSprite(rgb) {
   return c;
 }
 
-export function bokehSprite(rgb) {
-  const c = canvas();
+export function bokehSprite(rgb, SIZE) {
+  const c = canvas(SIZE);
   const g = c.getContext("2d");
   const grad = g.createRadialGradient(SIZE / 2, SIZE / 2, 0, SIZE / 2, SIZE / 2, SIZE / 2);
   grad.addColorStop(0, `rgba(${rgb}, 0.7)`);
@@ -46,8 +48,10 @@ export function bokehSprite(rgb) {
 // short side branches, ferny ones with many, or stubby ones with a wide
 // middle. Real flakes are all different, but at a few pixels across three
 // designs turned every which way are plenty.
-export function crystalSprite(rgb, design = 0) {
-  const c = canvas();
+// Painted at twice the size it is shown: it turns every frame, and a picture
+// turned and halved stays clean where one turned at its own size goes soft.
+export function crystalSprite(rgb, design, SIZE) {
+  const c = canvas(SIZE);
   const g = c.getContext("2d");
   const mid = SIZE / 2;
   const arm = SIZE * 0.42;
@@ -56,7 +60,7 @@ export function crystalSprite(rgb, design = 0) {
   g.fillStyle = `rgba(${rgb}, 0.9)`;
   g.lineCap = "round";
   g.shadowColor = `rgba(${rgb}, 0.8)`;
-  g.shadowBlur = 3;
+  g.shadowBlur = Math.max(0.5, SIZE / 21);
 
   const branches = [
     [[0.45, 0.28], [0.72, 0.18]], // plate: two pairs, short

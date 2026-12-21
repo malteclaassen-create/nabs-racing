@@ -41,7 +41,7 @@ function makeFlake(width, height, anywhere) {
   const roll = Math.random();
   const f =
     roll < 0.55
-      ? { kind: "soft", depth: between(0, 0.3), size: between(2, 4), alpha: between(0.45, 0.7), fall: between(14, 24), sway: between(4, 10) }
+      ? { kind: "soft", depth: between(0, 0.3), size: between(3, 4.5), alpha: between(0.45, 0.7), fall: between(14, 24), sway: between(4, 10) }
       : roll < 0.86
         ? { kind: "soft", depth: between(0.3, 0.7), size: between(4, 7), alpha: between(0.6, 0.85), fall: between(24, 40), sway: between(8, 16) }
         : roll < 0.97
@@ -82,10 +82,17 @@ export default function Snowfall() {
     // White on the dark theme; a soft blue-grey on light, where white vanishes.
     const tint = theme === "dark" ? "255, 255, 255" : "148, 163, 184";
     const fade = theme === "dark" ? 1 : 0.8;
-    const sprites = {
-      soft: softSprite(tint),
-      bokeh: bokehSprite(tint),
-      crystal: [0, 1, 2].map((d) => crystalSprite(tint, d)),
+    // Flake pictures by kind and size in screen pixels, painted the first time
+    // a flake of that size shows up (see snowSprites.js for why per size).
+    const sprites = new Map();
+    const sprite = (kind, px, design = 0) => {
+      const key = `${kind}${design}:${px}`;
+      let pic = sprites.get(key);
+      if (!pic) {
+        pic = kind === "crystal" ? crystalSprite(tint, design, px) : kind === "bokeh" ? bokehSprite(tint, px) : softSprite(tint, px);
+        sprites.set(key, pic);
+      }
+      return pic;
     };
     let dpr = 1;
     let width = 0;
@@ -189,13 +196,16 @@ export default function Snowfall() {
           const c = Math.cos(f.angle);
           const sn = Math.sin(f.angle);
           const squash = 0.55 + 0.45 * Math.abs(Math.cos(f.tumble));
-          const k = f.size / 64;
-          // rotate, then squash along one axis as it tips: one transform, no save/restore
-          ctx.setTransform(dpr * c * k, dpr * sn * k, -dpr * sn * k * squash, dpr * c * k * squash, dpr * f.x, dpr * f.y);
-          ctx.drawImage(sprites.crystal[f.design], -32, -32);
+          const px = 2 * Math.max(4, Math.round(f.size * dpr)); // painted at twice its size
+          // Turn it, then squash it along one axis as it tips: one transform.
+          ctx.setTransform(c * 0.5, sn * 0.5, -sn * 0.5 * squash, c * 0.5 * squash, dpr * f.x, dpr * f.y);
+          ctx.drawImage(sprite("crystal", px, f.design), -px / 2, -px / 2);
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         } else {
-          ctx.drawImage(sprites[f.kind], f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+          // Drawn at exactly the size it was painted: no shrinking, no flicker.
+          const px = Math.max(2, Math.round(f.size * dpr));
+          const s = px / dpr;
+          ctx.drawImage(sprite(f.kind, px), f.x - s / 2, f.y - s / 2, s, s);
         }
       }
       ctx.globalAlpha = 1;
