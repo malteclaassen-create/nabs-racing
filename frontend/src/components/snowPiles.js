@@ -83,12 +83,13 @@ function layer(position) {
     position,
     left: "0",
     top: "0",
-    // As wide as the page and cut off at its sides: snow must never stick out
-    // past the screen's edge, or a phone makes the page wider and zooms out.
-    width: "100%",
+    // No size of its own, and nothing cut off: Safari on the iPhone clips
+    // both ways when only the sides are set to clip, which hid all the snow.
+    // Snow that would stick out past the screen's side (and make a phone
+    // widen the page) is kept off in measure() and track() instead.
+    width: "0",
     height: "0",
-    overflowX: "clip",
-    overflowY: "visible",
+    overflow: "visible",
     pointerEvents: "none",
     zIndex: "20", // like the falling snow: under the menu bar and every dialog
   });
