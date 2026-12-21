@@ -202,6 +202,7 @@ export default function Snowfall() {
 
       ctx.clearRect(0, 0, width, height);
       const scrollNow = window.scrollY;
+      piles.track(scrollNow, height);
       piles.settle();
       piles.drawChunks(ctx, dt, height, stamp);
       for (const f of flakes) {

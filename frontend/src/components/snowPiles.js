@@ -27,6 +27,14 @@ const PAD = 2; // px of canvas above the deepest pile
 
 const between = (a, b) => a + Math.random() * (b - a);
 
+// What snow can lie on: the cards, the phone's tab bar, and boxes drawn like
+// a card without the class (the season strip and news list on the home page).
+const SURFACES = ".card, .bottom-nav, .bg-card.border";
+
+// A phone has far fewer flakes falling (see flakeCount), so each one that
+// lands leaves more snow, and the dusting builds up sooner.
+const onPhone = () => window.innerWidth < 640;
+
 // How long it has been snowing in this tab, so the dusting can grow with it.
 const STARTED_KEY = "nabs_snow_since";
 function snowingFor() {
@@ -88,10 +96,14 @@ export function createPiles(look, getDpr) {
       c.style.height = `${MAX + PAD + 1}px`;
       s.dirty = true;
     }
-    // The canvas's bottom edge is the card's top edge (plus the 1 px the snow
-    // tucks over its border).
-    c.style.transform = `translate(${s.left}px, ${s.top - MAX - PAD}px)`;
     s.canvas = c;
+    move(s);
+  }
+
+  // The canvas's bottom edge is the card's top edge (plus the 1 px the snow
+  // tucks over its border).
+  function move(s) {
+    s.canvas.style.transform = `translate(${s.left}px, ${s.top - MAX - PAD}px)`;
   }
 
   function paint(s) {
@@ -133,13 +145,17 @@ export function createPiles(look, getDpr) {
     const vh = window.innerHeight;
     const scrollY = window.scrollY;
     const scrollX = window.scrollX;
-    const dusting = Math.min(3, snowingFor() / 100); // 3 px after five minutes
+    // A light dusting from the start, up to 3 px after a few minutes (sooner
+    // on a phone).
+    const dusting = Math.min(3, 1 + snowingFor() / (onPhone() ? 60 : 150));
     const next = [];
-    for (const el of document.querySelectorAll(".card, .bottom-nav")) {
+    for (const el of document.querySelectorAll(SURFACES)) {
       const r = el.getBoundingClientRect();
       if (r.width < 120 || r.height < 24 || r.bottom < -400 || r.top > vh + 400) continue;
       if (el.closest('[role="dialog"], .nav-sheet')) continue;
       const fixed = el.classList.contains("bottom-nav");
+      // Not on pop-ups, tooltips or bars that stay put while the page scrolls.
+      if (!fixed && /fixed|sticky|absolute/.test(getComputedStyle(el).position)) continue;
       // Off the rounded corners (the tab bar is a pill: well in from its ends).
       const inset = fixed ? 30 : 8;
       const width = Math.floor(r.width - 2 * inset);
@@ -154,6 +170,9 @@ export function createPiles(look, getDpr) {
         depths.set(el, h);
       }
       const prev = surfaces.find((s) => s.el === el);
+      // A section that slides and fades in as it scrolls into view (.reveal,
+      // see useScrollReveal) or with the page: its snow follows it.
+      const moving = el.closest(".reveal, .cascade > *, .page-in, .content-in");
       const s = {
         el,
         fixed,
@@ -165,14 +184,47 @@ export function createPiles(look, getDpr) {
         h,
         busy: prev ? prev.busy : true,
         dirty: !prev,
+        inset,
+        moving,
+        fade: prev ? prev.fade : 1,
       };
       place(s);
+      s.canvas.style.opacity = String(s.fade);
       next.push(s);
       if (next.length >= 40) break;
     }
     // Cards no longer around take their snow off the page with them.
     for (const s of surfaces) if (!next.some((t) => t.el === s.el)) s.canvas?.remove();
     surfaces = next;
+  }
+
+  // Every frame, for the cards on screen: if a card has moved on the page
+  // (it is sliding in, or something above it changed), its snow goes with it
+  // in the same frame, and fades in with it. Reading their places first and
+  // moving the snow after keeps it to one layout per frame. A card's place on
+  // the page doesn't change while the page scrolls, so this costs nothing then.
+  function track(scrollY, vh) {
+    const scrollX = window.scrollX;
+    const seen = [];
+    for (const s of surfaces) {
+      if (s.fixed || !s.canvas) continue;
+      const y0 = s.top - scrollY;
+      if (y0 < -60 || y0 > vh + 60) continue;
+      const r = s.el.getBoundingClientRect();
+      const fade = s.moving ? Number(getComputedStyle(s.moving).opacity) : 1;
+      seen.push([s, r.top + scrollY, r.left + scrollX + s.inset, fade]);
+    }
+    for (const [s, top, left, fade] of seen) {
+      if (Math.abs(top - s.top) > 0.1 || Math.abs(left - s.left) > 0.1) {
+        s.top = top;
+        s.left = left;
+        move(s);
+      }
+      if (Math.abs(fade - s.fade) > 0.01) {
+        s.fade = fade;
+        s.canvas.style.opacity = String(fade);
+      }
+    }
   }
 
   // Where a card's top edge is on the screen right now.
@@ -190,7 +242,7 @@ export function createPiles(look, getDpr) {
       const top = y0 - s.h[i];
       if (prevY > top || f.y < top) continue;
       // Its snow goes in a little heap around where it landed.
-      const amount = f.size * 0.6;
+      const amount = f.size * (onPhone() ? 1.4 : 0.6);
       const spread = Math.max(1, Math.round((f.size * 0.9) / COL));
       for (let k = -spread; k <= spread; k++) {
         const j = i + k;
@@ -283,5 +335,5 @@ export function createPiles(look, getDpr) {
     onScreen.remove();
   }
 
-  return { measure, land, settle, sweep, drawChunks, destroy };
+  return { measure, track, land, settle, sweep, drawChunks, destroy };
 }
