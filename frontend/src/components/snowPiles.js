@@ -27,6 +27,14 @@ const PAD = 2; // px of canvas above the deepest pile
 
 const between = (a, b) => a + Math.random() * (b - a);
 
+// What snow can lie on: the cards, the phone's tab bar, and boxes drawn like
+// a card without the class (the season strip and news list on the home page).
+const SURFACES = ".card, .bottom-nav, .bg-card.border";
+
+// A phone has far fewer flakes falling (see flakeCount), so each one that
+// lands leaves more snow, and the dusting builds up sooner.
+const onPhone = () => window.innerWidth < 640;
+
 // How long it has been snowing in this tab, so the dusting can grow with it.
 const STARTED_KEY = "nabs_snow_since";
 function snowingFor() {
@@ -137,13 +145,17 @@ export function createPiles(look, getDpr) {
     const vh = window.innerHeight;
     const scrollY = window.scrollY;
     const scrollX = window.scrollX;
-    const dusting = Math.min(3, snowingFor() / 100); // 3 px after five minutes
+    // A light dusting from the start, up to 3 px after a few minutes (sooner
+    // on a phone).
+    const dusting = Math.min(3, 1 + snowingFor() / (onPhone() ? 60 : 150));
     const next = [];
-    for (const el of document.querySelectorAll(".card, .bottom-nav")) {
+    for (const el of document.querySelectorAll(SURFACES)) {
       const r = el.getBoundingClientRect();
       if (r.width < 120 || r.height < 24 || r.bottom < -400 || r.top > vh + 400) continue;
       if (el.closest('[role="dialog"], .nav-sheet')) continue;
       const fixed = el.classList.contains("bottom-nav");
+      // Not on pop-ups, tooltips or bars that stay put while the page scrolls.
+      if (!fixed && /fixed|sticky|absolute/.test(getComputedStyle(el).position)) continue;
       // Off the rounded corners (the tab bar is a pill: well in from its ends).
       const inset = fixed ? 30 : 8;
       const width = Math.floor(r.width - 2 * inset);
@@ -230,7 +242,7 @@ export function createPiles(look, getDpr) {
       const top = y0 - s.h[i];
       if (prevY > top || f.y < top) continue;
       // Its snow goes in a little heap around where it landed.
-      const amount = f.size * 0.6;
+      const amount = f.size * (onPhone() ? 1.4 : 0.6);
       const spread = Math.max(1, Math.round((f.size * 0.9) / COL));
       for (let k = -spread; k <= spread; k++) {
         const j = i + k;
