@@ -1233,6 +1233,9 @@ export default function NavBar() {
           84px height = 4px accent line + 80px (h-20) nav row. Lite mode swaps
           this for a solid page-coloured backdrop (see .nav-backdrop rules). */}
       <div aria-hidden className="nav-backdrop nav-fade pointer-events-none absolute inset-x-0 top-0 h-[84px] bg-card/95 backdrop-blur" />
+      {/* Frost in the winter weeks; nothing at all the rest of the year (see
+          .nav-frost in index.css). */}
+      <div aria-hidden className="nav-frost nav-fade pointer-events-none absolute inset-x-0 top-0 h-[84px]" />
       <div className="relative">
         {/* The 4px the accent line used to fill (it doubled as a scroll
             indicator) stay, so the bar keeps its 84px everything below is

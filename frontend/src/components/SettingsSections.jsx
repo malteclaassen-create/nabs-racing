@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import SlidingTabs from "./SlidingTabs.jsx";
 import { useTheme } from "../hooks/useTheme.js";
 import { useGraphics } from "../hooks/useGraphics.js";
+import { useWinter } from "../hooks/useWinter.js";
 import { useDesign, DESIGNS } from "../hooks/useDesign.js";
 import { useAuth } from "../hooks/useAuth.js";
 import { useProfileHome } from "../hooks/useProfileHome.js";
@@ -9,7 +10,7 @@ import { useChangelogUnseen } from "../hooks/useChangelogSeen.js";
 import { PROFILE_HOME_PERSONAL, PROFILE_HOME_PUBLIC } from "../hooks/profileHome.mjs";
 
 // ---------------------------------------------------------------------------
-// The settings themselves: theme, design, performance, where your own name in the bar
+// The settings themselves: theme, design, performance, winter, where your own name in the bar
 // leads, and the way out of the account.
 //
 // They live in TWO places, which is why they are a component rather than a
@@ -55,6 +56,21 @@ function FeatherIcon() {
   return (
     <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5zM16 8 2 22M17.5 15H9" />
+    </svg>
+  );
+}
+function SnowIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 2v20M4.9 7l14.2 10M4.9 17 19.1 7M9.5 4 12 6.5 14.5 4M9.5 20l2.5-2.5 2.5 2.5" />
+    </svg>
+  );
+}
+function OffIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="m5.6 5.6 12.8 12.8" />
     </svg>
   );
 }
@@ -174,6 +190,7 @@ function Card({ eyebrow, children }) {
 export default function SettingsSections() {
   const { theme, toggle } = useTheme();
   const { mode: fx, setMode: setFx } = useGraphics();
+  const winter = useWinter();
   const { design, setDesign } = useDesign();
   const { user, isLoggedIn, logout } = useAuth();
   const { mode: profileHome, setMode: setProfileHome } = useProfileHome();
@@ -219,6 +236,22 @@ export default function SettingsSections() {
             ]}
           />
         </Setting>
+        {/* Only in the winter weeks; there is nothing to switch the rest of the year. */}
+        {winter.season && (
+          <Setting
+            title="Winter"
+            hint="Snow falling over the pages and frost on the menu bar, until 6 January. No snow on the live page."
+          >
+            <Segmented
+              value={winter.mode}
+              onChange={winter.setMode}
+              options={[
+                { value: "on", label: "Snow", icon: <SnowIcon /> },
+                { value: "off", label: "Off", icon: <OffIcon /> },
+              ]}
+            />
+          </Setting>
+        )}
         <Setting title="What's new">
           <Link
             to="/changelog"
