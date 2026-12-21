@@ -945,6 +945,14 @@ function NavGlideLine({ box }) {
   );
 }
 
+// Where the frost glints on the menu bar in the winter weeks: side, distance
+// from that edge, from the top (px), and when its first glint comes (s). All
+// close to the corners, so they stay inside the frost on a phone too.
+const FROST_GLINTS = [
+  ["left", 14, 10, 2.2], ["left", 96, 8, 5.1], ["left", 30, 52, 7.6], ["left", 150, 18, 10.3],
+  ["right", 22, 14, 3.4], ["right", 84, 34, 6.5], ["right", 12, 56, 9.2], ["right", 140, 10, 12.1],
+];
+
 export default function NavBar() {
   const { seriesPath, slug: viewedSeries } = useSeriesPath();
   const { current } = useSeries();
@@ -1235,7 +1243,12 @@ export default function NavBar() {
       <div aria-hidden className="nav-backdrop nav-fade pointer-events-none absolute inset-x-0 top-0 h-[84px] bg-card/95 backdrop-blur" />
       {/* Frost in the winter weeks; nothing at all the rest of the year (see
           .nav-frost in index.css). */}
-      <div aria-hidden className="nav-frost nav-fade pointer-events-none absolute inset-x-0 top-0 h-[84px]" />
+      <div aria-hidden className="nav-frost nav-fade pointer-events-none absolute inset-x-0 top-0 h-[84px]">
+        {/* A few crystals that catch the light now and then, in both corners. */}
+        {FROST_GLINTS.map(([side, x, y, delay], i) => (
+          <span key={i} className="nav-frost-glint" style={{ [side]: x, top: y, animationDelay: `${delay}s` }} />
+        ))}
+      </div>
       <div className="relative">
         {/* The 4px the accent line used to fill (it doubled as a scroll
             indicator) stay, so the bar keeps its 84px everything below is

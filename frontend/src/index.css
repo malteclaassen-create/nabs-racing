@@ -3436,6 +3436,43 @@ html.winter .nav-frost::after {
   }
 }
 html.winter .nav-frost::before { left: 0; }
+/* The frost creeps in from the corner when the page opens (and when the
+   switch in Settings turns it back on), then a crystal glints now and then. */
+html.winter .nav-frost::before,
+html.winter .nav-frost::after {
+  animation: frost-in 1.8s var(--e-out, ease-out) both;
+}
+@keyframes frost-in {
+  from { clip-path: circle(0 at 0 0); opacity: 0; }
+  to { clip-path: circle(150% at 0 0); opacity: 1; }
+}
+.nav-frost-glint {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  margin: -6px 0 0 -6px;
+  opacity: 0;
+  background:
+    radial-gradient(circle, #fff 0 1px, rgb(224 242 254 / 0.5) 1.5px, transparent 3.5px),
+    linear-gradient(90deg, transparent 44%, rgb(255 255 255 / 0.9) 50%, transparent 56%),
+    linear-gradient(0deg, transparent 44%, rgb(255 255 255 / 0.9) 50%, transparent 56%);
+  animation: frost-glint 8s ease-in-out infinite;
+}
+.nav-frost-glint[style*="right"] { margin: -6px -6px 0 0; }
+@keyframes frost-glint {
+  0%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  6% { opacity: 1; transform: scale(1) rotate(45deg); }
+  12% { opacity: 0; transform: scale(0.2) rotate(90deg); }
+}
+html:not(.dark) .nav-frost-glint { filter: brightness(0.55) sepia(1) hue-rotate(170deg) saturate(2.5); }
+@media (prefers-reduced-motion: reduce) {
+  html.winter .nav-frost::before,
+  html.winter .nav-frost::after { animation: none; }
+  .nav-frost-glint { display: none; }
+}
+.fx-lite.winter .nav-frost::before,
+.fx-lite.winter .nav-frost::after { animation: none; }
+.fx-lite .nav-frost-glint { display: none; }
 html.winter .nav-frost::after { right: 0; transform: scaleX(-1); }
 /* On light the white crystals need a colder, darker tone to show at all. */
 html.winter:not(.dark) .nav-frost::before,
