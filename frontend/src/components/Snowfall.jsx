@@ -5,6 +5,7 @@ import { useGraphics } from "../hooks/useGraphics.js";
 import { useTheme } from "../hooks/useTheme.js";
 import { flakeCount, snowOnPath } from "../utils/winter.mjs";
 import { bokehSprite, crystalSprite, softSprite } from "./snowSprites.js";
+import { createPiles } from "./snowPiles.js";
 
 // Snow drifting down over the site in the winter weeks (see utils/winter.mjs).
 //
@@ -17,6 +18,9 @@ import { bokehSprite, crystalSprite, softSprite } from "./snowSprites.js";
 // What moves it besides falling: now and then a gust of wind blows it sideways
 // for a few seconds; scrolling carries it along with the page, the near flakes
 // more than the far ones; and on a desktop it swirls out of the mouse's way.
+//
+// And it settles: flakes that come down on a card stay on its top edge and
+// pile up, until a finger or the mouse sweeps them off (see snowPiles.js).
 
 function useReducedMotion() {
   const query = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -101,6 +105,24 @@ export default function Snowfall() {
     let frame = 0;
     let last = 0;
 
+    // Snow lying on the cards. Where they are is looked up twice a second;
+    // below the menu bar's bottom edge is where they can be seen.
+    const piles = createPiles();
+    let navBottom = 0;
+    const measure = () => {
+      navBottom = document.querySelector("header")?.getBoundingClientRect().bottom || 0;
+      piles.measure();
+    };
+    const pileLook =
+      theme === "dark"
+        ? { top: "rgba(255, 255, 255, 0.96)", bottom: "rgba(205, 220, 238, 0.9)", edge: null, chunk: 0.95 }
+        : { top: "#ffffff", bottom: "#e2e8f0", edge: "rgba(148, 163, 184, 0.75)", chunk: 1 };
+    const stamp = (x, y, size) => {
+      const px = Math.max(2, Math.round(size * dpr));
+      const s = px / dpr;
+      ctx.drawImage(sprite("soft", px), x - s / 2, y - s / 2, s, s);
+    };
+
     // Wind: calm, then every 15 to 35 s a gust that builds over 2 s, holds for
     // 2 s and dies away over 3 s, to one side or the other.
     let wind = 0;
@@ -129,11 +151,23 @@ export default function Snowfall() {
     };
 
     // The mouse, on screens that have one. Off-screen until it moves.
-    const mouse = { x: -9999, y: -9999 };
+    const mouse = { x: -9999, y: -9999, t: 0 };
     const fine = window.matchMedia?.("(pointer: fine)").matches;
-    const onMove = (e) => {
-      mouse.x = e.clientX;
-      mouse.y = e.clientY;
+    // The mouse or a finger moving over a pile sweeps it off, the clumps flying
+    // the way it was going.
+    const sweepTo = (x, y) => {
+      const now = performance.now();
+      const dt = Math.max(0.008, (now - mouse.t) / 1000);
+      const fresh = now - mouse.t < 150;
+      piles.sweep(x, y, fresh ? (x - mouse.x) / dt : 0, fresh ? (y - mouse.y) / dt : 0, window.scrollY);
+      mouse.x = x;
+      mouse.y = y;
+      mouse.t = now;
+    };
+    const onMove = (e) => sweepTo(e.clientX, e.clientY);
+    const onTouch = (e) => {
+      const t = e.touches[0];
+      if (t) sweepTo(t.clientX, t.clientY);
     };
     const onLeave = () => {
       mouse.x = -9999;
@@ -148,6 +182,7 @@ export default function Snowfall() {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      measure();
       const want = flakeCount(width, height);
       if (flakes.length > want) flakes.length = want;
       while (flakes.length < want) flakes.push(makeFlake(width, height, true));
@@ -166,6 +201,9 @@ export default function Snowfall() {
       const damp = Math.exp(-3 * dt);
 
       ctx.clearRect(0, 0, width, height);
+      const scrollNow = window.scrollY;
+      piles.settle();
+      piles.draw(ctx, dt, scrollNow, height, pileLook, stamp);
       for (const f of flakes) {
         f.phase += f.spin * dt;
         if (fine) {
@@ -180,6 +218,7 @@ export default function Snowfall() {
         }
         f.vx *= damp;
         f.vy *= damp;
+        const prevY = f.y;
         f.y += (f.fall + f.vy) * dt - shift * (0.15 + f.depth * 0.35);
         f.x += (Math.sin(f.phase) * f.sway + wind * (0.5 + f.depth) + f.vx) * dt;
         // Out at the bottom (or the top, scrolling down): back in at the other
@@ -188,6 +227,13 @@ export default function Snowfall() {
         else if (f.y < -40) f.y = height + f.size;
         if (f.x < -30) f.x = width + 25;
         else if (f.x > width + 30) f.x = -25;
+        // The flakes about as far off as the page come down on the cards (the
+        // far specks fall behind them, the blurred ones in front). Not while
+        // the page scrolls: that would sweep up every flake it passes.
+        if (f.kind !== "bokeh" && f.depth >= 0.3 && !shift && piles.land(f, prevY, scrollNow, navBottom)) {
+          Object.assign(f, makeFlake(width, height, false));
+          continue;
+        }
 
         ctx.globalAlpha = f.alpha * fade;
         if (f.kind === "crystal") {
@@ -225,15 +271,21 @@ export default function Snowfall() {
 
     size();
     start();
+    const remeasure = setInterval(measure, 500);
     window.addEventListener("resize", size);
     window.addEventListener("scroll", onScroll, { passive: true });
     if (fine) {
       window.addEventListener("pointermove", onMove, { passive: true });
       document.documentElement.addEventListener("pointerleave", onLeave);
     }
+    window.addEventListener("touchstart", onTouch, { passive: true });
+    window.addEventListener("touchmove", onTouch, { passive: true });
     document.addEventListener("visibilitychange", visibility);
     return () => {
       stop();
+      clearInterval(remeasure);
+      window.removeEventListener("touchstart", onTouch);
+      window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("resize", size);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointermove", onMove);
