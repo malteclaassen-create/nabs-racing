@@ -255,6 +255,13 @@ html.dark[data-design="paddock"]:not([data-profile-theme]:not([data-profile-them
    Zero from lg up, where there is no tab bar. The page's bottom padding and
    every floating toast read it, so nothing ends up hidden behind the bar. */
 :root { --bnav: 0px; }
+/* How much of the top of the screen belongs to the phone's status bar (0 on
+   a computer, and in a browser tab that keeps its own bar). The menu bar is
+   84px plus that: everything that sticks under it measures from --nav-h. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --nav-h: calc(84px + var(--safe-top));
+}
 @media (max-width: 1023.98px) {
   :root { --bnav: calc(70px + max(21px, env(safe-area-inset-bottom))); }
   body { padding-bottom: var(--bnav); }
@@ -353,9 +360,17 @@ html.update-reveal.update-reveal-go body::after {
 }
 
 @layer components {
+  /* px-4 sm:px-6 lg:px-10 2xl:px-14, but never less than the notch when a
+     phone is turned sideways (viewport-fit=cover lets the page run under it). */
   .container-page {
-    @apply max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 2xl:px-14;
+    @apply max-w-[1600px] mx-auto;
+    --cp-x: 1rem;
+    padding-left: max(var(--cp-x), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--cp-x), env(safe-area-inset-right, 0px));
   }
+  @media (min-width: 640px) { .container-page { --cp-x: 1.5rem; } }
+  @media (min-width: 1024px) { .container-page { --cp-x: 2.5rem; } }
+  @media (min-width: 1536px) { .container-page { --cp-x: 3.5rem; } }
   .card {
     @apply bg-card rounded-xl border border-border;
     box-shadow: var(--c-shadow);
@@ -3432,7 +3447,9 @@ html.winter .nav-frost::after {
   html.winter .nav-frost::before,
   html.winter .nav-frost::after {
     width: 30vw;
-    background-size: 260px 52px, auto;
+    /* As tall again as the status bar where the page runs under it, so the
+       frost reaches up behind the clock instead of starting under it. */
+    background-size: auto calc(52px + var(--safe-top)), auto;
   }
 }
 html.winter .nav-frost::before { left: 0; }
@@ -3446,23 +3463,27 @@ html.winter .nav-frost::after {
   from { clip-path: circle(0 at 0 0); opacity: 0; }
   to { clip-path: circle(150% at 0 0); opacity: 1; }
 }
+/* A four-pointed sparkle, its points tapering to nothing, that swells and
+   fades with a small turn. (Thin straight arms turned 45 degrees looked like
+   a close button.) */
 .nav-frost-glint {
   position: absolute;
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   margin: -6px 0 0 -6px;
   opacity: 0;
-  background:
-    radial-gradient(circle, #fff 0 1px, rgb(224 242 254 / 0.5) 1.5px, transparent 3.5px),
-    linear-gradient(90deg, transparent 44%, rgb(255 255 255 / 0.9) 50%, transparent 56%),
-    linear-gradient(0deg, transparent 44%, rgb(255 255 255 / 0.9) 50%, transparent 56%);
+  background: radial-gradient(circle, #fff 0 18%, rgb(224 242 254 / 0.9) 32%, rgb(224 242 254 / 0.5) 60%);
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
   animation: frost-glint 8s ease-in-out infinite;
 }
 .nav-frost-glint[style*="right"] { margin: -6px -6px 0 0; }
 @keyframes frost-glint {
-  0%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); }
-  6% { opacity: 1; transform: scale(1) rotate(45deg); }
-  12% { opacity: 0; transform: scale(0.2) rotate(90deg); }
+  0%, 100% { opacity: 0; transform: scale(0.2) rotate(-15deg); }
+  6% { opacity: 1; transform: scale(1) rotate(0deg); }
+  12% { opacity: 0; transform: scale(0.2) rotate(15deg); }
+}
+@media (max-width: 639px) {
+  .nav-frost-glint.is-far { display: none; }
 }
 html:not(.dark) .nav-frost-glint { filter: brightness(0.55) sepia(1) hue-rotate(170deg) saturate(2.5); }
 @media (prefers-reduced-motion: reduce) {

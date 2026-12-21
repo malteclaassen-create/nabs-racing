@@ -609,7 +609,7 @@ function BottomNav({ seriesPath, liveNow, onTap, event = null }) {
   return (
     <nav
       aria-label="Main"
-      className="bottom-nav fixed inset-x-[21px] bottom-[max(21px,env(safe-area-inset-bottom))] z-chrome lg:hidden"
+      className="bottom-nav fixed left-[max(21px,env(safe-area-inset-left))] right-[max(21px,env(safe-area-inset-right))] bottom-[max(21px,env(safe-area-inset-bottom))] z-chrome lg:hidden"
     >
       <div
         ref={ref}
@@ -947,7 +947,9 @@ function NavGlideLine({ box }) {
 
 // Where the frost glints on the menu bar in the winter weeks: side, distance
 // from that edge, from the top (px), and when its first glint comes (s). All
-// close to the corners, so they stay inside the frost on a phone too.
+// close to the corners; the ones further in (is-far) are left out on a
+// phone, where the frost keeps to the very corners and a glint out in the
+// open looked like a close button.
 const FROST_GLINTS = [
   ["left", 14, 10, 2.2], ["left", 96, 8, 5.1], ["left", 30, 52, 7.6], ["left", 150, 18, 10.3],
   ["right", 22, 14, 3.4], ["right", 84, 34, 6.5], ["right", 12, 56, 9.2], ["right", 140, 10, 12.1],
@@ -1235,18 +1237,28 @@ export default function NavBar() {
 
   return (
     <>
-    <header className="sticky top-0 z-30">
+    {/* On a phone that lets the page run under its status bar (viewport-fit in
+        index.html) the bar starts under the clock: --safe-top of padding, with
+        the backdrop and the frost reaching up behind it. 0 everywhere else. */}
+    <header className="sticky top-0 z-30 pt-[var(--safe-top)]">
       {/* Blurred, tinted backdrop for the bar only. Its bottom edge is masked
           out (nav-fade) so the bar melts into the page with no hard line. The
           84px height = 4px accent line + 80px (h-20) nav row. Lite mode swaps
           this for a solid page-coloured backdrop (see .nav-backdrop rules). */}
-      <div aria-hidden className="nav-backdrop nav-fade pointer-events-none absolute inset-x-0 top-0 h-[84px] bg-card/95 backdrop-blur" />
+      <div aria-hidden className="nav-backdrop nav-fade pointer-events-none absolute inset-x-0 top-0 h-[var(--nav-h)] bg-card/95 backdrop-blur" />
+      {/* The status bar's clock is white, so on the light theme it gets a dark
+          band to sit on (only as tall as the status bar: nothing on a computer). */}
+      <div aria-hidden className="nav-statusbar pointer-events-none absolute inset-x-0 top-0 h-[var(--safe-top)] bg-[#0b1220] dark:hidden" />
       {/* Frost in the winter weeks; nothing at all the rest of the year (see
           .nav-frost in index.css). */}
-      <div aria-hidden className="nav-frost nav-fade pointer-events-none absolute inset-x-0 top-0 h-[84px]">
+      <div aria-hidden className="nav-frost nav-fade pointer-events-none absolute inset-x-0 top-0 h-[var(--nav-h)]">
         {/* A few crystals that catch the light now and then, in both corners. */}
         {FROST_GLINTS.map(([side, x, y, delay], i) => (
-          <span key={i} className="nav-frost-glint" style={{ [side]: x, top: y, animationDelay: `${delay}s` }} />
+          <span
+            key={i}
+            className={`nav-frost-glint ${x > 90 ? "is-far" : ""}`}
+            style={{ [side]: x, top: `calc(${y}px + var(--safe-top))`, animationDelay: `${delay}s` }}
+          />
         ))}
       </div>
       <div className="relative">
@@ -1402,7 +1414,7 @@ export default function NavBar() {
             type="button"
             aria-label="Close menu"
             onClick={closeMenu}
-            className={`nav-scrim fixed inset-x-0 bottom-0 top-[84px] z-20 bg-ink/40 backdrop-blur-sm ${closing ? "is-closing pointer-events-none" : ""}`}
+            className={`nav-scrim fixed inset-x-0 bottom-0 top-[var(--nav-h)] z-20 bg-ink/40 backdrop-blur-sm ${closing ? "is-closing pointer-events-none" : ""}`}
           />
           {/* Sized to show the whole menu at once on a phone: it may reach up
               to just under the bar, and the rows are tight enough to end above

@@ -32,7 +32,7 @@ export default function TabNotice({ msg, error, onClose }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [msg, error]);
   return (
-    <div className="pointer-events-none sticky top-[92px] z-20 h-0" role="status" aria-live="polite">
+    <div className="pointer-events-none sticky top-[calc(92px+var(--safe-top))] z-20 h-0" role="status" aria-live="polite">
       {text && (
         <div key={text} className="pop-in pointer-events-auto flex justify-center">
           {/* The card colour under the notice: its tint is see-through, and

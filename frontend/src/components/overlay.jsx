@@ -274,7 +274,11 @@ export function Modal({
     }`,
     bare: `relative flex h-full w-full min-h-0 flex-col transition duration-base ${show ? "opacity-100" : "opacity-0"}`,
   };
-  const pad = variant === "bare" ? "" : "p-4 sm:p-6";
+  // Clear of the status bar on a phone that runs the page under it.
+  const pad =
+    variant === "bare"
+      ? "pt-[env(safe-area-inset-top)]"
+      : "p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))]";
 
   return createPortal(
     // Portalled to <body> deliberately: `position: fixed` is measured against
