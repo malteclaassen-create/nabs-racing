@@ -109,8 +109,24 @@ export default function Snowfall() {
     // below the menu bar's bottom edge is where they can be seen.
     const pileLook =
       theme === "dark"
-        ? { top: "rgba(255, 255, 255, 0.96)", bottom: "rgba(205, 220, 238, 0.9)", edge: null, chunk: 0.95 }
-        : { top: "#ffffff", bottom: "#e2e8f0", edge: "rgba(148, 163, 184, 0.75)", chunk: 1 };
+        ? {
+            top: "rgba(242, 247, 253, 0.97)",
+            middle: "rgba(226, 235, 247, 0.95)",
+            bottom: "rgba(176, 196, 224, 0.92)",
+            grain: "rgba(150, 172, 205, 0.22)",
+            shine: "rgba(255, 255, 255, 1)",
+            edge: null,
+            chunk: 0.95,
+          }
+        : {
+            top: "#ffffff",
+            middle: "#f4f7fb",
+            bottom: "#d5deea",
+            grain: "rgba(100, 116, 139, 0.15)",
+            shine: null,
+            edge: "rgba(148, 163, 184, 0.75)",
+            chunk: 1,
+          };
     const piles = createPiles(pileLook, () => dpr);
     let navBottom = 0;
     const measure = () => {
