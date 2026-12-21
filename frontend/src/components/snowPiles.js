@@ -88,10 +88,14 @@ export function createPiles(look, getDpr) {
       c.style.height = `${MAX + PAD + 1}px`;
       s.dirty = true;
     }
-    // The canvas's bottom edge is the card's top edge (plus the 1 px the snow
-    // tucks over its border).
-    c.style.transform = `translate(${s.left}px, ${s.top - MAX - PAD}px)`;
     s.canvas = c;
+    move(s);
+  }
+
+  // The canvas's bottom edge is the card's top edge (plus the 1 px the snow
+  // tucks over its border).
+  function move(s) {
+    s.canvas.style.transform = `translate(${s.left}px, ${s.top - MAX - PAD}px)`;
   }
 
   function paint(s) {
@@ -154,6 +158,9 @@ export function createPiles(look, getDpr) {
         depths.set(el, h);
       }
       const prev = surfaces.find((s) => s.el === el);
+      // A section that slides and fades in as it scrolls into view (.reveal,
+      // see useScrollReveal) or with the page: its snow follows it.
+      const moving = el.closest(".reveal, .cascade > *, .page-in, .content-in");
       const s = {
         el,
         fixed,
@@ -165,14 +172,47 @@ export function createPiles(look, getDpr) {
         h,
         busy: prev ? prev.busy : true,
         dirty: !prev,
+        inset,
+        moving,
+        fade: prev ? prev.fade : 1,
       };
       place(s);
+      s.canvas.style.opacity = String(s.fade);
       next.push(s);
       if (next.length >= 40) break;
     }
     // Cards no longer around take their snow off the page with them.
     for (const s of surfaces) if (!next.some((t) => t.el === s.el)) s.canvas?.remove();
     surfaces = next;
+  }
+
+  // Every frame, for the cards on screen: if a card has moved on the page
+  // (it is sliding in, or something above it changed), its snow goes with it
+  // in the same frame, and fades in with it. Reading their places first and
+  // moving the snow after keeps it to one layout per frame. A card's place on
+  // the page doesn't change while the page scrolls, so this costs nothing then.
+  function track(scrollY, vh) {
+    const scrollX = window.scrollX;
+    const seen = [];
+    for (const s of surfaces) {
+      if (s.fixed || !s.canvas) continue;
+      const y0 = s.top - scrollY;
+      if (y0 < -60 || y0 > vh + 60) continue;
+      const r = s.el.getBoundingClientRect();
+      const fade = s.moving ? Number(getComputedStyle(s.moving).opacity) : 1;
+      seen.push([s, r.top + scrollY, r.left + scrollX + s.inset, fade]);
+    }
+    for (const [s, top, left, fade] of seen) {
+      if (Math.abs(top - s.top) > 0.1 || Math.abs(left - s.left) > 0.1) {
+        s.top = top;
+        s.left = left;
+        move(s);
+      }
+      if (Math.abs(fade - s.fade) > 0.01) {
+        s.fade = fade;
+        s.canvas.style.opacity = String(fade);
+      }
+    }
   }
 
   // Where a card's top edge is on the screen right now.
@@ -283,5 +323,5 @@ export function createPiles(look, getDpr) {
     onScreen.remove();
   }
 
-  return { measure, land, settle, sweep, drawChunks, destroy };
+  return { measure, track, land, settle, sweep, drawChunks, destroy };
 }
