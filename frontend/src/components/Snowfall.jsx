@@ -4,6 +4,7 @@ import { useWinter } from "../hooks/useWinter.js";
 import { useGraphics } from "../hooks/useGraphics.js";
 import { useTheme } from "../hooks/useTheme.js";
 import { flakeCount, snowOnPath } from "../utils/winter.mjs";
+import { bokehSprite, crystalSprite, softSprite } from "./snowSprites.js";
 
 // Snow drifting down over the site in the winter weeks (see utils/winter.mjs).
 //
@@ -29,18 +30,34 @@ function useReducedMotion() {
   return reduced;
 }
 
+const between = (a, b) => a + Math.random() * (b - a);
+
+// One flake. Most are far off: small, soft, slow. Fewer are nearer: bigger and
+// quicker. About one in ten is a crystal close enough to see its arms,
+// turning and tumbling as it falls, and now and then one passes right in front,
+// big and out of focus. `depth` (0 far, 1 right in front) also sets how much
+// the wind and scrolling move it.
 function makeFlake(width, height, anywhere) {
-  const depth = Math.random(); // 0 far away, 1 close: bigger, faster, brighter
+  const roll = Math.random();
+  const f =
+    roll < 0.55
+      ? { kind: "soft", depth: between(0, 0.3), size: between(2, 4), alpha: between(0.45, 0.7), fall: between(14, 24), sway: between(4, 10) }
+      : roll < 0.86
+        ? { kind: "soft", depth: between(0.3, 0.7), size: between(4, 7), alpha: between(0.6, 0.85), fall: between(24, 40), sway: between(8, 16) }
+        : roll < 0.97
+          ? { kind: "crystal", depth: between(0.7, 0.95), size: between(8, 13), alpha: between(0.75, 0.95), fall: between(36, 56), sway: between(14, 26) }
+          : { kind: "bokeh", depth: 1, size: between(16, 26), alpha: between(0.12, 0.22), fall: between(80, 120), sway: between(20, 34) };
   return {
+    ...f,
     x: Math.random() * width,
-    y: anywhere ? Math.random() * height : -10 - Math.random() * 40,
-    r: 0.8 + depth * 2.4,
-    fall: 18 + depth * 42, // px per second
-    sway: 6 + Math.random() * 14,
+    y: anywhere ? Math.random() * height : -f.size - Math.random() * 40,
     phase: Math.random() * Math.PI * 2,
-    spin: 0.4 + Math.random() * 0.8,
-    alpha: 0.35 + depth * 0.5,
-    depth,
+    spin: between(0.4, 1.2), // how fast it sways from side to side
+    design: Math.floor(Math.random() * 3), // which crystal picture
+    angle: Math.random() * Math.PI * 2,
+    turn: between(0.3, 1.1) * (Math.random() < 0.5 ? -1 : 1), // rad/s
+    tumble: Math.random() * Math.PI * 2, // tipping over: seen edge-on it looks narrower
+    tumbleRate: between(0.5, 1.3),
     vx: 0, // a push from the mouse, dying away
     vy: 0,
   };
@@ -64,6 +81,13 @@ export default function Snowfall() {
 
     // White on the dark theme; a soft blue-grey on light, where white vanishes.
     const tint = theme === "dark" ? "255, 255, 255" : "148, 163, 184";
+    const fade = theme === "dark" ? 1 : 0.8;
+    const sprites = {
+      soft: softSprite(tint),
+      bokeh: bokehSprite(tint),
+      crystal: [0, 1, 2].map((d) => crystalSprite(tint, d)),
+    };
+    let dpr = 1;
     let width = 0;
     let height = 0;
     let flakes = [];
@@ -111,7 +135,7 @@ export default function Snowfall() {
     const REACH = 90;
 
     const size = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.round(width * dpr);
@@ -153,15 +177,28 @@ export default function Snowfall() {
         f.x += (Math.sin(f.phase) * f.sway + wind * (0.5 + f.depth) + f.vx) * dt;
         // Out at the bottom (or the top, scrolling down): back in at the other
         // end. Out at a side: in at the other side, so a gust doesn't empty it.
-        if (f.y > height + 10) Object.assign(f, makeFlake(width, height, false));
-        else if (f.y < -40) f.y = height + 5;
-        if (f.x < -20) f.x = width + 15;
-        else if (f.x > width + 20) f.x = -15;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${tint}, ${theme === "dark" ? f.alpha : f.alpha * 0.8})`;
-        ctx.fill();
+        if (f.y > height + f.size) Object.assign(f, makeFlake(width, height, false));
+        else if (f.y < -40) f.y = height + f.size;
+        if (f.x < -30) f.x = width + 25;
+        else if (f.x > width + 30) f.x = -25;
+
+        ctx.globalAlpha = f.alpha * fade;
+        if (f.kind === "crystal") {
+          f.angle += f.turn * dt;
+          f.tumble += f.tumbleRate * dt;
+          const c = Math.cos(f.angle);
+          const sn = Math.sin(f.angle);
+          const squash = 0.55 + 0.45 * Math.abs(Math.cos(f.tumble));
+          const k = f.size / 64;
+          // rotate, then squash along one axis as it tips: one transform, no save/restore
+          ctx.setTransform(dpr * c * k, dpr * sn * k, -dpr * sn * k * squash, dpr * c * k * squash, dpr * f.x, dpr * f.y);
+          ctx.drawImage(sprites.crystal[f.design], -32, -32);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        } else {
+          ctx.drawImage(sprites[f.kind], f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+        }
       }
+      ctx.globalAlpha = 1;
       frame = requestAnimationFrame(draw);
     };
 
