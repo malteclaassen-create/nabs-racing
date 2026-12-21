@@ -967,7 +967,7 @@ function TelemetryCompare({ series: fixedSeries = null }) {
               <Panel title="Replay" icon={MapIcon} note={hasMap ? null : "This lap was recorded before positions were, so there is no map."}
                 actions={hasMap && mapControls}>
                 <div className={`grid min-w-0 gap-4 ${hasMap ? 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start' : ''}`}>
-                  {hasMap && <div ref={mapWrapRef} className={mapFull ? `flex h-full w-full flex-col gap-2 bg-card p-2 sm:p-3 ${mapFull === "css" ? "fixed inset-0 z-[80] pt-[max(0.5rem,env(safe-area-inset-top))]" : ""}` : "min-w-0"}>
+                  {hasMap && <div ref={mapWrapRef} className={mapFull ? `flex h-full w-full flex-col gap-2 bg-card p-2 sm:p-3 ${mapFull === "css" ? "fixed inset-0 z-[80] pt-[max(0.5rem,var(--safe-top))]" : ""}` : "min-w-0"}>
                     {mapFull && <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="min-w-0 truncate text-sm font-semibold text-dark">{trackName}</span>
                       <div className="flex flex-wrap items-center gap-2">{mapControls}</div>

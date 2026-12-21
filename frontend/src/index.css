@@ -255,13 +255,15 @@ html.dark[data-design="paddock"]:not([data-profile-theme]:not([data-profile-them
    Zero from lg up, where there is no tab bar. The page's bottom padding and
    every floating toast read it, so nothing ends up hidden behind the bar. */
 :root { --bnav: 0px; }
-/* How much of the top of the screen belongs to the phone's status bar (0 on
-   a computer, and in a browser tab that keeps its own bar). The menu bar is
-   84px plus that: everything that sticks under it measures from --nav-h. */
+/* How much of the top of the screen belongs to the phone's status bar. Only
+   in the installed web app (html.standalone, set in index.html), which runs
+   under it; 0 in a browser tab, which keeps its own bar. The menu bar is 84px
+   plus that: everything that sticks under it measures from --nav-h. */
 :root {
-  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-top: 0px;
   --nav-h: calc(84px + var(--safe-top));
 }
+html.standalone { --safe-top: env(safe-area-inset-top, 0px); }
 @media (max-width: 1023.98px) {
   :root { --bnav: calc(70px + max(21px, env(safe-area-inset-bottom))); }
   body { padding-bottom: var(--bnav); }
