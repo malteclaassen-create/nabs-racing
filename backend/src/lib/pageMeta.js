@@ -507,7 +507,7 @@ export async function buildPageMeta(prisma, pathname, query = {}) {
       }
       return {
         title: `Games · ${SITE}`,
-        description: "Wordle, NABS trivia, guess the track and guess the driver. A new puzzle every day, a leaderboard, and 1v1 duels.",
+        description: "Wordle, NABS trivia, guess the track, guess the driver, higher or lower and start lights. A new puzzle every day, a leaderboard, and 1v1 duels.",
       };
     }
     // /career/<handle>: a person, not a season.

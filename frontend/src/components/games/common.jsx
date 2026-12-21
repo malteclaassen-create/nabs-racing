@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { LayoutGrid, CircleHelp, Route, UserSearch, Swords } from "lucide-react";
+import { LayoutGrid, CircleHelp, Route, UserSearch, Swords, ArrowDownUp, Timer } from "lucide-react";
 import { useDiscordLogin } from "../../hooks/useDiscordLogin.js";
 import { SocialIcon } from "../SocialLinks.jsx";
 import { copyText } from "../../utils/copyText.js";
 
-// The four games, in the order the page lists them.
+// The games, in the order the page lists them.
 export const GAME_LIST = [
   {
     id: "wordle",
@@ -31,9 +31,23 @@ export const GAME_LIST = [
     blurb: "A driver of this season, told by their card ratings.",
     Icon: UserSearch,
   },
+  {
+    id: "hilo",
+    title: "Higher or lower",
+    blurb: "Two drivers or tracks, one number. Higher or lower? Keep going until you're wrong.",
+    Icon: ArrowDownUp,
+  },
+  {
+    id: "lights",
+    title: "Start lights",
+    blurb: "Five red lights. Go when they go out, but not before.",
+    Icon: Timer,
+  },
 ];
 
 export const GAME_BY_ID = Object.fromEntries(GAME_LIST.map((g) => [g.id, g]));
+// Games played for points rather than solved or not.
+export const SCORED = new Set(["trivia", "hilo", "lights"]);
 export const DuelIcon = Swords;
 
 // The search box the track and driver games guess with: type, pick from the
@@ -129,13 +143,13 @@ export function Clue({ n, title, children }) {
 }
 
 // The box under a finished game: how it went and the points.
-export function Result({ won, score, children, share }) {
+export function Result({ won, score, children, share, title }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className={`card content-in mt-4 border-2 p-4 sm:p-5 ${won ? "border-ok/50" : "border-bad/40"}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className={`font-display text-xl font-extrabold uppercase tracking-tight ${won ? "text-ok" : "text-bad"}`}>{won ? "Got it" : "Not this time"}</div>
+          <div className={`font-display text-xl font-extrabold uppercase tracking-tight ${won ? "text-ok" : "text-bad"}`}>{title || (won ? "Got it" : "Not this time")}</div>
           <div className="mt-1 text-sm text-medium">{children}</div>
         </div>
         <div className="text-right">

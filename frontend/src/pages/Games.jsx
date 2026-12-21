@@ -6,22 +6,24 @@ import { useAuth } from "../hooks/useAuth.js";
 import { useSpecificTitle } from "../utils/pageTitle.js";
 import { PageHeader, DriverAvatar } from "../components/ui.jsx";
 import SlidingTabs from "../components/SlidingTabs.jsx";
-import { GAME_LIST, GAME_BY_ID, SignInPrompt, DuelIcon } from "../components/games/common.jsx";
+import { GAME_LIST, GAME_BY_ID, SignInPrompt, DuelIcon, SCORED } from "../components/games/common.jsx";
 import { newPracticeKey } from "../components/games/useGame.js";
 import Wordle from "../components/games/Wordle.jsx";
 import Trivia from "../components/games/Trivia.jsx";
 import GuessTrack from "../components/games/GuessTrack.jsx";
 import GuessDriver from "../components/games/GuessDriver.jsx";
+import HigherLower from "../components/games/HigherLower.jsx";
+import Lights from "../components/games/Lights.jsx";
 import Board from "../components/games/Board.jsx";
 import Duel from "../components/games/Duel.jsx";
 
 // ---------------------------------------------------------------------------
-// /games: four small games about the league, a new puzzle of each every day
+// /games: small games about the league, a new puzzle of each every day
 // (the same for everybody, with a board), practice rounds whenever you like,
 // and 1v1 duels against another member. The puzzles and the answers live on
 // the server (backend lib/games); see components/games for the pieces.
 //
-//   /games              the four games and the duels
+//   /games              the games and the duels
 //   /games/:game        today's puzzle; ?practice=<token> a practice one
 //   /games/duel/:id     one duel
 // ---------------------------------------------------------------------------
@@ -38,10 +40,11 @@ function useGamesStatus() {
   return [data, load];
 }
 
+
 function todayLine(s) {
   if (!s?.today) return null;
   if (!s.today.done) return "Started";
-  return s.today.won || s.id === "trivia" ? `Done · ${s.today.score} pts` : "Done · not solved";
+  return s.today.won || SCORED.has(s.id) ? `Done · ${s.today.score} pts` : "Done · not solved";
 }
 
 function GameCard({ g, status, onDuel, canDuel, i }) {
@@ -259,6 +262,8 @@ function Play({ game }) {
           {game === "trivia" && (status ? <Trivia {...props} autoStart={!gameKey && startedToday} /> : null)}
           {game === "track" && <GuessTrack {...props} />}
           {game === "driver" && <GuessDriver {...props} />}
+          {game === "hilo" && <HigherLower {...props} />}
+          {game === "lights" && <Lights {...props} />}
           {mode === "practice" && (
             <p className="mt-4 text-center">
               <button type="button" className="btn-secondary" onClick={() => setParams({ practice: newPracticeKey().slice(9) })}>

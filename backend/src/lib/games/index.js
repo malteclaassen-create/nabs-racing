@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------------------
-// The games page (/games): Wordle, trivia, guess the track, guess the driver.
+// The games page (/games): Wordle, trivia, guess the track, guess the driver,
+// higher or lower and start lights.
 //
 // Every game is an engine with the same four parts (see wordle.js):
 //   prepare(seed, data)          the puzzle, built from a seed
@@ -22,13 +23,15 @@ import { wordle } from "./wordle.js";
 import { trivia } from "./trivia.js";
 import { guessTrack } from "./guessTrack.js";
 import { guessDriver } from "./guessDriver.js";
+import { higherLower } from "./higherLower.js";
+import { lights } from "./lights.js";
 import { getLeagueData } from "./leagueData.js";
 import { GameError } from "./errors.js";
 import * as store from "./store.js";
 
 export { GameError };
 
-export const GAMES = { wordle, trivia, track: guessTrack, driver: guessDriver };
+export const GAMES = { wordle, trivia, track: guessTrack, driver: guessDriver, hilo: higherLower, lights };
 
 export function engineFor(game) {
   const e = GAMES[game];

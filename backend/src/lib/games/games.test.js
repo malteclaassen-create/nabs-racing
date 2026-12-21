@@ -4,7 +4,9 @@ import { wordle, markGuess, ANSWERS } from "./wordle.js";
 import { trivia, buildQuestions, answerPoints, TIME_LIMIT_MS } from "./trivia.js";
 import { guessTrack } from "./guessTrack.js";
 import { guessDriver } from "./guessDriver.js";
-import { parseKey, dailyKey, duelResult } from "./index.js";
+import { higherLower, buildRounds, HILO_ROUNDS } from "./higherLower.js";
+import { lights, SEQUENCE_MS, MAX_REACTION_MS } from "./lights.js";
+import { parseKey, dailyKey, duelResult, GAMES } from "./index.js";
 
 // A small league: one season, four rounds, eight drivers on four teams.
 function fakeData() {
@@ -184,5 +186,69 @@ describe("keys and duels", () => {
     expect(duelResult(side(500, 1000), side(500, 1000))).toBe("draw");
     expect(duelResult(side(500, 1000), side(0, 0, false))).toBeNull();
     expect(duelResult(side(0, 9000), side(0, 1000))).toBe("draw");
+  });
+});
+
+describe("higher or lower", () => {
+  it("builds pairs that never tie, mixing drivers and tracks", () => {
+    const rounds = buildRounds("daily:2026-12-21", fakeData());
+    expect(rounds.length).toBeGreaterThanOrEqual(5);
+    expect(rounds.length).toBeLessThanOrEqual(HILO_ROUNDS);
+    for (const q of rounds) expect(q.left.value).not.toBe(q.right.value);
+    expect(buildRounds("daily:2026-12-21", fakeData())).toEqual(rounds);
+  });
+
+  it("hides the right-hand number until it is answered and ends on the first miss", () => {
+    const p = higherLower.prepare("practice:abcdef", fakeData());
+    const s0 = higherLower.state(p, []);
+    expect(s0.view.question.right.shown).toBeUndefined();
+    expect(JSON.stringify(s0.view.question)).not.toContain(`"value"`);
+    const good = (q) => ({ pick: q.right.value > q.left.value ? "higher" : "lower" });
+    const bad = (q) => ({ pick: q.right.value > q.left.value ? "lower" : "higher" });
+    const moves = [good(p.rounds[0]), good(p.rounds[1])].map((m, i) => higherLower.checkMove(p, p.rounds.slice(0, i).map(good), m));
+    const s2 = higherLower.state(p, moves);
+    expect(s2.done).toBe(false);
+    expect(s2.score).toBe(200);
+    const s3 = higherLower.state(p, [...moves, bad(p.rounds[2])]);
+    expect(s3.done).toBe(true);
+    expect(s3.score).toBe(200);
+    expect(() => higherLower.checkMove(p, [...moves, bad(p.rounds[2])], { pick: "higher" })).toThrow();
+    expect(() => higherLower.checkMove(p, [], { pick: "sideways" })).toThrow();
+  });
+});
+
+describe("start lights", () => {
+  it("has five waits between 0.2 and 3 seconds, the same for the same key", () => {
+    const p = lights.prepare("duel:abcdef");
+    expect(p.holds).toHaveLength(5);
+    for (const h of p.holds) expect(h >= 200 && h <= 3000).toBe(true);
+    expect(lights.prepare("duel:abcdef")).toEqual(p);
+  });
+
+  it("scores 500 minus the reaction, nothing for a jump start or a guess", () => {
+    const p = { holds: [1000, 1000, 1000, 1000, 1000] };
+    const slow = SEQUENCE_MS + 1000 + 2000; // time the start took in all
+    expect(lights.checkMove(p, [], { reaction: 40 })).toEqual({ jump: true });
+    expect(lights.checkMove(p, [], { jump: true })).toEqual({ jump: true });
+    expect(lights.checkMove(p, [], { reaction: 9999 })).toEqual({ reaction: MAX_REACTION_MS });
+    expect(() => lights.checkMove(p, [], {})).toThrow();
+    const moves = [
+      { reaction: 200, ms: slow },
+      { jump: true, ms: slow },
+      { reaction: 250, ms: 800 }, // sent before the lights could have gone out
+      { reaction: 300, ms: slow },
+      { reaction: MAX_REACTION_MS, ms: slow },
+    ];
+    const s = lights.state(p, moves);
+    expect(s.view.starts.map((x) => x.points)).toEqual([300, 0, 0, 200, 0]);
+    expect(s.view.starts[2].jump).toBe(true);
+    expect(s.done).toBe(true);
+    expect(s.score).toBe(500);
+    expect(s.view.hold).toBeNull();
+  });
+
+  it("is in the list of games", () => {
+    expect(GAMES.lights).toBe(lights);
+    expect(GAMES.hilo).toBe(higherLower);
   });
 });

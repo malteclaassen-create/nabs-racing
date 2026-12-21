@@ -4,11 +4,13 @@ import { api } from "../../api/client.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { copyText } from "../../utils/copyText.js";
 import { DriverAvatar, ErrorBox, Skeleton } from "../ui.jsx";
-import { GAME_BY_ID, SignInPrompt, DuelIcon } from "./common.jsx";
+import { GAME_BY_ID, SignInPrompt, DuelIcon, SCORED } from "./common.jsx";
 import Wordle from "./Wordle.jsx";
 import Trivia from "./Trivia.jsx";
 import GuessTrack from "./GuessTrack.jsx";
 import GuessDriver from "./GuessDriver.jsx";
+import HigherLower from "./HigherLower.jsx";
+import Lights from "./Lights.jsx";
 
 // How often the duel is asked for while something is happening.
 const POLL_MS = 1500;
@@ -18,6 +20,8 @@ function GameFor({ game, gameKey, onDone }) {
   if (game === "trivia") return <Trivia gameKey={gameKey} autoStart onDone={onDone} label="NABS Trivia duel" />;
   if (game === "track") return <GuessTrack gameKey={gameKey} onDone={onDone} />;
   if (game === "driver") return <GuessDriver gameKey={gameKey} onDone={onDone} />;
+  if (game === "hilo") return <HigherLower gameKey={gameKey} onDone={onDone} label="NABS Higher or lower duel" />;
+  if (game === "lights") return <Lights gameKey={gameKey} onDone={onDone} label="NABS Start lights duel" />;
   return null;
 }
 
@@ -44,14 +48,14 @@ function Side({ p, label, total, highlight }) {
         <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${p.done ? 100 : pct}%` }} />
       </div>
       <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-light">
-        {p.done ? (p.won ? "Finished · solved" : "Finished") : p.moves ? `${p.moves} ${MOVE_WORD[p.game] || "moves"}` : "Not started"}
+        {p.done ? (p.won && !SCORED.has(p.game) ? "Finished · solved" : "Finished") : p.moves ? `${p.moves} ${MOVE_WORD[p.game] || "moves"}` : "Not started"}
       </div>
     </div>
   );
 }
 
-const MOVE_WORD = { wordle: "guesses", trivia: "answered", track: "guesses", driver: "guesses" };
-const TOTAL = { wordle: 6, trivia: 10, track: 6, driver: 6 };
+const MOVE_WORD = { wordle: "guesses", trivia: "answered", track: "guesses", driver: "guesses", hilo: "answered", lights: "starts" };
+const TOTAL = { wordle: 6, trivia: 10, track: 6, driver: 6, hilo: 20, lights: 5 };
 
 export default function Duel({ id }) {
   const { isLoggedIn } = useAuth();

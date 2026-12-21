@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../api/client.js";
 import { DriverAvatar } from "../ui.jsx";
 import SlidingTabs from "../SlidingTabs.jsx";
+import { SCORED } from "./common.jsx";
 
 // Today's board for one game, and the points of the last seven days added up.
 // Only signed-in members are on it. `refresh` changes when a go is finished,
@@ -41,7 +42,7 @@ export default function Board({ game, refresh }) {
       </div>
       {data?.me && (
         <p className="mt-2 font-mono text-[11px] font-bold uppercase tracking-wider text-light">
-          You: {data.me.played} played · {data.me.wins} solved · streak {data.me.streak}
+          You: {data.me.played} played · {SCORED.has(game) ? `best ${data.me.best}` : `${data.me.wins} solved`} · streak {data.me.streak}
         </p>
       )}
       {!data ? (
