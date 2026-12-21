@@ -59,6 +59,7 @@ const DISALLOW = [
   "/downloads", // member-only files
   "/tools",
   "/pace", // unlisted pace table, shared by link only
+  "/games", // not public yet, shared by link only (frontend hooks/useGamesVisible.js)
   "/auth/", // login callbacks
 ];
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ChevronLeft, Flame } from "lucide-react";
 import { api } from "../api/client.js";
 import { useAuth } from "../hooks/useAuth.js";
@@ -16,6 +16,8 @@ import HigherLower from "../components/games/HigherLower.jsx";
 import Lights from "../components/games/Lights.jsx";
 import Board from "../components/games/Board.jsx";
 import Duel from "../components/games/Duel.jsx";
+import NotFound from "./NotFound.jsx";
+import { rememberGamesAccess, useGamesVisible } from "../hooks/useGamesVisible.js";
 
 // ---------------------------------------------------------------------------
 // /games: small games about the league, a new puzzle of each every day
@@ -296,6 +298,20 @@ function DuelPage() {
 
 export default function Games() {
   const { game, id } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Not public yet (hooks/useGamesVisible.js): the access link or a duel link
+  // lets this browser in, before it is asked whether it may see the page.
+  useState(() => rememberGamesAccess(location.pathname, location.search));
+  const visible = useGamesVisible();
+  // The access code has done its job; keep it out of the address bar.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("access")) return;
+    q.delete("access");
+    navigate({ pathname: location.pathname, search: q.toString() ? `?${q}` : "" }, { replace: true });
+  }, [location.pathname, location.search, navigate]);
+  if (!visible) return <NotFound />;
   if (id) return <DuelPage />;
   if (game && GAME_BY_ID[game]) return <Play game={game} />;
   return <Hub />;
