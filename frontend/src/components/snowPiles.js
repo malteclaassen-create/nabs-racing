@@ -58,9 +58,12 @@ function layer(position) {
     position,
     left: "0",
     top: "0",
-    width: "0",
+    // As wide as the page and cut off at its sides: snow must never stick out
+    // past the screen's edge, or a phone makes the page wider and zooms out.
+    width: "100%",
     height: "0",
-    overflow: "visible",
+    overflowX: "clip",
+    overflowY: "visible",
     pointerEvents: "none",
     zIndex: "20", // like the falling snow: under the menu bar and every dialog
   });
@@ -145,6 +148,7 @@ export function createPiles(look, getDpr) {
     const vh = window.innerHeight;
     const scrollY = window.scrollY;
     const scrollX = window.scrollX;
+    const vw = document.documentElement.clientWidth;
     // A light dusting from the start, up to 3 px after a few minutes (sooner
     // on a phone).
     const dusting = Math.min(3, 1 + snowingFor() / (onPhone() ? 60 : 150));
@@ -154,6 +158,9 @@ export function createPiles(look, getDpr) {
       if (r.width < 120 || r.height < 24 || r.bottom < -400 || r.top > vh + 400) continue;
       if (el.closest('[role="dialog"], .nav-sheet')) continue;
       const fixed = el.classList.contains("bottom-nav");
+      // Not on boxes that don't fit on the screen side to side (in a row that
+      // scrolls sideways): their snow would stick out past the edge.
+      if (!fixed && (r.left < -1 || r.right > vw + 1)) continue;
       // Not on pop-ups, tooltips or bars that stay put while the page scrolls.
       if (!fixed && /fixed|sticky|absolute/.test(getComputedStyle(el).position)) continue;
       // Off the rounded corners (the tab bar is a pill: well in from its ends).
@@ -205,12 +212,20 @@ export function createPiles(look, getDpr) {
   // the page doesn't change while the page scrolls, so this costs nothing then.
   function track(scrollY, vh) {
     const scrollX = window.scrollX;
+    const vw = document.documentElement.clientWidth;
     const seen = [];
     for (const s of surfaces) {
       if (s.fixed || !s.canvas) continue;
       const y0 = s.top - scrollY;
       if (y0 < -60 || y0 > vh + 60) continue;
       const r = s.el.getBoundingClientRect();
+      // Scrolled sideways off the screen since the last measure: hide its
+      // snow until then.
+      if (r.left < -1 || r.right > vw + 1) {
+        s.canvas.style.display = "none";
+        continue;
+      }
+      if (s.canvas.style.display) s.canvas.style.display = "";
       const fade = s.moving ? Number(getComputedStyle(s.moving).opacity) : 1;
       seen.push([s, r.top + scrollY, r.left + scrollX + s.inset, fade]);
     }
