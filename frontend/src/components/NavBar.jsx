@@ -29,7 +29,7 @@ import { useMenuPagePreview, useStandingsPreview } from "../hooks/useStandingsPr
 import { StandingsPreviewPanel } from "./StandingsPreview.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import { Check, ChevronRight } from "lucide-react";
-import { ArrowDownUp, CalendarCheck, CircleHelp, FileText, FlagCheckered as Flag, House, Mail, MessageSquare, Radio, TriangleAlert, Trophy, User, Users, Newspaper } from "./icons/filled.jsx";
+import { ArrowDownUp, CalendarCheck, CircleHelp, FileText, FlagCheckered as Flag, House, Mail, MessageSquare, Radio, TriangleAlert, Trophy, User, Users, Newspaper, Grid } from "./icons/filled.jsx";
 
 // The token count, sitting against the profile chip. Only there while the trial
 // is switched on (the hook returns null otherwise) and only for a signed-in
@@ -325,6 +325,7 @@ function navLinks(p) {
     { to: p("/season-signup"), label: "Sign-up" },
     { to: p("/live"), label: "Live", tour: "nav-live" },
     { to: "/news", label: "News" },
+    { to: "/games", label: "Games" },
     { to: "/downloads", label: "Race Info" },
   ];
 }
@@ -1524,6 +1525,7 @@ export default function NavBar() {
                   }
                 />
                 {!isEvent && <SheetTile to="/news" Icon={Newspaper} label="News" hint="Race reports & stories" />}
+                {!isEvent && <SheetTile to="/games" Icon={Grid} label="Games" hint="Daily puzzles & 1v1 duels" />}
                 <SheetTile to="/downloads" Icon={FileText} label="Race Info" hint="Rules & downloads" />
                 <SheetTile to="/help" Icon={CircleHelp} label="Help" hint="Checksums, kicks, sign-up" />
                 {/* The phone's way to the feedback panel: the floating button in

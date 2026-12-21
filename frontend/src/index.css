@@ -3503,3 +3503,21 @@ html.winter:not(.dark) .nav-frost::after {
   filter: brightness(0.55) sepia(1) hue-rotate(170deg) saturate(2.5);
   opacity: 0.55;
 }
+
+/* Games (pages/Games.jsx): a Wordle tile turning over to show its colour, and
+   the row shaking when a guess is refused. */
+@keyframes game-flip {
+  0% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0); }
+}
+.game-flip { animation: game-flip 0.35s ease-out both; }
+@keyframes game-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+.game-shake { animation: game-shake 0.4s ease-in-out; }
+@media (prefers-reduced-motion: reduce) {
+  .game-flip, .game-shake { animation: none; }
+}
+.fx-lite .game-flip, .fx-lite .game-shake { animation: none; }

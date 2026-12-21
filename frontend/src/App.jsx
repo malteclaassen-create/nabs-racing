@@ -90,6 +90,8 @@ const Help = lazy(() => import("./pages/Help.jsx"));
 const Settings = lazy(() => import("./pages/Settings.jsx"));
 // What changed on the site. A page people open now and then, not on arrival.
 const Changelog = lazy(() => import("./pages/Changelog.jsx"));
+// The games (Wordle, trivia, guess the track / driver, duels). Its own chunk.
+const Games = lazy(() => import("./pages/Games.jsx"));
 // The league's news: the list, one article, and the desk they are written at.
 const News = lazy(() => import("./pages/News.jsx"));
 const NewsArticle = lazy(() => import("./pages/NewsArticle.jsx"));
@@ -328,6 +330,9 @@ function AppRoutes() {
         <Route path="/privacy" element={<Privacy />} />
         {/* What changed on the site, newest first (data/changelog.js). */}
         <Route path="/changelog" element={<Changelog />} />
+        <Route path="/games" element={<Games />} />
+        <Route path="/games/duel/:id" element={<Games />} />
+        <Route path="/games/:game" element={<Games />} />
         <Route path="/news" element={<News />} />
         <Route path="/news/desk" element={<NewsDesk />} />
         <Route path="/news/desk/:id" element={<NewsDesk />} />
