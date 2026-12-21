@@ -59,7 +59,7 @@ function ToolCard({ id, title, subtitle, actions, cardRef, full, stage, children
     // must leave this card alone. It only applies to blocks without entrances
     // of their own, and this one gains some (the charts) as its data lands:
     // the card started rising, then snapped to its place halfway.
-    <div id={id} ref={cardRef} className={`page-in-steady card ${full ? "overflow-y-auto" : "overflow-clip"}`} style={{ "--tel-top": full ? `${headHeight}px` : "84px" }}>
+    <div id={id} ref={cardRef} className={`page-in-steady card ${full ? "overflow-y-auto" : "overflow-clip"}`} style={{ "--tel-top": full ? `${headHeight}px` : "var(--nav-h)" }}>
       <div ref={headRef} className={`flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3 sm:px-5 ${full ? "sticky top-0 z-30" : ""}`}>
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-dark" aria-hidden="true"><Activity className="h-5 w-5" /></span>
@@ -967,7 +967,7 @@ function TelemetryCompare({ series: fixedSeries = null }) {
               <Panel title="Replay" icon={MapIcon} note={hasMap ? null : "This lap was recorded before positions were, so there is no map."}
                 actions={hasMap && mapControls}>
                 <div className={`grid min-w-0 gap-4 ${hasMap ? 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start' : ''}`}>
-                  {hasMap && <div ref={mapWrapRef} className={mapFull ? `flex h-full w-full flex-col gap-2 bg-card p-2 sm:p-3 ${mapFull === "css" ? "fixed inset-0 z-[80]" : ""}` : "min-w-0"}>
+                  {hasMap && <div ref={mapWrapRef} className={mapFull ? `flex h-full w-full flex-col gap-2 bg-card p-2 sm:p-3 ${mapFull === "css" ? "fixed inset-0 z-[80] pt-[max(0.5rem,env(safe-area-inset-top))]" : ""}` : "min-w-0"}>
                     {mapFull && <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="min-w-0 truncate text-sm font-semibold text-dark">{trackName}</span>
                       <div className="flex flex-wrap items-center gap-2">{mapControls}</div>

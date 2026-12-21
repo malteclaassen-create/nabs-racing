@@ -1036,7 +1036,7 @@ function ChapterBar({ chapters }) {
     <nav
       ref={barRef}
       aria-label="On this page"
-      className="sticky top-[84px] z-20 -mx-1 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="sticky top-[var(--nav-h)] z-20 -mx-1 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       style={{ maskImage: fade, WebkitMaskImage: fade }}
     >
       <SlidingTabs
