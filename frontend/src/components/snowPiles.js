@@ -2,10 +2,14 @@
 // Used by Snowfall.jsx.
 //
 // Every card on screen gets a strip of snow depths, one per 3 px along its
-// top edge. A falling flake that comes down onto it stays there: its snow is
-// added around where it landed and slides sideways until the pile is no
-// steeper than settled snow. So it builds up the longer the page is open.
-// Cards met later in the visit start with a light dusting that grows with how
+// top edge. Snow builds up on it the way it does on a ledge outside:
+// - far more snow falls than the flakes drawn on screen, so every card gains
+//   a thin layer all the time, a little more in some places than others
+//   (long, gentle waves, the same each time for a card);
+// - a drawn flake that comes down onto it adds a soft mound around where it
+//   landed, which slumps and smooths into the layer;
+// - fresh snow is loose and packs down, so a deep layer grows more slowly.
+// Cards met later in the visit start with a dusting that grows with how
 // long it has been snowing, so moving to another page doesn't start bare.
 //
 // Sweeping across a pile (a finger, or the mouse along the edge) knocks that
@@ -26,6 +30,27 @@ const REACH = 18; // px either side of the finger or mouse that it clears
 const PAD = 2; // px of canvas above the deepest pile
 
 const between = (a, b) => a + Math.random() * (b - a);
+
+// How much faster snow builds up where it lands: 1 on a bare card, falling
+// off as the layer gets deep and packs down.
+const room = (h) => Math.max(0, 1 - h / MAX) ** 0.7;
+
+// The gentle waves in a card's layer: a few long, overlapping swells, between
+// 0.6 and 1.4 times the average.
+function waves(n) {
+  const parts = [0, 1, 2].map((k) => ({
+    len: between(20, 60) / (k + 1), // columns
+    phase: between(0, Math.PI * 2),
+    size: 0.34 / (k + 1),
+  }));
+  const w = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = 1;
+    for (const p of parts) v += p.size * Math.sin((i / p.len) * Math.PI * 2 + p.phase);
+    w[i] = Math.min(1.5, Math.max(0.5, v));
+  }
+  return w;
+}
 
 // What snow can lie on: the cards, the phone's tab bar, and boxes drawn like
 // a card without the class (the season strip and news list on the home page).
@@ -58,12 +83,13 @@ function layer(position) {
     position,
     left: "0",
     top: "0",
-    // As wide as the page and cut off at its sides: snow must never stick out
-    // past the screen's edge, or a phone makes the page wider and zooms out.
-    width: "100%",
+    // No size of its own, and nothing cut off: Safari on the iPhone clips
+    // both ways when only the sides are set to clip, which hid all the snow.
+    // Snow that would stick out past the screen's side (and make a phone
+    // widen the page) is kept off in measure() and track() instead.
+    width: "0",
     height: "0",
-    overflowX: "clip",
-    overflowY: "visible",
+    overflow: "visible",
     pointerEvents: "none",
     zIndex: "20", // like the falling snow: under the menu bar and every dialog
   });
@@ -74,6 +100,8 @@ function layer(position) {
 // look: colours (see Snowfall.jsx); getDpr: the screen's pixel ratio now.
 export function createPiles(look, getDpr) {
   const depths = new WeakMap(); // card -> Float32Array, kept between measures
+  const swells = new WeakMap(); // card -> its waves, kept between measures
+  let lastMeasure = 0;
   const pictures = new WeakMap(); // card -> its canvas
   const onPage = layer("absolute"); // cards: scroll with the page
   const onScreen = layer("fixed"); // the tab bar: fixed like it
@@ -116,29 +144,71 @@ export function createPiles(look, getDpr) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, s.width, MAX + PAD + 1);
     const base = MAX + PAD + 0.5;
-    let any = false;
-    for (let i = 0; i < s.n; i++) if (s.h[i] > 0.25) { any = true; break; }
-    if (!any) return;
-    // Snow rounds off at the ends of a card instead of stopping square.
-    ctx.beginPath();
-    ctx.moveTo(0, base);
-    for (let i = 0; i < s.n; i++) {
-      const end = Math.min(i, s.n - 1 - i);
-      const taper = end >= 4 ? 1 : (end + 1) / 5;
-      ctx.lineTo(i * COL + COL / 2, base - s.h[i] * taper);
+    const n = s.n;
+    let deepest = 0;
+    for (let i = 0; i < n; i++) deepest = Math.max(deepest, s.h[i]);
+    if (deepest < 0.25) return;
+
+    // The layer's surface, one point per column. At the ends of a card the
+    // snow rounds off like a cushion: the deeper it is, the wider the curve.
+    const ys = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const end = Math.min(i, n - 1 - i) + 0.5;
+      const reach = Math.min(n / 2, 1.5 + s.h[i] / COL + 1);
+      const t = Math.min(1, end / reach);
+      ys[i] = base - s.h[i] * Math.sqrt(1 - (1 - t) * (1 - t));
     }
-    ctx.lineTo(s.width, base);
+    const xAt = (i) => i * COL + COL / 2;
+    // A smooth curve through the points (each column's point is a control
+    // point, the curve passes halfway between neighbours).
+    const surface = () => {
+      ctx.moveTo(0, base);
+      ctx.lineTo(xAt(0), ys[0]);
+      for (let i = 1; i < n; i++) {
+        ctx.quadraticCurveTo(xAt(i - 1), ys[i - 1], (xAt(i - 1) + xAt(i)) / 2, (ys[i - 1] + ys[i]) / 2);
+      }
+      ctx.lineTo(xAt(n - 1), ys[n - 1]);
+      ctx.lineTo(s.width, base);
+    };
+
+    ctx.beginPath();
+    surface();
     ctx.closePath();
-    const grad = ctx.createLinearGradient(0, PAD, 0, base);
+    // Bright on top where the light falls, a cool shadow low down where the
+    // snow meets the card.
+    const grad = ctx.createLinearGradient(0, base - deepest, 0, base);
     grad.addColorStop(0, look.top);
+    grad.addColorStop(0.55, look.middle);
     grad.addColorStop(1, look.bottom);
     ctx.fillStyle = grad;
     ctx.fill();
-    if (look.edge) {
-      ctx.strokeStyle = look.edge;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+
+    // A fine grain of small shadows in the snow, so it doesn't read as a
+    // flat white shape. The same for a card every time it is drawn.
+    if (deepest > 2) {
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = look.grain;
+      let seed = n * 9301 + 49297;
+      const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+      for (let k = 0; k < n * 0.3; k++) {
+        const i = Math.floor(rnd() * n);
+        const depth = base - ys[i];
+        if (depth < 2) continue;
+        ctx.fillRect(xAt(i) + rnd() * COL - COL / 2, ys[i] + 1 + rnd() * (depth - 1), 0.8, 0.8);
+      }
+      ctx.restore();
     }
+
+    // The light catching the top of the snow.
+    ctx.beginPath();
+    ctx.moveTo(xAt(0), ys[0]);
+    for (let i = 1; i < n; i++) {
+      ctx.quadraticCurveTo(xAt(i - 1), ys[i - 1], (xAt(i - 1) + xAt(i)) / 2, (ys[i - 1] + ys[i]) / 2);
+    }
+    ctx.strokeStyle = look.edge || look.shine;
+    ctx.lineWidth = look.edge ? 1 : 0.8;
+    ctx.stroke();
   }
 
   // Which cards are on or near the screen, and where on the page. Twice a
@@ -152,6 +222,12 @@ export function createPiles(look, getDpr) {
     // A light dusting from the start, up to 3 px after a few minutes (sooner
     // on a phone).
     const dusting = Math.min(3, 1 + snowingFor() / (onPhone() ? 60 : 150));
+    // The snow that falls between two measures: about 5 px in ten minutes on
+    // a bare card (twice that on a phone, where fewer flakes are drawn).
+    const now = performance.now();
+    const dt = lastMeasure ? Math.min(1, (now - lastMeasure) / 1000) : 0;
+    lastMeasure = now;
+    const fall = dt * (onPhone() ? 0.017 : 0.0085);
     const next = [];
     for (const el of document.querySelectorAll(SURFACES)) {
       const r = el.getBoundingClientRect();
@@ -168,13 +244,19 @@ export function createPiles(look, getDpr) {
       const width = Math.floor(r.width - 2 * inset);
       const n = Math.max(2, Math.floor(width / COL));
       let h = depths.get(el);
+      let wave = swells.get(el);
       if (!h || h.length !== n) {
         const old = h;
+        wave = waves(n);
+        swells.set(el, wave);
         h = new Float32Array(n);
         for (let i = 0; i < n; i++) {
-          h[i] = old ? old[Math.floor((i / n) * old.length)] : dusting * between(0.6, 1);
+          h[i] = old ? old[Math.floor((i / n) * old.length)] : dusting * wave[i];
         }
         depths.set(el, h);
+      }
+      if (fall > 0 && !fixed) {
+        for (let i = 0; i < n; i++) h[i] = Math.min(MAX, h[i] + fall * wave[i] * room(h[i]));
       }
       const prev = surfaces.find((s) => s.el === el);
       // A section that slides and fades in as it scrolls into view (.reveal,
@@ -190,7 +272,7 @@ export function createPiles(look, getDpr) {
         n,
         h,
         busy: prev ? prev.busy : true,
-        dirty: !prev,
+        dirty: !prev || fall > 0,
         inset,
         moving,
         fade: prev ? prev.fade : 1,
@@ -256,13 +338,16 @@ export function createPiles(look, getDpr) {
       const i = Math.min(s.n - 1, Math.floor(x / COL));
       const top = y0 - s.h[i];
       if (prevY > top || f.y < top) continue;
-      // Its snow goes in a little heap around where it landed.
+      // Its snow goes in a soft, rounded mound around where it landed.
       const amount = f.size * (onPhone() ? 1.4 : 0.6);
-      const spread = Math.max(1, Math.round((f.size * 0.9) / COL));
+      const spread = Math.max(2, Math.round((f.size * 2) / COL));
+      let total = 0;
+      for (let k = -spread; k <= spread; k++) total += 1 + Math.cos((Math.PI * k) / (spread + 1));
       for (let k = -spread; k <= spread; k++) {
         const j = i + k;
         if (j < 0 || j >= s.n) continue;
-        s.h[j] = Math.min(MAX, s.h[j] + (amount * (1 - Math.abs(k) / (spread + 1))) / spread);
+        const share = (1 + Math.cos((Math.PI * k) / (spread + 1))) / total;
+        s.h[j] = Math.min(MAX, s.h[j] + amount * share * room(s.h[j]));
       }
       s.busy = true;
       s.dirty = true;
@@ -280,8 +365,12 @@ export function createPiles(look, getDpr) {
         const h = s.h;
         for (let i = 0; i < s.n - 1; i++) {
           const d = h[i] - h[i + 1];
-          if (d > SLOPE || d < -SLOPE) {
-            const m = (Math.abs(d) - SLOPE) * 0.25 * Math.sign(d);
+          // Steeper than snow can stand: it slides down.
+          let m = d > SLOPE || d < -SLOPE ? (Math.abs(d) - SLOPE) * 0.25 * Math.sign(d) : 0;
+          // And loose snow slumps a little, so fresh mounds soften into the
+          // layer instead of staying as bumps.
+          m += d * 0.035;
+          if (Math.abs(m) > 0.004) {
             h[i] -= m;
             h[i + 1] += m;
             moved = true;
