@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { Snowflake } from "lucide-react";
 import SlidingTabs from "./SlidingTabs.jsx";
 import { useTheme } from "../hooks/useTheme.js";
 import { useGraphics } from "../hooks/useGraphics.js";
@@ -56,13 +57,6 @@ function FeatherIcon() {
   return (
     <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5zM16 8 2 22M17.5 15H9" />
-    </svg>
-  );
-}
-function SnowIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 2v20M4.9 7l14.2 10M4.9 17 19.1 7M9.5 4 12 6.5 14.5 4M9.5 20l2.5-2.5 2.5 2.5" />
     </svg>
   );
 }
@@ -246,7 +240,7 @@ export default function SettingsSections() {
               value={winter.mode}
               onChange={winter.setMode}
               options={[
-                { value: "on", label: "Snow", icon: <SnowIcon /> },
+                { value: "on", label: "Snow", icon: <Snowflake className="h-4 w-4" strokeWidth={2} aria-hidden="true" /> },
                 { value: "off", label: "Off", icon: <OffIcon /> },
               ]}
             />
