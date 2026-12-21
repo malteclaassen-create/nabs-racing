@@ -277,8 +277,8 @@ export function Modal({
   // Clear of the status bar on a phone that runs the page under it.
   const pad =
     variant === "bare"
-      ? "pt-[env(safe-area-inset-top)]"
-      : "p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))]";
+      ? "pt-[var(--safe-top)]"
+      : "p-4 pt-[max(1rem,var(--safe-top))] sm:p-6 sm:pt-[max(1.5rem,var(--safe-top))]";
 
   return createPortal(
     // Portalled to <body> deliberately: `position: fixed` is measured against

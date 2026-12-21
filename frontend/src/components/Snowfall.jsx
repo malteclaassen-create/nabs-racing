@@ -107,16 +107,16 @@ export default function Snowfall() {
 
     // Snow lying on the cards. Where they are is looked up twice a second;
     // below the menu bar's bottom edge is where they can be seen.
-    const piles = createPiles();
+    const pileLook =
+      theme === "dark"
+        ? { top: "rgba(255, 255, 255, 0.96)", bottom: "rgba(205, 220, 238, 0.9)", edge: null, chunk: 0.95 }
+        : { top: "#ffffff", bottom: "#e2e8f0", edge: "rgba(148, 163, 184, 0.75)", chunk: 1 };
+    const piles = createPiles(pileLook, () => dpr);
     let navBottom = 0;
     const measure = () => {
       navBottom = document.querySelector("header")?.getBoundingClientRect().bottom || 0;
       piles.measure();
     };
-    const pileLook =
-      theme === "dark"
-        ? { top: "rgba(255, 255, 255, 0.96)", bottom: "rgba(205, 220, 238, 0.9)", edge: null, chunk: 0.95 }
-        : { top: "#ffffff", bottom: "#e2e8f0", edge: "rgba(148, 163, 184, 0.75)", chunk: 1 };
     const stamp = (x, y, size) => {
       const px = Math.max(2, Math.round(size * dpr));
       const s = px / dpr;
@@ -203,7 +203,7 @@ export default function Snowfall() {
       ctx.clearRect(0, 0, width, height);
       const scrollNow = window.scrollY;
       piles.settle();
-      piles.draw(ctx, dt, scrollNow, height, pileLook, stamp);
+      piles.drawChunks(ctx, dt, height, stamp);
       for (const f of flakes) {
         f.phase += f.spin * dt;
         if (fine) {
@@ -272,6 +272,9 @@ export default function Snowfall() {
     size();
     start();
     const remeasure = setInterval(measure, 500);
+    // Something above the cards grew or shrank: put the snow back on them now.
+    const resized = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    resized?.observe(document.body);
     window.addEventListener("resize", size);
     window.addEventListener("scroll", onScroll, { passive: true });
     if (fine) {
@@ -284,6 +287,8 @@ export default function Snowfall() {
     return () => {
       stop();
       clearInterval(remeasure);
+      resized?.disconnect();
+      piles.destroy();
       window.removeEventListener("touchstart", onTouch);
       window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("resize", size);

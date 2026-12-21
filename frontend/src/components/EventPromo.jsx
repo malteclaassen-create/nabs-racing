@@ -446,7 +446,7 @@ function EventPromo({ slug, initial = null, onClose, onUnavailable }) {
           above it on a phone. */}
       <div
         className={`z-20 flex items-center justify-between gap-3 px-5 py-4 sm:px-10 sm:py-7 ${
-          phone ? "fixed inset-x-0 top-0 pt-[max(1rem,env(safe-area-inset-top))]" : "relative md:absolute md:inset-x-0 md:top-0"
+          phone ? "fixed inset-x-0 top-0 pt-[max(1rem,var(--safe-top))]" : "relative md:absolute md:inset-x-0 md:top-0"
         }`}
       >
         <span className="font-mono text-[11px] font-bold uppercase tracking-[0.3em]" style={{ color: "var(--promo)" }}>

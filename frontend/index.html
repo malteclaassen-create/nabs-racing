@@ -2,11 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <!-- viewport-fit=cover lets the page run under the phone's status bar (and
-         round the notch sideways); the menu bar and the full-screen overlays
-         pad themselves with env(safe-area-inset-*) so nothing sits under the
-         clock. See --safe-top in src/index.css. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Opened from the home screen, the script below adds viewport-fit=cover
+         so the page runs under the phone's status bar. Not in a browser tab:
+         there the browser keeps its own bar, and in some in-app browsers the
+         status bar's space came and went while scrolling, so the menu bar grew
+         and shrank and pushed the page down. See --safe-top in src/index.css. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- Two icon looks, on purpose. The browser TAB gets the round pink disc on
          a transparent square (rel="icon" below) — tabs keep transparency, so it
          stays a disc. Google search, Android and iOS instead crop icons into
@@ -91,6 +92,19 @@
           }, 3500);
         } catch (e) {}
       })();
+      // Opened from the home screen (installed web app): run under the status
+      // bar. <html class="standalone"> turns on --safe-top (src/index.css).
+      (function () {
+        try {
+          var standalone =
+            window.navigator.standalone === true ||
+            (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+          if (!standalone) return;
+          document.documentElement.classList.add("standalone");
+          var vp = document.querySelector('meta[name="viewport"]');
+          if (vp) vp.setAttribute("content", vp.getAttribute("content") + ", viewport-fit=cover");
+        } catch (e) {}
+      })();
       // Inside the Android app (android/), the site is the app, and an app does
       // not pinch-zoom into a blown-up, sideways-scrolling page. The app says
       // it is the app with ?app=android (and Chrome names it as the referrer);
@@ -106,7 +120,7 @@
           if (!inApp) return;
           document.documentElement.classList.add("in-android-app");
           var vp = document.querySelector('meta[name="viewport"]');
-          if (vp) vp.setAttribute("content", "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover");
+          if (vp) vp.setAttribute("content", vp.getAttribute("content") + ", maximum-scale=1.0, user-scalable=no");
         } catch (e) {}
       })();
     </script>

@@ -3395,7 +3395,7 @@ function TvMode({ session, entries, receivedAt, boardTime = null, match, follow,
   // column (1200px wide, no height) instead of against the screen.
   return createPortal(
     <div
-      className={`fixed inset-0 z-overlay flex flex-col bg-bg pt-[env(safe-area-inset-top)] ${
+      className={`fixed inset-0 z-overlay flex flex-col bg-bg pt-[var(--safe-top)] ${
         leaving ? "fade-out" : "content-in"
       }`}
     >
