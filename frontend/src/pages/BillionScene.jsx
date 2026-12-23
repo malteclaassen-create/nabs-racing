@@ -1,19 +1,19 @@
 import { useEffect, useRef } from "react";
 import { motionOff } from "../hooks/motion.js";
-import { BOTTOM, LINES, NOTES, depthAt, waterAt } from "./billionDive.mjs";
+import { BOTTOM, JUMP_MS, LINES, NOTES, depthAt, waterAt } from "./billionDive.mjs";
 
 // ---------------------------------------------------------------------------
-// The picture behind One in a Billion: a race car goes off the quay into the
-// harbour at every question, and the rarer the answer the deeper it goes. One
+// The picture behind One in a Billion: a race car waits on the quay while
+// a question is open, and a right answer sends it into the harbour, the rarer
+// the deeper. Without one it stays where it is. One
 // canvas, drawn from the depth and the clock, so it can be stopped and picked
 // up anywhere: it rests while it is off the screen, and with motion turned off
 // it only draws the still picture.
 //
-// phase: "quay" before the first question, "ask" while one is open (the jump is
-// at its beginning), "dive" on
-// the way down, "rest" with the result on top.
-// `dive`: a ref with { to, base, points, label, at, ms }, `base` the score before it, times as
-// performance.now(). `hud`: refs of the two numbers that count along.
+// phase: "quay" before the first question, "ask" while one is open, "dive" from
+// the answer on (first the jump, then the way down), "rest" with the result on
+// top. `dive`: a ref with { to, base, points, label, at, ms }, `base` the score
+// before it, `at` when it is in the water, times as performance.now(). `hud`: refs of the two numbers that count along.
 // ---------------------------------------------------------------------------
 
 const M = 1; // pixels per metre
@@ -36,7 +36,7 @@ export default function BillionScene({ phase, score, dive, hud }) {
     const ctx = el.getContext("2d");
     const font = getComputedStyle(el).fontFamily;
     const quiet = motionOff();
-    const s = { carY: null, jumpAt: null, before: now.current.phase, cutAt: -1e9, raf: 0, last: 0, seen: true };
+    const s = { carY: null, x: null, before: now.current.phase, cutAt: -1e9, raf: 0, last: 0, seen: true };
 
     const draw = (t) => {
       const w = el.clientWidth;
@@ -51,21 +51,22 @@ export default function BillionScene({ phase, score, dive, hud }) {
 
       const { phase: ph, score: sc } = now.current;
       const d = dive.current;
-      // A new question: back up on the quay, and in it goes.
-      if (ph === "ask" && s.before !== "ask" && !quiet) {
-        s.jumpAt = t + 250;
-        if (s.before === "rest") s.cutAt = t;
+      // A new question after a dive: back up on the quay.
+      if (ph === "ask" && s.before === "rest" && d?.points && !quiet) {
+        s.cutAt = t;
         s.carY = h - 74;
       }
       s.before = ph;
       const under = ph === "dive" || ph === "rest";
+      const wet = under && d?.points > 0;
+      const jumping = wet && ph === "dive" && !quiet && t < d.at;
       const p = ph === "dive" && d && !quiet ? clamp((t - d.at) / d.ms) : 1;
       const depth = !under || !d ? 0 : ph === "dive" ? depthAt(d.to, p) : d.to;
       if (hud.depth.current) hud.depth.current.textContent = `${Math.round(depth).toLocaleString("en-GB")} m`;
       if (hud.score.current) hud.score.current.textContent = String(ph === "dive" && d ? d.base + Math.round(depth / 10) : sc);
 
       // While a question is open the car waits low, below the words.
-      const wanted = under ? h * 0.36 : h - 74;
+      const wanted = !under || jumping ? h - 74 : wet ? h * 0.36 : h * 0.36 + 60;
       const dt = Math.min(0.1, (t - s.last) / 1000);
       s.last = t;
       s.carY = s.carY === null || quiet ? wanted : s.carY + (wanted - s.carY) * (1 - Math.exp(-dt * 4));
@@ -83,7 +84,7 @@ export default function BillionScene({ phase, score, dive, hud }) {
       if (yOf(BOTTOM) < h + 40) seabed(ctx, w, h, yOf(BOTTOM) + 17, w * (w < 520 ? 0.34 : 0.5));
 
       // --- the lines and notes of this dive
-      if (under && d) {
+      if (wet) {
         const fade = ph === "dive" && !quiet ? clamp((t - d.at) / 350) : 1;
         ctx.textBaseline = "middle";
         ctx.font = `500 12px ${font}`;
@@ -97,7 +98,7 @@ export default function BillionScene({ phase, score, dive, hud }) {
         for (const line of LINES) {
           const y = yOf(line.depth);
           if (y < -20 || y > h + 20) continue;
-          const passed = d.points > 0 && depth >= line.depth - 4;
+          const passed = depth >= line.depth - 4;
           const own = passed && line.points === d.points;
           const colour = own ? (line.points === 100 ? GOLD : PINK) : "#ffffff";
           ctx.globalAlpha = fade * (own ? 1 : passed ? 0.75 : 0.3);
@@ -118,16 +119,15 @@ export default function BillionScene({ phase, score, dive, hud }) {
       }
 
       // --- the car
-      const jump = s.jumpAt === null ? 1 : clamp((t - s.jumpAt) / 1100);
       const bob = quiet ? 0 : Math.sin(t / 700) * 3;
-      // Left of the middle on a phone, clear of the names of the lines. Not while
-      // a question is open: near the surface that is where the quay is.
-      const mid = w * (w < 520 && under ? 0.34 : 0.5);
+      // Left of the middle on a phone, clear of the names of the lines. Not near
+      // the surface: that is where the wall of the quay is.
+      const mid = w * (w < 520 && depth > 160 ? 0.34 : 0.5);
       let x = mid;
       let y = s.carY + bob;
       let tilt = quiet ? 0 : Math.sin(t / 900) * 0.04;
-      if (ph === "quay" || jump < 1) {
-        const e = ph === "quay" ? 0 : jump;
+      if (!wet || jumping) {
+        const e = jumping ? clamp(1 - (d.at - t) / JUMP_MS) : 0;
         const qx = Math.max(62, Math.min(w * 0.17, 92));
         const qy = surface - 41;
         x = qx + (w * 0.5 - qx) * Math.min(1, e * 1.25);
@@ -139,12 +139,12 @@ export default function BillionScene({ phase, score, dive, hud }) {
         s.x = quiet || s.x == null ? mid : s.x + (mid - s.x) * (1 - Math.exp(-dt * 2.5));
         x = s.x;
       }
-      if (ph === "dive" && d && !quiet) {
-        const speed = d.to > 0 ? Math.sin(Math.PI * Math.min(1, p * 1.15 + 0.06)) : 0;
+      if (ph === "dive" && d && !d.points && !quiet) x += Math.sin(t / 28) * 5 * (1 - p);
+      if (wet && !jumping && ph === "dive" && !quiet) {
+        const speed = Math.sin(Math.PI * Math.min(1, p * 1.15 + 0.06));
         tilt += Math.max(0, speed) * 0.42;
-        if (!d.points) x += Math.sin(t / 28) * 5 * (1 - p);
-        trail(ctx, x, y, t, Math.max(0.15, speed), d.points ? 1 : 1 - p);
-      } else if (ph !== "quay" && jump === 1 && !quiet) trail(ctx, x, y, t, 0.12, 0.6);
+        trail(ctx, x, y, t, Math.max(0.15, speed), 1);
+      } else if (wet && !jumping && !quiet) trail(ctx, x, y, t, 0.12, 0.6);
       if (depth > 200) glow(ctx, x, y, clamp((depth - 200) / 600));
       car(ctx, x, y, tilt, t, depth);
 

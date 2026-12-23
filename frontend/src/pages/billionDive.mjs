@@ -16,8 +16,12 @@ export const TIERS = [
 // The lines a dive can pass.
 export const LINES = TIERS.map((t) => ({ ...t, depth: depthOf(t.points) }));
 
+// Off the quay and into the water, before the dive itself.
+export const JUMP_MS = 950;
+
 // How long it takes to get down there: longer for a rarer one, but never so
-// long that it is a wait. Without points the car only shudders.
+// long that it is a wait. Without points the car only shudders on
+// the quay.
 export const diveMs = (metres) => (metres > 0 ? 1300 + metres * 2.3 : 700);
 
 // Where the car is after `t` of the dive (0 to 1): off quickly, and slower and

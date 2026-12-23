@@ -5,7 +5,7 @@ import { motionOff } from "../hooks/motion.js";
 import BillionScene from "./BillionScene.jsx";
 import GuessForm from "./GamesGuessForm.jsx";
 import { CopyButton, gamesUrl } from "./GamesSkill.jsx";
-import { depthOf, diveMs } from "./billionDive.mjs";
+import { JUMP_MS, depthOf, diveMs } from "./billionDive.mjs";
 import { billionText, withDeadline } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
@@ -35,12 +35,17 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
     if (!last) return undefined;
     const to = depthOf(last.points);
     const ms = diving && !motionOff() ? diveMs(to) : 0;
-    dive.current = { to, base: state.score - last.points, points: last.points, label: last.answer || "No answer", at: performance.now() - (ms ? 0 : 60_000), ms };
+    // Only a right answer sends the car off the quay.
+    const jump = ms && last.points ? JUMP_MS : 0;
+    dive.current = {
+      to, ms, base: state.score - last.points, points: last.points, label: last.answer || "No answer",
+      at: performance.now() + (ms ? jump : -60_000),
+    };
     if (!diving) return undefined;
     const t = setTimeout(() => {
       setLanded(rounds.length);
       onScored();
-    }, ms ? ms + 250 : 0);
+    }, ms ? jump + ms + 250 : 0);
     return () => clearTimeout(t);
     // Once per round that ends.
     // eslint-disable-next-line react-hooks/exhaustive-deps

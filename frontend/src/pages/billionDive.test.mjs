@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOTTOM, LINES, NOTES, depthAt, diveMs, waterAt } from "./billionDive.mjs";
+import { BOTTOM, LINES, NOTES, JUMP_MS, depthAt, diveMs, waterAt } from "./billionDive.mjs";
 
 test("the car only ever goes down and stops exactly on its line", () => {
   for (const line of LINES) {
@@ -20,8 +20,8 @@ test("one in a billion is the bottom, and no note sits on a line", () => {
   for (const [at] of NOTES) assert.ok(at > 0 && at < BOTTOM && LINES.every((l) => Math.abs(l.depth - at) > 40), `${at}`);
 });
 
-test("a dive takes between a moment and four seconds", () => {
-  for (const m of [0, 150, 350, 600, 850, 1000]) assert.ok(diveMs(m) >= 700 && diveMs(m) < 4000);
+test("a dive takes between a moment and five seconds, jump included", () => {
+  for (const m of [0, 150, 350, 600, 850, 1000]) assert.ok(diveMs(m) >= 700 && diveMs(m) + JUMP_MS < 5000);
 });
 
 test("the water gets darker all the way down", () => {
