@@ -29,6 +29,9 @@ import {
   LIGHTS_MS, HOLD_MS, JUMP_MS, bestStart, startPoints, drawPoints, pathPoints, cleanDrawing, scoreDrawing,
   startMark, padStart,
 } from "../lib/skillGames.js";
+import {
+  QUESTIONS, ANSWER_MS, LATE_MS, WRONG_MAX, rarityOf, tierName, billionPoints, buildQuestions, drawQuestions,
+} from "../lib/billion.js";
 import { getPrivateSeasonIds } from "./seasonService.js";
 import { getCardRatings } from "./cardRatingService.js";
 import { withClassifiedPositions } from "./penalisedResults.js";
@@ -115,7 +118,7 @@ async function buildPools(prisma) {
     getPrivateSeasonIds(prisma),
     seasonSeriesMap(prisma),
     dbListSeries(prisma),
-    prisma.season.findMany({ select: { id: true } }),
+    prisma.season.findMany({ select: { id: true, name: true } }),
   ]);
   const shownSeries = new Set(series.map((s) => s.id));
   const seasonIds = seasons
@@ -124,7 +127,7 @@ async function buildPools(prisma) {
 
   const races = await prisma.race.findMany({
     where: { isCompleted: true, seasonId: { in: seasonIds } },
-    select: { id: true, track: true, country: true, date: true, isSpecialEvent: true },
+    select: { id: true, seasonId: true, track: true, country: true, date: true, isSpecialEvent: true },
   });
   // Sprints and Division 2 races sit on rows of their own, flagged special.
   // They are races; the other special rows are not championship rounds.
@@ -139,8 +142,9 @@ async function buildPools(prisma) {
     prisma,
     await prisma.raceResult.findMany({ where: { raceId: { in: [...raceById.keys()] } } })
   );
-  const [drivers, groups, names, identities] = await Promise.all([
+  const [drivers, teams, groups, names, identities] = await Promise.all([
     prisma.driver.findMany({ where: { seasonId: { in: seasonIds } }, include: { team: true } }),
+    prisma.team.findMany(),
     getPersonGroups(prisma),
     getNameOverrides(prisma),
     getIdentityOverrides(prisma),
@@ -237,7 +241,66 @@ async function buildPools(prisma) {
   const trackPool = [...tracks.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));
 
   const track = { pool: trackPool, find: (id) => tracks.get(id) };
-  return { driver: { pool: driverPool, find: (id) => personOf.get(id) }, track, draw: track };
+  const seriesName = new Map(series.map((s) => [s.id, s.name]));
+  const billion = billionPool({
+    people, names, identities, results, driverById, raceById, tracks,
+    teamById: new Map(teams.map((t) => [t.id, t])),
+    keyOf: (row) => groups.byDriver.get(row.id) || row.id,
+    seasonName: new Map(
+      seasons.map((s) => {
+        const of = seriesName.get(bySeries.get(s.id));
+        return [s.id, !of || of === s.name ? s.name : `${of} ${s.name}`];
+      })
+    ),
+  });
+  return { driver: { pool: driverPool, find: (id) => personOf.get(id) }, track, draw: track, billion };
+}
+
+// Everybody who ever started a race, for One in a Billion: there the ones with
+// a single start are the best answers. Two entries with the same name are one
+// here, whoever types it cannot tell them apart.
+const TEAM_ALSO = { brawn: "brawngp", redbullracing: "redbull" };
+function billionPool({ people, names, identities, results, driverById, raceById, tracks, teamById, keyOf, seasonName }) {
+  const byName = new Map();
+  const entryOf = new Map(); // person key -> the entry
+  for (const [key, p] of people) {
+    const name = names.get(p.row.id)?.displayName || p.row.name;
+    const same = name.trim().toLowerCase();
+    const e = byName.get(same) || { id: p.row.id, name, country: null, last: -1 };
+    byName.set(same, e);
+    entryOf.set(key, e);
+    e.country ||= p.row.country || identities.get(p.row.id)?.country || null;
+    if (p.last > e.last) Object.assign(e, { id: p.row.id, name, last: p.last });
+  }
+  const facts = [];
+  for (const r of results) {
+    const row = r.status === "DNS" ? null : driverById.get(r.driverId);
+    if (!row) continue;
+    const race = raceById.get(r.raceId);
+    const track = tracks.get(trackKeyFor(race.track));
+    const e = entryOf.get(keyOf(row));
+    // Standing in for a team is racing for it.
+    const team = teamById.get(r.subForTeamId || r.teamId) || row.team;
+    const seat = team && team.tier !== 0 ? normTeam(team.name) : null;
+    facts.push({
+      person: e.id,
+      name: e.name,
+      race: r.raceId,
+      track: track?.id ?? null,
+      trackName: track?.name ?? null,
+      continent: continentOf(track?.country),
+      team: seat && (TEAM_ALSO[seat] || seat),
+      teamName: team?.name ?? null,
+      season: race.seasonId,
+      seasonName: seasonName.get(race.seasonId),
+      position: !r.status || r.status === "FINISHED" ? r.position : null,
+    });
+  }
+  const pool = [...byName.values()]
+    .map(({ id, name, country }) => ({ id, name, country }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+  const byId = new Map(pool.map((d) => [d.id, d]));
+  return { pool, bank: buildQuestions(facts), find: (type, id) => (type === "track" ? tracks.get(id) : byId.get(id)) };
 }
 
 // --- today's answer ---------------------------------------------------------------
@@ -382,11 +445,17 @@ export async function getToday(prisma, discordId) {
     day,
     nextAt: nextPuzzleAt(now).toISOString(),
     drivers: pools.driver.pool.map((d) => ({ id: d.id, name: d.name, country: d.country, team: d.team })),
+    // One in a Billion takes everybody who ever started a race.
+    everybody: pools.billion.pool,
     tracks: pools.track.pool.map((t) => ({ id: t.id, name: t.name, country: t.country, countryName: countryNameOf(t.country) })),
     games: {},
   };
   for (const game of Object.keys(GAMES)) {
     const play = discordId ? await readPlay(prisma, discordId, game, day) : null;
+    if (game === "billion") {
+      out.games[game] = pools.billion.bank.size ? billionView(pools.billion, play) : null;
+      continue;
+    }
     if (game === "lights") {
       out.games[game] = lightsView(play);
       continue;
@@ -477,6 +546,130 @@ export async function handInDrawing(prisma, discordId, day, raw) {
   return drawView(answer, { guesses: [own] });
 }
 
+// --- One in a Billion ---------------------------------------------------------------------
+
+// The day's seven questions are drawn once, like an answer, and kept as a list
+// of keys. One whose question no longer exists is replaced.
+const BILLION_REPEAT_DAYS = 14;
+async function todaysQuestions(prisma, { bank }, day) {
+  const read = async () => {
+    const rows = await prisma.$queryRawUnsafe(`SELECT "answer" FROM "GamePuzzle" WHERE "day" = ? AND "game" = 'billion'`, day);
+    return rows[0]?.answer ?? null;
+  };
+  const kept = await read();
+  const keys = kept ? JSON.parse(kept) : [];
+  if (kept && keys.every((k) => bank.has(k))) return keys;
+  const recent = await prisma.$queryRawUnsafe(
+    `SELECT "answer" FROM "GamePuzzle" WHERE "game" = 'billion' AND "day" >= ? AND "day" < ?`, shiftDay(day, -BILLION_REPEAT_DAYS), day
+  );
+  const drawn = JSON.stringify(drawQuestions(bank, new Set(recent.flatMap((r) => JSON.parse(r.answer))), (n) => randomInt(n), keys));
+  if (kept) {
+    await prisma.$executeRawUnsafe(
+      `UPDATE "GamePuzzle" SET "answer" = ? WHERE "day" = ? AND "game" = 'billion' AND "answer" = ?`, drawn, day, kept
+    );
+  } else {
+    await prisma.$executeRawUnsafe(`INSERT OR IGNORE INTO "GamePuzzle" ("day","game","answer") VALUES (?,'billion',?)`, day, drawn);
+  }
+  return JSON.parse(await read());
+}
+
+// A round is { key, at, wrong } while its question is open, then
+// { key, id, points } or { key, missed: true }. One whose time ran out without
+// a word from the page is missed.
+const isOpen = (round) => !!round?.at;
+const inTime = (round) => Date.now() - round.at <= ANSWER_MS + LATE_MS;
+const closed = (rounds) => rounds.map((r) => (isOpen(r) ? { key: r.key, missed: true } : r));
+const billionScore = (rounds) => rounds.reduce((sum, r) => sum + (r.points || 0), 0);
+
+// The question comes when the round begins, not before, and what could have
+// been said once it is over.
+function billionView(pool, play) {
+  const all = play?.guesses || [];
+  const open = isOpen(all.at(-1)) && inTime(all.at(-1)) ? all.at(-1) : null;
+  const rounds = closed(open ? all.slice(0, -1) : all);
+  const score = billionScore(rounds);
+  const nameOf = (q, id) => pool.find(q.type, id)?.name ?? null;
+  return {
+    tries: QUESTIONS,
+    done: rounds.length >= QUESTIONS,
+    score,
+    points: billionPoints(score),
+    seconds: ANSWER_MS / 1000,
+    current: open && pool.bank.has(open.key)
+      ? {
+          n: rounds.length + 1,
+          text: pool.bank.get(open.key).text,
+          type: pool.bank.get(open.key).type,
+          leftMs: Math.max(0, open.at + ANSWER_MS - Date.now()),
+          wrong: open.wrong,
+          wrongMax: WRONG_MAX,
+        }
+      : null,
+    rounds: rounds.map((r) => {
+      const q = pool.bank.get(r.key);
+      return {
+        text: q?.text ?? "A question that is gone",
+        answer: q && r.id ? nameOf(q, r.id) : null,
+        points: r.points || 0,
+        tier: r.points ? tierName(r.points) : null,
+        answers: q?.answers.length ?? 0,
+        common: q ? nameOf(q, q.answers[0]) : null,
+        rarest: q ? nameOf(q, q.answers.at(-1)) : null,
+      };
+    }),
+  };
+}
+
+async function saveBillion(prisma, discordId, day, play, rounds) {
+  const over = rounds.filter((r) => !isOpen(r));
+  // It counts from the first question on, not only once all seven are done.
+  return savePlay(prisma, discordId, "billion", day, play, {
+    guesses: rounds, points: billionPoints(billionScore(over)), finished: over.length > 0,
+  });
+}
+
+// The next question, and its time starts.
+export async function nextBillion(prisma, discordId, day) {
+  if (day !== dayOf()) throw fail(409, "It is a new day. Reload the page to play.");
+  const pool = (await getGamePools(prisma)).billion;
+  const play = await readPlay(prisma, discordId, "billion", day);
+  const before = play?.guesses || [];
+  // Asked twice, or the page was reloaded: the one that is open stays open.
+  if (isOpen(before.at(-1)) && inTime(before.at(-1))) return billionView(pool, play);
+  if (before.length >= QUESTIONS) throw fail(409, "You have already played this one today.");
+  const asked = new Set(before.map((r) => r.key));
+  const key = (await todaysQuestions(prisma, pool, day)).find((k) => !asked.has(k));
+  if (!key) throw fail(409, "There are no more questions today.");
+  const guesses = [...closed(before), { key, at: Date.now(), wrong: [] }];
+  if (!(await saveBillion(prisma, discordId, day, play, guesses))) throw fail(409, "That was two at once. Try again.");
+  return billionView(pool, { guesses });
+}
+
+// An answer to the open question, or null to give it up. A wrong one can be
+// followed by another until the time or the three tries are gone. `day` is the
+// day it was asked on, which may have ended since.
+export async function answerBillion(prisma, discordId, rawDay, id) {
+  const day = String(rawDay || "");
+  const pool = (await getGamePools(prisma)).billion;
+  const play = await readPlay(prisma, discordId, "billion", day);
+  const round = play?.guesses.at(-1);
+  if (!isOpen(round)) throw fail(409, "That question is over already.");
+  const q = pool.bank.get(round.key);
+  const given = id == null ? null : q && pool.find(q.type, String(id));
+  let next = { key: round.key, missed: true };
+  if (id != null && inTime(round) && q) {
+    if (!given) throw fail(400, "Pick a name from the list.");
+    const hit = rarityOf(q.answers, given.id);
+    const wrong = [...round.wrong, given.name];
+    if (hit) next = { key: round.key, id: given.id, points: hit.points };
+    else if (round.wrong.includes(given.name)) throw fail(400, "You already tried that one.");
+    else if (wrong.length < WRONG_MAX) next = { ...round, wrong };
+  }
+  const guesses = [...play.guesses.slice(0, -1), next];
+  if (!(await saveBillion(prisma, discordId, day, play, guesses))) throw fail(409, "That was two answers at once. Try again.");
+  return billionView(pool, { guesses });
+}
+
 // --- the leaderboard ------------------------------------------------------------------
 
 // The name and picture a member goes by here: their driver's, else Discord's.
@@ -505,7 +698,7 @@ export async function getLeaderboard(prisma, discordId) {
   const [rows, skill, banned] = await Promise.all([
     prisma.$queryRawUnsafe(`SELECT "discordId","day","solved","points","tries" FROM "GamePlay" WHERE "finishedAt" IS NOT NULL`),
     prisma.$queryRawUnsafe(
-      `SELECT "discordId","game","guesses" FROM "GamePlay" WHERE "day" = ? AND "game" IN ('lights','draw') AND "finishedAt" IS NOT NULL`, today
+      `SELECT "discordId","game","guesses" FROM "GamePlay" WHERE "day" = ? AND "game" IN ('lights','draw','billion') AND "finishedAt" IS NOT NULL`, today
     ),
     getBannedSet(prisma),
   ]);
@@ -529,7 +722,7 @@ export async function getLeaderboard(prisma, discordId) {
     weekStart: weekStart(today),
     week: table(weekStart(today)),
     allTime: table(null),
-    today: { lights: best("lights", bestStart, 1), draw: best("draw", (g) => g[0]?.pct, -1) },
+    today: { lights: best("lights", bestStart, 1), draw: best("draw", (g) => g[0]?.pct, -1), billion: best("billion", (g) => billionScore(g) || null, -1) },
     streak: discordId ? streakOf(new Set(plays.filter((p) => p.discordId === discordId).map((p) => p.day)), today) : 0,
   };
 }

@@ -243,8 +243,8 @@ export default function Privacy() {
             stay marked unread.
           </Item>
           <Item term="Daily games:">
-            your guesses, reaction times and track drawing for each day you play. The leaderboard shows
-            your name, picture, points, your best time and percentage of the day, and how many days in
+            your guesses, quiz answers, reaction times and track drawing for each day you play. The leaderboard shows
+            your name, picture, points, your best time, percentage and quiz score of the day, and how many days in
             a row you have played. Your drawing is only shown to you. Deleted with your account.
           </Item>
         </List>

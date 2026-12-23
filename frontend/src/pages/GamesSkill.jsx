@@ -11,10 +11,10 @@ import { drawText, lightsText, thinned } from "./gamesPage.mjs";
 // around them is Games.jsx, the scoring is on the server.
 // ---------------------------------------------------------------------------
 
-const gamesUrl = () => `${window.location.origin}/games`;
+export const gamesUrl = () => `${window.location.origin}/games`;
 
 // A button that says for two seconds how it went.
-function CopyButton({ label, onCopy }) {
+export function CopyButton({ label, onCopy }) {
   const [said, setSaid] = useState(null);
   const click = async () => {
     try {

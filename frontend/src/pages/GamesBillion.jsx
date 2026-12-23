@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api/client.js";
+import { Notice } from "../components/ui.jsx";
+import GuessForm from "./GamesGuessForm.jsx";
+import { CopyButton, gamesUrl } from "./GamesSkill.jsx";
+import { billionText, withDeadline } from "./gamesPage.mjs";
+
+// ---------------------------------------------------------------------------
+// One in a Billion on /games: seven questions, 25 seconds each, and the rarer
+// the right answer the more it is worth. The questions, the clock that counts
+// and the points are on the server (backend lib/billion.js); a question only
+// arrives here once its time is running.
+// ---------------------------------------------------------------------------
+
+export default function BillionGame({ state, day, data, canPlay, onState }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const { current, rounds } = state;
+  const last = rounds.at(-1);
+
+  const next = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onState(withDeadline(await api.billionNext(day)));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {current ? (
+        <Question key={current.n} current={current} state={state} data={data} day={day} onState={onState} />
+      ) : (
+        <>
+          {rounds.length === 0 && (
+            <p className="text-sm text-medium">
+              Seven questions about NABS with many right answers each. Find one nobody else would think of: the rarer it is, the
+              more it is worth. You have {state.seconds} seconds per question, and they start when you press the button.
+            </p>
+          )}
+          {state.done ? <Total state={state} day={day} /> : last && <Verdict round={last} />}
+          {!state.done && canPlay && (
+            <button type="button" className="btn-primary h-11 px-6" onClick={next} disabled={busy}>
+              {rounds.length === 0 ? "Start" : `Question ${rounds.length + 1} of ${state.tries}`}
+            </button>
+          )}
+        </>
+      )}
+      {error && <Notice kind="error">{error}</Notice>}
+      {/* The last one is written out above until all seven are done. */}
+      {!current && <Rounds rounds={state.done ? rounds : rounds.slice(0, -1)} />}
+      <p className="text-xs leading-relaxed text-light">
+        An obvious answer is worth 15, then 35, 60, 85 and 100 for one in a billion. It goes by how often somebody did it in all NABS
+        seasons. Three wrong names end a question. 700 is the most you can get, and every 70 is a point on the leaderboard.
+      </p>
+    </>
+  );
+}
+
+function Question({ current, state, data, day, onState }) {
+  const [endsAt] = useState(current.endsAt);
+  const [left, setLeft] = useState(() => Math.max(0, endsAt - Date.now()));
+  const [error, setError] = useState(null);
+  const over = useRef(false);
+
+  const answer = async (id) => onState(withDeadline(await api.billionAnswer(day, id)));
+  const giveUp = async () => {
+    if (over.current) return;
+    over.current = true;
+    setError(null);
+    try {
+      await answer(null);
+    } catch (e) {
+      over.current = false;
+      setError(e.message);
+    }
+  };
+  const giveUpRef = useRef(giveUp);
+  giveUpRef.current = giveUp;
+  useEffect(() => {
+    const t = setInterval(() => {
+      const ms = Math.max(0, endsAt - Date.now());
+      setLeft(ms);
+      if (ms === 0) {
+        clearInterval(t);
+        giveUpRef.current();
+      }
+    }, 100);
+    return () => clearInterval(t);
+  }, [endsAt]);
+
+  const seconds = Math.ceil(left / 1000);
+  const hurry = seconds <= 5;
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="flex items-baseline justify-between gap-4">
+          <span className="font-mono text-xs font-bold uppercase tracking-wide text-light">
+            Question {current.n} of {state.tries}
+          </span>
+          <span className={`font-mono text-2xl font-bold tabular-nums ${hurry ? "text-bad" : "text-dark"}`} aria-label={`${seconds} seconds left`}>
+            {seconds}
+          </span>
+        </div>
+        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface2" aria-hidden="true">
+          <div className={`h-full rounded-full ${hurry ? "bg-bad" : "bg-accent"}`} style={{ width: `${(left / (state.seconds * 1000)) * 100}%` }} />
+        </div>
+      </div>
+      <h3 className="break-words font-display text-xl font-extrabold leading-tight tracking-tight text-dark sm:text-2xl">{current.text}</h3>
+      {left > 0 ? (
+        // Sent as soon as a name is picked, there is no time for a second tap.
+        <GuessForm
+          quick
+          options={current.type === "driver" ? data.everybody : data.tracks}
+          guessed={NONE}
+          placeholder={current.type === "driver" ? "Type a driver's name" : "Type a circuit or a country"}
+          onGuess={answer}
+        />
+      ) : (
+        <p className="text-sm text-medium">Time is up.</p>
+      )}
+      <div className="flex min-h-[2.5rem] items-center justify-between gap-4">
+        <p className="min-w-0 break-words text-sm text-bad" role="status">
+          {current.wrong.length > 0 &&
+            `Not right: ${current.wrong.join(", ")}. ${current.wrongMax - current.wrong.length} ${current.wrongMax - current.wrong.length === 1 ? "try" : "tries"} left.`}
+        </p>
+        <button type="button" className="btn-secondary shrink-0 border border-border" onClick={giveUp}>
+          Skip
+        </button>
+      </div>
+      {error && <Notice kind="error">{error}</Notice>}
+    </div>
+  );
+}
+const NONE = new Set();
+
+// How the question that just ended went.
+function Verdict({ round }) {
+  return (
+    <div className="rounded-xl bg-surface2 p-4 sm:p-5" role="status">
+      <div className="text-sm text-medium">{round.text}</div>
+      <div className="mt-2 flex items-baseline justify-between gap-4">
+        <span className="min-w-0 break-words font-display text-2xl font-extrabold uppercase tracking-tight text-dark">
+          {round.tier || "No answer"}
+        </span>
+        <span className={`shrink-0 font-mono text-2xl font-bold tabular-nums ${round.points === 100 ? "text-ok" : "text-dark"}`}>{round.points}</span>
+      </div>
+      <div className="mt-1 text-sm text-light">
+        {round.answer && `You said ${round.answer}. `}
+        {round.answer !== round.rarest && `The rarest of ${round.answers} was ${round.rarest}, the most obvious ${round.common}.`}
+        {round.answer === round.rarest && `The rarest of all ${round.answers} right answers.`}
+      </div>
+    </div>
+  );
+}
+
+function Total({ state, day }) {
+  return (
+    <div className="flex flex-col gap-4 rounded-xl bg-surface2 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5" role="status">
+      <div>
+        <div className="font-display text-3xl font-extrabold tabular-nums tracking-tight text-dark">{state.score} of 700</div>
+        <div className="text-sm text-light">
+          {state.points} {state.points === 1 ? "point" : "points"} on the leaderboard
+        </div>
+      </div>
+      <CopyButton label="Copy result" onCopy={() => navigator.clipboard.writeText(billionText({ state, day, url: gamesUrl() }))} />
+    </div>
+  );
+}
+
+function Rounds({ rounds }) {
+  if (!rounds.length) return null;
+  return (
+    <ol className="divide-y divide-border">
+      {rounds.map((r, i) => (
+        <li key={i} className="flex items-start gap-3 py-2.5 text-sm">
+          <span className="w-4 shrink-0 text-right font-mono text-xs font-bold leading-5 tabular-nums text-light">{i + 1}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block break-words text-medium">{r.text}</span>
+            <span className="block break-words font-bold text-dark">
+              {r.answer || "No answer"}
+              {r.tier && <span className="font-normal text-light"> · {r.tier}</span>}
+            </span>
+            {r.answer !== r.rarest && <span className="block break-words text-xs text-light">Rarest: {r.rarest}</span>}
+          </span>
+          <span className={`font-mono font-bold tabular-nums ${r.points === 100 ? "text-ok" : "text-dark"}`}>{r.points}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}

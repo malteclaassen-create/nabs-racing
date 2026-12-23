@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp, Check, Copy } from "lucide-react";
 import { api } from "../api/client.js";
@@ -6,14 +6,17 @@ import { useApi } from "../hooks/useApi.js";
 import { useAuth } from "../hooks/useAuth.js";
 import { useDiscordLogin } from "../hooks/useDiscordLogin.js";
 import { useSpecificTitle } from "../utils/pageTitle.js";
-import { CardBar, DriverAvatar, ErrorBox, Notice, PageHeader, Skeleton } from "../components/ui.jsx";
+import { CardBar, DriverAvatar, ErrorBox, PageHeader, Skeleton } from "../components/ui.jsx";
 import SlidingTabs from "../components/SlidingTabs.jsx";
 import Flag from "../components/Flag.jsx";
 import { DrawGame, LightsGame, StartMark, TodayBest } from "./GamesSkill.jsx";
-import { matchNames, shareText, timeLeft } from "./gamesPage.mjs";
+import BillionGame from "./GamesBillion.jsx";
+import GuessForm from "./GamesGuessForm.jsx";
+import { shareText, timeLeft, withDeadline } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
-// /games: two puzzles and two games of skill (GamesSkill.jsx) a day, the same
+// /games: two puzzles, two games of skill (GamesSkill.jsx) and a quiz
+// (GamesBillion.jsx) a day, the same
 // for everybody, and a table for the week.
 //
 // The answer is not in this page. A guess goes to the server and the
@@ -50,6 +53,7 @@ const GAMES = {
   },
   lights: { tab: "Lights", title: "Lights Out", Skill: LightsGame, unit: " ms" },
   draw: { tab: "Draw", title: "Draw the Track", Skill: DrawGame, unit: "%" },
+  billion: { tab: "Billion", title: "One in a Billion", Skill: BillionGame, unit: "" },
 };
 
 export default function Games() {
@@ -57,7 +61,10 @@ export default function Games() {
   const { user, isLoggedIn } = useAuth();
   const who = user?.discordId || null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const today = useApi(useCallback(() => api.gamesToday(), [who]));
+  const today = useApi(useCallback(async () => {
+    const d = await api.gamesToday();
+    return { ...d, games: { ...d.games, billion: withDeadline(d.games.billion) } };
+  }, [who]));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const board = useApi(useCallback(() => api.gamesLeaderboard(), [who]));
   const [game, setGame] = useState("driver");
@@ -85,7 +92,7 @@ export default function Games() {
       <PageHeader
         eyebrow="Daily games"
         title="Games"
-        subtitle="Four small games, new every day and the same for everybody. Each one is worth up to 10 points."
+        subtitle="Five small games, new every day and the same for everybody. Each one is worth up to 10 points."
         right={data && <NextPuzzle at={data.nextAt} onDue={today.reload} />}
       />
       {today.error && !data ? (
@@ -96,12 +103,14 @@ export default function Games() {
             <SlidingTabs
               value={game}
               onChange={setGame}
+              // All five in one row on a phone, the tick up in the corner.
+              btnClassName="px-2.5 py-2 text-sm sm:px-3.5"
               items={Object.entries(GAMES).map(([key, g]) => ({
                 key,
                 label: (
                   <span className="inline-flex items-center gap-1.5">
                     {g.tab}
-                    {isDone(key) && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-label="played" />}
+                    {isDone(key) && <Check className="absolute right-0 top-0.5 h-3 w-3 sm:static sm:h-3.5 sm:w-3.5" strokeWidth={3} aria-label="played" />}
                   </span>
                 ),
               }))}
@@ -109,7 +118,7 @@ export default function Games() {
             {!data ? (
               <Skeleton className="h-96 w-full rounded-xl" />
             ) : state && GAMES[game].Skill ? (
-              <SkillCard key={`${data.day}-${game}`} game={game} state={state} day={data.day} canPlay={isLoggedIn} onState={onSkill} best={board.data?.today?.[game]} />
+              <SkillCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onState={onSkill} best={board.data?.today?.[game]} />
             ) : state ? (
               <GameCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onGuess={onGuess} />
             ) : (
@@ -189,7 +198,7 @@ function GameCard({ game, state, data, canPlay, onGuess }) {
   );
 }
 
-function SkillCard({ game, state, day, canPlay, onState, best }) {
+function SkillCard({ game, state, data, canPlay, onState, best }) {
   const { title, Skill, unit } = GAMES[game];
   return (
     <section className="card">
@@ -204,7 +213,7 @@ function SkillCard({ game, state, day, canPlay, onState, best }) {
         }
       />
       <div className="space-y-5 p-4 sm:p-6">
-        <Skill state={state} day={day} canPlay={canPlay} onState={onState} />
+        <Skill state={state} day={data.day} data={data} canPlay={canPlay} onState={onState} />
         {!canPlay && <SignIn />}
         <TodayBest rows={best} unit={unit} />
       </div>
@@ -295,119 +304,6 @@ function Clues({ clues }) {
         </div>
       ))}
     </dl>
-  );
-}
-
-// A text field with the matching names under it. Picking a name only fills the
-// field, the button sends it: a slip of the thumb should not cost a guess.
-function GuessForm({ options, guessed, placeholder, onGuess }) {
-  const [text, setText] = useState("");
-  const [picked, setPicked] = useState(null);
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const input = useRef(null);
-  const listId = useId();
-  const matches = useMemo(
-    () => (picked ? [] : matchNames(options, text).filter((o) => !guessed.has(o.id)).slice(0, 8)),
-    [options, text, picked, guessed]
-  );
-  const show = open && matches.length > 0;
-
-  const pick = (o) => {
-    setPicked(o);
-    setText(o.name);
-    setOpen(false);
-    input.current?.focus();
-  };
-  const submit = async (e) => {
-    e.preventDefault();
-    if (busy || !picked) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onGuess(picked.id);
-      setText("");
-      setPicked(null);
-      setActive(0);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const onKeyDown = (e) => {
-    if (e.key === "Escape") setOpen(false);
-    // The first Enter picks the name, the next one sends it. Done here because
-    // a form whose button is disabled ignores Enter.
-    if (e.key === "Enter" && !picked) {
-      e.preventDefault();
-      if (matches.length) pick(matches[Math.min(active, matches.length - 1)]);
-      return;
-    }
-    if (!show || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
-    e.preventDefault();
-    setActive((a) => (a + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-3">
-      <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <input
-            ref={input}
-            // 16px on phones, or iOS zooms the page in on focus.
-            className="input h-11 text-base sm:text-sm"
-            value={text}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            role="combobox"
-            aria-expanded={show}
-            aria-controls={listId}
-            aria-activedescendant={show ? `${listId}-${active}` : undefined}
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            onChange={(e) => {
-              setText(e.target.value);
-              setPicked(null);
-              setActive(0);
-              setOpen(true);
-            }}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setOpen(false)}
-            onKeyDown={onKeyDown}
-          />
-          {show && (
-            <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-dropdown mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lift">
-              {matches.map((o, i) => (
-                <li
-                  key={o.id}
-                  id={`${listId}-${i}`}
-                  role="option"
-                  aria-selected={i === active}
-                  // Keeps the field focused, so the blur does not close the
-                  // list before the click arrives.
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseMove={() => setActive(i)}
-                  onClick={() => pick(o)}
-                  className={`flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold text-dark ${i === active ? "bg-surface2" : ""}`}
-                >
-                  <Flag code={o.country} />
-                  <span className="min-w-0 truncate">{o.name}</span>
-                  <span className="ml-auto max-w-[45%] shrink-0 truncate text-xs font-normal text-light">{o.team || o.countryName}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <button type="submit" className="btn-primary h-11 shrink-0 px-5" disabled={!picked || busy}>
-          Guess
-        </button>
-      </div>
-      {error && <Notice kind="error">{error}</Notice>}
-    </form>
   );
 }
 

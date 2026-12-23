@@ -4,11 +4,11 @@ import { Router } from "express";
 import prisma from "../lib/prisma.js";
 import { optionalUser, requireUser } from "../middleware/auth.js";
 import { isPuzzle } from "../lib/games.js";
-import { getToday, makeGuess, startLights, finishLights, handInDrawing, getLeaderboard } from "../services/gamesService.js";
+import { getToday, makeGuess, startLights, finishLights, handInDrawing, nextBillion, answerBillion, getLeaderboard } from "../services/gamesService.js";
 
 const router = Router();
 
-// GET /api/games/today -> all four games as they stand for this member
+// GET /api/games/today -> all the games as they stand for this member
 router.get("/today", optionalUser, async (req, res, next) => {
   try {
     res.json(await getToday(prisma, req.user?.discordId || null));
@@ -46,6 +46,12 @@ router.post("/lights/finish", requireUser, play((id, req) => finishLights(prisma
 
 // POST /api/games/draw/hand-in { day, points: [[x, y], ...] } -> the game
 router.post("/draw/hand-in", requireUser, play((id, req) => handInDrawing(prisma, id, req.body?.day, req.body?.points)));
+
+// POST /api/games/billion/next { day } -> the game with its next question open
+router.post("/billion/next", requireUser, play((id, req) => nextBillion(prisma, id, req.body?.day)));
+
+// POST /api/games/billion/answer { day, id } -> the game; id null = no answer
+router.post("/billion/answer", requireUser, play((id, req) => answerBillion(prisma, id, req.body?.day, req.body?.id ?? null)));
 
 // POST /api/games/:game/guess { day, id } -> that puzzle after the guess
 router.post("/:game/guess", requireUser, play((id, req) => {

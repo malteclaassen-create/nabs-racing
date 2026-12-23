@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lightsText, matchNames, shareText, thinned, timeLeft } from "./gamesPage.mjs";
+import { billionText, lightsText, matchNames, shareText, thinned, timeLeft, withDeadline } from "./gamesPage.mjs";
 
 const names = (list) => list.map((o) => o.name);
 
@@ -41,4 +41,15 @@ test("a long line is thinned and keeps both ends", () => {
   assert.equal(short.length, 100);
   assert.deepEqual([short[0], short.at(-1)], [line[0], line.at(-1)]);
   assert.equal(thinned(short, 400), short);
+});
+
+test("One in a Billion is shared without questions or answers", () => {
+  const state = { score: 115, rounds: [{ points: 100, text: "Q", answer: "Secret" }, { points: 15 }, { points: 0 }] };
+  assert.equal(billionText({ state, day: "2026-12-23", url: "u" }), "NABS One in a Billion, 23 Dec: 115 of 700\n100 · 15 · 0\nu");
+});
+
+test("a question keeps running from the moment it arrived", () => {
+  assert.equal(withDeadline({ current: { leftMs: 9000 } }, 1000).current.endsAt, 10000);
+  assert.deepEqual(withDeadline({ current: null }), { current: null });
+  assert.equal(withDeadline(null), null);
 });

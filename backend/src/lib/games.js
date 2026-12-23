@@ -3,7 +3,7 @@
 //
 // Two puzzles a day, the same for everybody: guess the driver and guess the
 // circuit. And two games of skill, whose own rules are in lib/skillGames.js:
-// Lights Out and Draw the Track. A day is a day in the league's time zone and a week runs Monday to
+// Lights Out and Draw the Track. One in a Billion is a quiz (lib/billion.js). A day is a day in the league's time zone and a week runs Monday to
 // Sunday. Reading the pools and storing the plays is services/gamesService.js.
 // ---------------------------------------------------------------------------
 
@@ -12,6 +12,7 @@ export const GAMES = {
   track: { tries: 6 },
   lights: { tries: 5 },
   draw: { tries: 1 },
+  billion: { tries: 7 },
 };
 // The ones with an answer to guess.
 export const isPuzzle = (g) => g === "driver" || g === "track";
