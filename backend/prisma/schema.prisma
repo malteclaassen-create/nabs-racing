@@ -1160,6 +1160,16 @@ model GamePuzzle {
 
 // One member's game of one day: their guesses in order (JSON array).
 // Raw-SQL managed; this model only mirrors it.
+model GameEndless {
+  discordId String
+  game      String
+  state     String
+  streak    Int     @default(0)
+  best      Int?
+
+  @@id([discordId, game])
+}
+
 model GamePlay {
   discordId  String
   game       String

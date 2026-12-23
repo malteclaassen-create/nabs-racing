@@ -129,7 +129,9 @@ const isTyping = (el) => !!el?.closest?.("input, textarea, select, button, a, [c
 
 // phase: idle -> asking (the server writes the start down) -> lit (1 to 5 on)
 // -> go (out, the clock runs) -> sending -> idle. A press while lit is a jump.
-export function LightsGame({ state, day, canPlay, onState }) {
+// `calls`: where the starts and times go in the endless mode, which has no last
+// start (`tries` is null).
+export function LightsGame({ state, day, canPlay, onState, calls }) {
   const [phase, setPhase] = useState("idle");
   const [on, setOn] = useState(0);
   const [last, setLast] = useState(null); // { ms } of the start just made
@@ -152,7 +154,7 @@ export function LightsGame({ state, day, canPlay, onState }) {
     go("sending");
     setError(null);
     try {
-      const next = await api.lightsFinish(day, ms);
+      const next = await (calls ? calls.finish(ms) : api.lightsFinish(day, ms));
       setUnsent(null);
       setLast(next.attempts.at(-1));
       onState(next);
@@ -172,7 +174,7 @@ export function LightsGame({ state, day, canPlay, onState }) {
     setLast(null);
     let run;
     try {
-      run = await api.lightsStart(day);
+      run = await (calls ? calls.start() : api.lightsStart(day));
     } catch (e) {
       setError(e.message);
       go("idle");
@@ -245,7 +247,7 @@ export function LightsGame({ state, day, canPlay, onState }) {
   return (
     <>
       <p className="text-sm text-medium">
-        When the five red lights go out, press as fast as you can. Five starts a day, the best one counts.
+        When the five red lights go out, press as fast as you can. {calls ? "As many starts as you like." : "Five starts a day, the best one counts."}
       </p>
       <button
         ref={pad}
@@ -297,7 +299,7 @@ export function LightsGame({ state, day, canPlay, onState }) {
           <ol className="flex flex-wrap gap-x-5 gap-y-2">
             {state.attempts.map((a, i) => (
               <li key={i} className="text-sm">
-                <span className="block font-mono text-[10px] font-bold uppercase tracking-wide text-light">Start {i + 1}</span>
+                <span className="block font-mono text-[10px] font-bold uppercase tracking-wide text-light">{calls ? (i === state.attempts.length - 1 ? "Last" : `${state.attempts.length - 1 - i} ago`) : `Start ${i + 1}`}</span>
                 <span className={`font-mono font-bold tabular-nums ${a.ms != null && a.ms === state.best ? "text-ok" : "text-dark"}`}>
                   {a.ms != null ? `${a.ms} ms` : a.jump ? "Jump" : "Lost"}
                 </span>
@@ -307,12 +309,13 @@ export function LightsGame({ state, day, canPlay, onState }) {
           {state.done ? (
             <CopyButton label="Copy result" onCopy={() => navigator.clipboard.writeText(lightsText({ state, day, url: gamesUrl() }))} />
           ) : (
-            <span className="text-sm text-light">{left} left</span>
+            !calls && <span className="text-sm text-light">{left} left</span>
           )}
         </div>
       )}
       <p className="text-xs leading-relaxed text-light">
-        Under 200 ms is worth 10 points, 220 is 8, 240 is 6, 260 is 5, 280 is 4, 310 is 3 and 350 is 2. Any other time gets 1. Reloading during a start uses it up. Screens and phones add a little delay, so a wired mouse helps.
+        {!calls && "Under 200 ms is worth 10 points, 220 is 8, 240 is 6, 260 is 5, 280 is 4, 310 is 3 and 350 is 2. Any other time gets 1. Reloading during a start uses it up. "}
+        Screens and phones add a little delay, so a wired mouse helps.
       </p>
     </>
   );
@@ -323,8 +326,8 @@ export function LightsGame({ state, day, canPlay, onState }) {
 const SIZE = 1000; // the pad's own coordinates
 const pathOf = (pts) => (pts.length ? `M${pts.map((p) => p.join(",")).join(" L")}` : "");
 
-export function DrawGame({ state, day, canPlay, onState }) {
-  return state.done ? <DrawResult state={state} day={day} /> : <DrawPad state={state} day={day} canPlay={canPlay} onState={onState} />;
+export function DrawGame({ state, day, canPlay, onState, send = (points) => api.drawHandIn(day, points) }) {
+  return state.done ? <DrawResult state={state} day={day} /> : <DrawPad state={state} endless={day === "endless"} canPlay={canPlay} onState={onState} send={send} />;
 }
 
 function TrackName({ track }) {
@@ -342,7 +345,7 @@ function Outer({ frame, width, dash }) {
   return <rect x={x} y={y} width={w} height={h} stroke="currentColor" strokeWidth={width} strokeDasharray={dash} opacity={0.35} />;
 }
 
-function DrawPad({ state, day, canPlay, onState }) {
+function DrawPad({ state, endless, canPlay, onState, send }) {
   const [strokes, setStrokes] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -381,7 +384,7 @@ function DrawPad({ state, day, canPlay, onState }) {
     setBusy(true);
     setError(null);
     try {
-      onState(await api.drawHandIn(day, thinned(pts, 400)));
+      onState(await send(thinned(pts, 400)));
     } catch (e) {
       setError(e.message);
       setBusy(false);
@@ -391,7 +394,7 @@ function DrawPad({ state, day, canPlay, onState }) {
   const enough = pts.length >= 12;
   return (
     <>
-      <p className="text-sm text-medium">Draw this circuit from memory. The start line is already there: begin on it, follow the arrow and draw one whole lap. The dashed frame is as wide and as tall as the circuit, so your lap should touch all four sides. You can hand in one drawing a day.</p>
+      <p className="text-sm text-medium">Draw this circuit from memory. The start line is already there: begin on it, follow the arrow and draw one whole lap. The dashed frame is as wide and as tall as the circuit, so your lap should touch all four sides.{!endless && " You can hand in one drawing a day."}</p>
       <TrackName track={state.track} />
       <div className="mx-auto max-w-md">
         <svg
@@ -448,9 +451,11 @@ function DrawResult({ state, day }) {
         <TrackName track={track} />
         <div className="sm:text-right" role="status">
           <div className="font-display text-4xl font-extrabold tabular-nums text-dark">{pct}%</div>
-          <div className="text-sm text-light">
-            {points} {points === 1 ? "point" : "points"}
-          </div>
+          {day !== "endless" && (
+            <div className="text-sm text-light">
+              {points} {points === 1 ? "point" : "points"}
+            </div>
+          )}
         </div>
       </div>
       <div className="mx-auto max-w-md">

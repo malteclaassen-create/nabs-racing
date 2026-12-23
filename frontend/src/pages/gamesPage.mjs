@@ -33,8 +33,9 @@ export function timeLeft(ms) {
 
 const SQUARE = { hit: "🟩", near: "🟨", miss: "⬛" };
 
+// "23 Dec", or "endless" for a round of the endless mode.
 const shortDate = (day) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  day === "endless" ? day : new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 // Lights Out as a Discord message.
 export function lightsText({ state, day, url }) {

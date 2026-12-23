@@ -18,7 +18,9 @@ import { billionText, withDeadline } from "./gamesPage.mjs";
 // The scene is always dark, in both themes, so what stands on it is white.
 // ---------------------------------------------------------------------------
 
-export default function BillionGame({ state, day, data, canPlay, onState, onScored }) {
+// `calls`: the endless mode's own next and answer. There one question follows
+// the other until one is missed (`state.lost`), and `tries` is null.
+export default function BillionGame({ state, day, data, canPlay, onState, onScored, calls }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const { current, rounds } = state;
@@ -55,7 +57,8 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
     setBusy(true);
     setError(null);
     try {
-      onState(withDeadline(await api.billionNext(day)));
+      if (calls) await calls.next();
+      else onState(withDeadline(await api.billionNext(day)));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -70,15 +73,15 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
         <BillionScene phase={phase} score={state.score} dive={dive} hud={hud} />
         <div className="relative flex items-center justify-between gap-1.5 p-2 min-[400px]:gap-3 min-[400px]:p-3">
           <Meter label="Depth" value={depth} />
-          <Pips rounds={rounds.slice(0, landed)} total={state.tries} />
+          {state.tries && <Pips rounds={rounds.slice(0, landed)} total={state.tries} />}
           <Meter label="Score" value={points} right />
         </div>
         {current ? (
-          <Question key={current.n} current={current} state={state} data={data} day={day} onState={onState} />
+          <Question key={current.n} current={current} state={state} data={data} answer={calls ? calls.answer : async (id) => onState(withDeadline(await api.billionAnswer(day, id)))} />
         ) : phase === "quay" ? (
           <div className="relative mx-3 space-y-4 rounded-xl bg-[#060e1e]/85 p-4">
             <p className="text-sm text-white/85">
-              Seven questions about NABS with many right answers each. Find one nobody else would think of: the rarer it is, the
+              {calls ? "One question about NABS after another, with many right answers each, until you miss one." : "Seven questions about NABS with many right answers each."} Find one nobody else would think of: the rarer it is, the
               deeper you dive. You have {state.seconds} seconds per question, and they start when you press the button.
             </p>
             {canPlay && <NextButton onClick={next} disabled={busy} label="Start" />}
@@ -87,7 +90,14 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
           !diving && (
             <div className="content-in relative mx-3 mb-3 mt-auto space-y-4 rounded-xl bg-[#060e1e]/85 p-4">
               {state.done ? <Total state={state} day={day} last={last} /> : <Verdict round={last} />}
-              {!state.done && canPlay && <NextButton onClick={next} disabled={busy} label={`Question ${rounds.length + 1} of ${state.tries}`} />}
+              {state.lost && (
+                <p className="text-sm font-bold">
+                  {rounds.length > 1 ? `This run is over: ${rounds.length - 1} right in a row, ${state.score} points.` : "This run is over before it began."}
+                </p>
+              )}
+              {!state.done && canPlay && (
+                <NextButton onClick={next} disabled={busy} label={state.lost ? "New run" : `Question ${rounds.length + 1}${state.tries ? ` of ${state.tries}` : ""}`} />
+              )}
             </div>
           )
         )}
@@ -97,7 +107,7 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
       {!current && !diving && <Rounds rounds={state.done ? rounds : rounds.slice(0, -1)} />}
       <p className="text-xs leading-relaxed text-light">
         An obvious answer is worth 15, then 35, 60, 85 and 100 for one in a nabsillion. It goes by how often somebody did it in all NABS
-        seasons. Three wrong names end a question. 700 is the most you can get, and every 70 is a point on the leaderboard.
+        seasons. Three wrong names end a question{calls ? " and the run." : ". 700 is the most you can get, and every 70 is a point on the leaderboard."}
       </p>
     </>
   );
@@ -135,13 +145,12 @@ function NextButton({ onClick, disabled, label }) {
   );
 }
 
-function Question({ current, state, data, day, onState }) {
+function Question({ current, state, data, answer }) {
   const [endsAt] = useState(current.endsAt);
   const [left, setLeft] = useState(() => Math.max(0, endsAt - Date.now()));
   const [error, setError] = useState(null);
   const over = useRef(false);
 
-  const answer = async (id) => onState(withDeadline(await api.billionAnswer(day, id)));
   const giveUp = async () => {
     if (over.current) return;
     over.current = true;
@@ -174,7 +183,7 @@ function Question({ current, state, data, day, onState }) {
       <div>
         <div className="flex items-baseline justify-between gap-4">
           <span className="font-mono text-xs font-bold uppercase tracking-wide text-white/60">
-            Question {current.n} of {state.tries}
+            Question {current.n}{state.tries && ` of ${state.tries}`}
           </span>
           <span className={`font-mono text-2xl font-bold tabular-nums ${hurry ? "text-[#ff8c98]" : "text-white"}`} aria-label={`${seconds} seconds left`}>
             {seconds}

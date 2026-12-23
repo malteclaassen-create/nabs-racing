@@ -4,9 +4,9 @@ import { ArrowLeft, Check, Clock, ExternalLink, Flag, Handshake, X } from "lucid
 import { api } from "../api/client.js";
 import { useApi } from "../hooks/useApi.js";
 import { DriverAvatar, Notice, Skeleton } from "../components/ui.jsx";
-import SlidingTabs from "../components/SlidingTabs.jsx";
 import ChessBoard from "../components/ChessBoard.jsx";
 import { CopyButton, gamesUrl } from "./GamesSkill.jsx";
+import GamesTabs from "./GamesTabs.jsx";
 import { chessText } from "./gamesPage.mjs";
 import { afterMove, clockText, endText, leftNow, longText, moveRows } from "./chessPage.mjs";
 
@@ -24,19 +24,12 @@ const matchLink = (id) => `/games?play=chess&match=${id}`;
 const nameOf = (p) => (p?.me ? "You" : p?.name || "Member");
 
 export default function ChessGame({ state, day, canPlay, onState }) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const match = params.get("match");
-  const view = match || params.get("view") === "1v1" ? "1v1" : "puzzle";
+  const view = match || params.get("view") === "1v1" ? "1v1" : "today";
   return (
     <>
-      <SlidingTabs
-        value={view}
-        onChange={(v) => setParams(v === "1v1" ? { play: "chess", view: v } : { play: "chess" })}
-        items={[
-          { key: "puzzle", label: "Daily puzzle" },
-          { key: "1v1", label: "1 v 1" },
-        ]}
-      />
+      <GamesTabs game="chess" value={view} />
       {match ? <Match key={match} id={match} canPlay={canPlay} /> : view === "1v1" ? <Lobby canPlay={canPlay} /> : <Puzzle state={state} day={day} canPlay={canPlay} onState={onState} />}
     </>
   );
@@ -44,7 +37,7 @@ export default function ChessGame({ state, day, canPlay, onState }) {
 
 // --- the puzzle ---------------------------------------------------------------
 
-function Puzzle({ state, day, canPlay, onState }) {
+export function Puzzle({ state, day, canPlay, onState, send = (move) => api.chessPuzzleMove(day, move) }) {
   const [shown, setShown] = useState(null); // a position on the way to the next state
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
@@ -61,7 +54,7 @@ function Puzzle({ state, day, canPlay, onState }) {
     const own = afterMove(state.fen, m);
     setShown(own);
     try {
-      const [next] = await Promise.all([api.chessPuzzleMove(day, m), wait(650)]);
+      const [next] = await Promise.all([send(m), wait(650)]);
       if (!alive.current) return;
       const missed = next.wrong.length > state.wrong.length;
       if (missed) setNote({ bad: true, text: next.done ? null : `${own.san} is not it. ${next.left} ${next.left === 1 ? "try" : "tries"} left.` });
@@ -85,7 +78,7 @@ function Puzzle({ state, day, canPlay, onState }) {
           {state.mate ? `Find the checkmate in ${state.toFind}.` : `Find the best ${state.toFind} moves in a row.`} Three wrong moves and it is over.
         </p>
       )}
-      <ChessBoard fen={shown?.fen || state.fen} last={shown?.last || state.last} side={state.side} canMove={canPlay && !busy && !state.done} onMove={onMove} label="Today's chess puzzle" />
+      <ChessBoard fen={shown?.fen || state.fen} last={shown?.last || state.last} side={state.side} canMove={canPlay && !busy && !state.done} onMove={onMove} label="Chess puzzle" />
       {!state.done && (
         <div className="flex min-h-[1.5rem] items-center justify-between gap-4 text-sm">
           <span role="status" className={note?.bad ? "font-bold text-bad" : "font-bold text-ok"}>{note?.text}</span>
@@ -98,8 +91,8 @@ function Puzzle({ state, day, canPlay, onState }) {
             <div className="font-display text-2xl font-extrabold uppercase tracking-tight text-dark">{state.solved ? "Solved" : "Not this time"}</div>
             <div className="text-sm text-medium">
               {state.solved
-                ? `${state.wrong.length ? `${state.wrong.length} wrong ${state.wrong.length === 1 ? "move" : "moves"} on the way` : "Without a wrong move"}, ${state.points} points.`
-                : "Three wrong moves."}
+                ? `${state.wrong.length ? `${state.wrong.length} wrong ${state.wrong.length === 1 ? "move" : "moves"} on the way` : "Without a wrong move"}${day === "endless" ? "" : `, ${state.points} points`}.`
+                : state.left > 0 ? "You gave up." : "Three wrong moves."}
             </div>
             <div className="mt-1 text-sm text-medium">
               The solution: <span className="font-mono font-bold text-dark">{state.solution.join(" ")}</span>

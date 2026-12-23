@@ -9,6 +9,8 @@ import {
   getChessLobby, getChessGame, getChessOpponents, challenge, acceptChallenge, declineChallenge, makeMove, resign, draw, chessWaitingFor,
 } from "../services/chessService.js";
 
+import { isEndless, getEndless, nextEndless, playEndless } from "../services/endlessService.js";
+
 const router = Router();
 
 // GET /api/games/today -> all the games as they stand for this member
@@ -93,6 +95,20 @@ router.post("/chess/match/:id/move", requireUser, play((id, req) => makeMove(pri
 router.post("/chess/match/:id/resign", requireUser, play((id, req) => resign(prisma, id, req.params.id)));
 // { take: false } turns an offered draw down
 router.post("/chess/match/:id/draw", requireUser, play((id, req) => draw(prisma, id, req.params.id, req.body?.take !== false)));
+
+// --- the endless mode of every game: rounds for a member's own best
+
+const endlessOf = (req) => {
+  if (!isEndless(req.params.game)) throw Object.assign(new Error("No such game"), { status: 404 });
+  return req.params.game;
+};
+
+// GET /api/games/endless/:game -> { n, run, state, streak, best, top }
+router.get("/endless/:game", optionalUser, look((id, req) => getEndless(prisma, id, endlessOf(req))));
+// POST .../next -> the next round (for Lights Out a start: { n, hold })
+router.post("/endless/:game/next", requireUser, play((id, req) => nextEndless(prisma, id, endlessOf(req))));
+// POST .../play { n, id | move | points | ms | giveUp } -> the round after it
+router.post("/endless/:game/play", requireUser, play((id, req) => playEndless(prisma, id, endlessOf(req), req.body || {})));
 
 // POST /api/games/:game/guess { day, id } -> that puzzle after the guess
 router.post("/:game/guess", requireUser, play((id, req) => {

@@ -25,8 +25,8 @@ const PUZZLE_POINTS = [10, 6, 3];
 
 // Where the puzzle stands after the member's moves, right and wrong ones in
 // order. The other side answers each right move by itself. A mate the puzzle did
-// not think of is as good as its own.
-export function puzzleAfter(puzzle, tried) {
+// not think of is as good as its own. `over`: it was given up.
+export function puzzleAfter(puzzle, tried, over = false) {
   const board = new Chess(puzzle.fen);
   const side = board.turn() === "w" ? "white" : "black";
   const line = []; // what was played on the board
@@ -54,7 +54,7 @@ export function puzzleAfter(puzzle, tried) {
     line.push(play(board, last).san);
     at += 1;
   }
-  const done = solved || wrong.length >= PUZZLE_WRONG_MAX;
+  const done = solved || !!over || wrong.length >= PUZZLE_WRONG_MAX;
   let solution = null;
   if (done) {
     const own = new Chess(puzzle.fen);

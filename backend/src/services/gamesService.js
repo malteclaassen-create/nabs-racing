@@ -54,7 +54,7 @@ const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json",
 // The chess puzzles (scripts/build-chess-puzzles.mjs), from Lichess.
 const CHESS = JSON.parse(readFileSync(new URL("../data/chessPuzzles.json", import.meta.url), "utf8"));
 const CHESS_BY_ID = new Map(CHESS.map((p) => [p.id, p]));
-const CHESS_POOL = { pool: CHESS, find: (id) => CHESS_BY_ID.get(id) };
+export const CHESS_POOL = { pool: CHESS, find: (id) => CHESS_BY_ID.get(id) };
 
 // A driver can be guessed from 5 starts on. To be the answer they need 15, a
 // flag and a rating, and a race within the last year or so.
@@ -336,7 +336,7 @@ function billionPool({ people, names, identities, results, driverById, raceById,
 
 // --- today's answer ---------------------------------------------------------------
 
-function answersOf(game, pool, now) {
+export function answersOf(game, pool, now) {
   // Without a known start line there is no arrow to follow, so not as the answer.
   if (game === "track") return pool.filter((t) => OUTLINES[t.id].start);
   if (game === "chess") return pool;
@@ -410,11 +410,11 @@ const trackView = ({ id, name, country, races }) => ({
   id, name, country, countryName: country ? countryNameOf(country) : null, continent: continentOf(country), races,
 });
 
-function gameView(game, pools, answer, play) {
+export function gameView(game, pools, answer, play) {
   const { tries } = GAMES[game];
   const guesses = play?.guesses || [];
   const solved = !!play?.solved;
-  const done = solved || guesses.length >= tries;
+  const done = solved || !!play?.over || guesses.length >= tries;
   const view = game === "driver" ? driverView : trackView;
   const compare = game === "driver" ? compareDrivers : compareTracks;
   const out = {
@@ -441,7 +441,7 @@ function gameView(game, pools, answer, play) {
 
 // A start is { ms }, { jump: true }, or { at, hold } while it runs. One that
 // was never finished is a lost one.
-function lightsView(play) {
+export function lightsView(play) {
   const attempts = play?.guesses || [];
   const best = bestStart(attempts);
   return {
@@ -454,7 +454,7 @@ function lightsView(play) {
 }
 
 // The name is the task; the shape only comes with the score.
-function drawView(answer, play) {
+export function drawView(answer, play) {
   const own = play?.guesses[0];
   const pad = padOf(OUTLINES[answer.id]);
   return {
@@ -554,14 +554,7 @@ export async function startLights(prisma, discordId, day) {
 // is the day it was started on, which may have ended since.
 export async function finishLights(prisma, discordId, day, rawMs) {
   const play = await readPlay(prisma, discordId, "lights", String(day || ""));
-  const run = play?.guesses.at(-1);
-  if (!run?.at) throw fail(409, "That start is over already.");
-  if (rawMs !== null && !(Number.isFinite(rawMs) && rawMs >= 0)) throw fail(400, "That is not a time.");
-  const ms = rawMs === null || rawMs < JUMP_MS ? null : Math.min(Math.round(rawMs), 9999);
-  if (ms !== null && Date.now() - run.at < LIGHTS_MS + run.hold + ms - 100) {
-    throw fail(400, "That was quicker than the lights.");
-  }
-  const guesses = [...play.guesses.slice(0, -1), ms === null ? { jump: true } : { ms }];
+  const guesses = settleStart(play?.guesses || [], rawMs);
   // It counts from the first start on, not only once all five are used.
   const saved = await savePlay(prisma, discordId, "lights", day, play, {
     guesses, points: startPoints(bestStart(guesses)), finished: true,
@@ -570,15 +563,32 @@ export async function finishLights(prisma, discordId, day, rawMs) {
   return lightsView({ guesses });
 }
 
-export async function handInDrawing(prisma, discordId, day, raw) {
-  if (day !== dayOf()) throw fail(409, "It is a new day. Reload the page to play.");
+// The starts with the time of the one that is running.
+export function settleStart(starts, rawMs) {
+  const run = starts.at(-1);
+  if (!run?.at) throw fail(409, "That start is over already.");
+  if (rawMs !== null && !(Number.isFinite(rawMs) && rawMs >= 0)) throw fail(400, "That is not a time.");
+  const ms = rawMs === null || rawMs < JUMP_MS ? null : Math.min(Math.round(rawMs), 9999);
+  if (ms !== null && Date.now() - run.at < LIGHTS_MS + run.hold + ms - 100) {
+    throw fail(400, "That was quicker than the lights.");
+  }
+  return [...starts.slice(0, -1), ms === null ? { jump: true } : { ms }];
+}
+
+// A drawing as it was sent in, measured against the circuit.
+export function markDrawing(answer, raw) {
   const drawing = cleanDrawing(raw);
   if (!drawing) throw fail(400, "Draw the whole lap first.");
+  const { start, k } = padOf(OUTLINES[answer.id]);
+  return scoreDrawing(drawing, pathPoints(OUTLINES[answer.id].path), { ...start, k });
+}
+
+export async function handInDrawing(prisma, discordId, day, raw) {
+  if (day !== dayOf()) throw fail(409, "It is a new day. Reload the page to play.");
   const answer = await todaysAnswer(prisma, await getGamePools(prisma), "draw", day);
   if (!answer) throw fail(409, "There is no circuit to draw today.");
   if (await readPlay(prisma, discordId, "draw", day)) throw fail(409, "You have already handed one in today.");
-  const { start, k } = padOf(OUTLINES[answer.id]);
-  const own = scoreDrawing(drawing, pathPoints(OUTLINES[answer.id].path), { ...start, k });
+  const own = markDrawing(answer, raw);
   const saved = await savePlay(prisma, discordId, "draw", day, null, {
     guesses: [own], points: drawPoints(own.pct), finished: true,
   });
@@ -588,8 +598,8 @@ export async function handInDrawing(prisma, discordId, day, raw) {
 
 // --- the chess puzzle ------------------------------------------------------------------
 
-function chessView(puzzle, play) {
-  const state = puzzleAfter(puzzle, play?.guesses || []);
+export function chessView(puzzle, play) {
+  const state = puzzleAfter(puzzle, play?.guesses || [], play?.over);
   // Where it is from says how it goes on, so only once it is over.
   return { ...state, tried: play?.guesses.length || 0, id: state.done ? puzzle.id : null, rating: state.done ? puzzle.rating : null };
 }
@@ -642,14 +652,14 @@ async function todaysQuestions(prisma, { bank }, day) {
 // A round is { key, at, wrong } while its question is open, then
 // { key, id, points } or { key, missed: true }. One whose time ran out without
 // a word from the page is missed.
-const isOpen = (round) => !!round?.at;
-const inTime = (round) => Date.now() - round.at <= ANSWER_MS + LATE_MS;
-const closed = (rounds) => rounds.map((r) => (isOpen(r) ? { key: r.key, missed: true } : r));
+export const isOpen = (round) => !!round?.at;
+export const inTime = (round) => Date.now() - round.at <= ANSWER_MS + LATE_MS;
+export const closed = (rounds) => rounds.map((r) => (isOpen(r) ? { key: r.key, missed: true } : r));
 const billionScore = (rounds) => rounds.reduce((sum, r) => sum + (r.points || 0), 0);
 
 // The question comes when the round begins, not before, and what could have
 // been said once it is over.
-function billionView(pool, play) {
+export function billionView(pool, play) {
   const all = play?.guesses || [];
   const open = isOpen(all.at(-1)) && inTime(all.at(-1)) ? all.at(-1) : null;
   const rounds = closed(open ? all.slice(0, -1) : all);
@@ -718,7 +728,14 @@ export async function answerBillion(prisma, discordId, rawDay, id) {
   const day = String(rawDay || "");
   const pool = (await getGamePools(prisma)).billion;
   const play = await readPlay(prisma, discordId, "billion", day);
-  const round = play?.guesses.at(-1);
+  const guesses = settleAnswer(pool, play?.guesses || [], id);
+  if (!(await saveBillion(prisma, discordId, day, play, guesses))) throw fail(409, "That was two answers at once. Try again.");
+  return billionView(pool, { guesses });
+}
+
+// The rounds after that answer to the open one.
+export function settleAnswer(pool, rounds, id) {
+  const round = rounds.at(-1);
   if (!isOpen(round)) throw fail(409, "That question is over already.");
   const q = pool.bank.get(round.key);
   const given = id == null ? null : q && pool.find(q.type, String(id));
@@ -731,9 +748,7 @@ export async function answerBillion(prisma, discordId, rawDay, id) {
     else if (round.wrong.includes(given.name)) throw fail(400, "You already tried that one.");
     else if (wrong.length < WRONG_MAX) next = { ...round, wrong };
   }
-  const guesses = [...play.guesses.slice(0, -1), next];
-  if (!(await saveBillion(prisma, discordId, day, play, guesses))) throw fail(409, "That was two answers at once. Try again.");
-  return billionView(pool, { guesses });
+  return [...rounds.slice(0, -1), next];
 }
 
 // --- the leaderboard ------------------------------------------------------------------

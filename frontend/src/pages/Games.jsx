@@ -1,26 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy } from "lucide-react";
+import { ArrowLeft, Check } from "lucide-react";
 import { api } from "../api/client.js";
 import { useApi } from "../hooks/useApi.js";
 import { useAuth } from "../hooks/useAuth.js";
-import { useDiscordLogin } from "../hooks/useDiscordLogin.js";
 import { useSpecificTitle } from "../utils/pageTitle.js";
 import { CardBar, DriverAvatar, ErrorBox, PageHeader, Skeleton } from "../components/ui.jsx";
 import SlidingTabs from "../components/SlidingTabs.jsx";
-import Flag from "../components/Flag.jsx";
-import { DrawGame, LightsGame, StartMark, TodayBest } from "./GamesSkill.jsx";
+import { DrawGame, LightsGame, TodayBest } from "./GamesSkill.jsx";
 import { COVERS } from "./GamesCovers.jsx";
 import BillionGame from "./GamesBillion.jsx";
 import ChessGame from "./GamesChess.jsx";
-import GuessForm from "./GamesGuessForm.jsx";
-import { shareText, timeLeft, withDeadline } from "./gamesPage.mjs";
+import EndlessGame from "./GamesEndless.jsx";
+import GamesTabs from "./GamesTabs.jsx";
+import { GuessGame, SignIn } from "./GamesGuess.jsx";
+import { timeLeft, withDeadline } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
 // /games: two puzzles, two games of skill (GamesSkill.jsx) and a quiz
 // (GamesBillion.jsx) a day, and chess (GamesChess.jsx), the same
 // for everybody, and a table for the week. The page itself is one card per
-// game, /games?play=lights is the game.
+// game, /games?play=lights is the game and
+// &view=endless its endless mode (GamesEndless.jsx).
 //
 // The answer is not in this page. A guess goes to the server and the
 // comparison comes back (backend services/gamesService.js), so the state shown
@@ -78,6 +79,7 @@ export default function Games() {
   const board = useApi(useCallback(() => api.gamesLeaderboard(), [who]));
   const [params] = useSearchParams();
   const game = Object.hasOwn(GAMES, params.get("play") || "") ? params.get("play") : null;
+  const endless = !!game && params.get("view") === "endless";
   const from = useRef(game);
   useEffect(() => {
     if (from.current !== game) window.scrollTo(0, 0);
@@ -117,7 +119,7 @@ export default function Games() {
         <PageHeader
           eyebrow="Daily games"
           title="Games"
-          subtitle="Six games, new every day and the same for everybody. Each one is worth up to 10 points."
+          subtitle="Six games, new every day and the same for everybody. Each one is worth up to 10 points, and in endless mode you can play on for as long as you like."
           right={data && <NextPuzzle at={data.nextAt} onDue={today.reload} />}
         />
       )}
@@ -130,6 +132,10 @@ export default function Games() {
             <CoverCard key={key} game={key} state={stateOf(key)} waiting={key === "chess" ? data?.chessWaiting : 0} i={i} />
           ))}
           <Leaderboard board={board} i={Object.keys(GAMES).length} />
+        </div>
+      ) : endless && data ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <EndlessGame key={`${game}-${who}`} game={game} title={GAMES[game].title} guess={GAMES[game].columns && GAMES[game]} data={data} canPlay={isLoggedIn} />
         </div>
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -212,11 +218,6 @@ function NextPuzzle({ at, onDue, small }) {
 
 function GameCard({ game, state, data, canPlay, onGuess }) {
   const g = GAMES[game];
-  const options = game === "driver" ? data.drivers : data.tracks;
-  const guessed = useMemo(() => new Set(state.guesses.map((x) => x.id)), [state.guesses]);
-  // What was there when the card opened stands still; a new guess flips in.
-  const [openedWith] = useState(state.guesses.length);
-  const rows = state.guesses.map((x, i) => ({ ...x, n: i + 1 })).reverse();
   return (
     <section className="card">
       <CardBar
@@ -228,26 +229,8 @@ function GameCard({ game, state, data, canPlay, onGuess }) {
         }
       />
       <div className="space-y-5 p-4 sm:p-6">
-        {!state.done && <p className="text-sm text-medium">{state.outline && !state.outline.start ? g.howNoStart : g.how}</p>}
-        {game === "track" && <Outline outline={state.outline} done={state.done} />}
-        {game === "track" && <Clues clues={state.clues} />}
-        {state.done ? (
-          <Result game={game} state={state} day={data.day} />
-        ) : canPlay ? (
-          <GuessForm options={options} guessed={guessed} placeholder={g.placeholder} onGuess={onGuess} />
-        ) : (
-          <SignIn />
-        )}
-        {rows.length > 0 && (
-          <div>
-            <ol className="space-y-3">
-              {rows.map((row) => (
-                <GuessRow key={row.id} row={row} columns={g.columns} fresh={row.n > openedWith} />
-              ))}
-            </ol>
-            <p className="mt-4 text-xs leading-relaxed text-light">{g.legend}</p>
-          </div>
-        )}
+        <GamesTabs game={game} value="today" />
+        <GuessGame game={game} g={g} state={state} data={data} day={data.day} canPlay={canPlay} onGuess={onGuess} after={!canPlay && <SignIn />} />
       </div>
     </section>
   );
@@ -268,161 +251,13 @@ function SkillCard({ game, state, data, canPlay, onState, onScored, best }) {
         }
       />
       <div className="space-y-5 p-4 sm:p-6">
+        {/* Chess has its own, with the games between members. */}
+        {game !== "chess" && <GamesTabs game={game} value="today" />}
         <Skill state={state} day={data.day} data={data} canPlay={canPlay} onState={onState} onScored={onScored} />
         {!canPlay && <SignIn />}
         <TodayBest rows={best} unit={unit} />
       </div>
     </section>
-  );
-}
-
-const MARK = {
-  hit: { className: "border-ok/40 bg-ok/15 text-ok", word: "right" },
-  near: { className: "border-warn/40 bg-warn/15 text-warn", word: "close" },
-  miss: { className: "border-border bg-surface2 text-medium", word: "wrong" },
-};
-
-function GuessRow({ row, columns, fresh }) {
-  return (
-    <li>
-      <div className="mb-1.5 flex items-center gap-2 text-sm font-bold text-dark">
-        <span className="font-mono text-xs tabular-nums text-faint">{row.n}</span>
-        <span className="min-w-0 truncate">{row.name}</span>
-        {row.correct && <Check className="h-4 w-4 shrink-0 text-ok" strokeWidth={3} aria-label="correct" />}
-      </div>
-      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
-        {columns.map((c, i) => {
-          const { state, dir } = row.marks[c.key];
-          const mark = MARK[state];
-          const value = c.key === "country" ? row.countryName : row[c.key];
-          return (
-            <div
-              key={c.key}
-              className={`flex min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-2 text-center ${mark.className} ${fresh ? "game-cell-in" : ""}`}
-              style={{ "--i": i }}
-            >
-              <span className="font-mono text-[9px] font-bold uppercase tracking-wide opacity-80 sm:text-[10px]">{c.label}</span>
-              <span className="mt-1 flex min-h-[2rem] max-w-full items-center justify-center gap-0.5 text-xs font-bold leading-tight sm:text-sm">
-                {c.key === "country" && row.country ? (
-                  <Flag code={row.country} title={row.countryName} w={26} h={19} />
-                ) : (
-                  <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{value ?? "—"}</span>
-                )}
-                {dir === "up" && <ArrowUp className="h-3.5 w-3.5 shrink-0" strokeWidth={3} aria-hidden="true" />}
-                {dir === "down" && <ArrowDown className="h-3.5 w-3.5 shrink-0" strokeWidth={3} aria-hidden="true" />}
-              </span>
-              <span className="sr-only">
-                {mark.word}
-                {dir === "up" ? ", the answer is higher" : dir === "down" ? ", the answer is lower" : ""}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </li>
-  );
-}
-
-// The part of the circuit that is out so far, from the start line on.
-function Outline({ outline, done }) {
-  const [x, y] = outline.path.slice(1).split(/[ ,]/).map(Number);
-  const [bx, by, w, h] = outline.box.split(" ").map(Number);
-  const size = Math.max(w, h);
-  return (
-    <div className="flex justify-center rounded-xl bg-surface2 p-5">
-      <svg
-        viewBox={`${bx - 8} ${by - 8} ${w + 16} ${h + 16}`}
-        className="h-56 w-full max-w-md text-dark sm:h-72"
-        fill="none"
-        role="img"
-        aria-label={done ? "The whole circuit" : "Part of the circuit"}
-      >
-        <path d={outline.path} stroke="currentColor" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        {outline.start ? <StartMark start={outline.start} size={size} /> : <circle cx={x} cy={y} r={size * 0.03} className="fill-accent" />}
-      </svg>
-    </div>
-  );
-}
-
-function Clues({ clues }) {
-  const list = [
-    clues.winner && { label: "Last NABS winner here", value: clues.winner },
-    clues.country && { label: "Country", value: clues.country },
-  ].filter(Boolean);
-  if (!list.length) return null;
-  return (
-    <dl className="divide-y divide-border text-sm">
-      {list.map((c) => (
-        <div key={c.label} className="flex items-center justify-between gap-4 py-2">
-          <dt className="text-light">{c.label}</dt>
-          <dd className="min-w-0 truncate font-bold text-dark">{c.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function SignIn() {
-  const { enabled, loading, start } = useDiscordLogin(`/games${window.location.search}`);
-  return (
-    <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-border bg-surface2/40 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-medium">Sign in with Discord to play and get on the leaderboard.</p>
-      {!loading && enabled && (
-        <button
-          type="button"
-          onClick={start}
-          className="shrink-0 rounded-lg bg-[#5865F2] px-4 py-2 text-xs font-bold uppercase tracking-wide text-white transition hover:bg-[#4752c4]"
-        >
-          Sign in with Discord
-        </button>
-      )}
-    </div>
-  );
-}
-
-function Result({ game, state, day }) {
-  const { answer } = state;
-  const n = state.guesses.length;
-  const [copied, setCopied] = useState(null);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(
-        shareText({ title: GAMES[game].title, columns: GAMES[game].columns.map((c) => c.key), state, day, url: `${window.location.origin}/games` })
-      );
-      setCopied("Copied");
-    } catch {
-      setCopied("Couldn't copy");
-    }
-    setTimeout(() => setCopied(null), 2000);
-  };
-  const detail = game === "driver" ? [answer.team, `${answer.starts} starts`, `${answer.wins} wins`] : [answer.countryName, `${answer.races} NABS ${answer.races === 1 ? "race" : "races"}`];
-  return (
-    <div className="flex flex-col gap-4 rounded-xl bg-surface2 p-4 sm:flex-row sm:items-center sm:p-5" role="status">
-      {game === "driver" ? (
-        <DriverAvatar name={answer.name} photoUrl={answer.photoUrl} color={answer.teamColor || "#4251a8"} size={64} />
-      ) : (
-        <Flag code={answer.country} title={answer.countryName} w={56} h={42} />
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="text-sm text-medium">
-          {state.solved ? `Got it in ${n} ${n === 1 ? "guess" : "guesses"}, ${state.points} ${state.points === 1 ? "point" : "points"}. It was` : "Not this time. It was"}
-        </div>
-        <div className="break-words font-display text-2xl font-extrabold uppercase tracking-tight text-dark">
-          {game === "driver" ? (
-            <Link to={`/career/${answer.handle}`} className="hover:underline">
-              {answer.name}
-            </Link>
-          ) : (
-            answer.name
-          )}
-        </div>
-        <div className="text-sm text-light">{detail.join(" · ")}</div>
-      </div>
-      <button type="button" onClick={copy} className="btn-secondary shrink-0 gap-2 border border-border">
-        <Copy className="h-4 w-4" aria-hidden="true" />
-        {copied || "Copy result"}
-      </button>
-    </div>
   );
 }
 

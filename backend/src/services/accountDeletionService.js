@@ -222,6 +222,7 @@ export async function deleteMemberAccount(prisma, discordId) {
   // Their daily games (services/gamesService.js), off the leaderboard with them.
   try {
     await prisma.$executeRawUnsafe(`DELETE FROM "GamePlay" WHERE "discordId" = ?`, discordId);
+    await prisma.$executeRawUnsafe(`DELETE FROM "GameEndless" WHERE "discordId" = ?`, discordId);
     await forgetChessMember(prisma, discordId);
   } catch {
     /* no games table on this database */
