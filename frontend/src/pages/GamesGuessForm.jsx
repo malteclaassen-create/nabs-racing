@@ -93,7 +93,7 @@ export default function GuessForm({ options, guessed, placeholder, onGuess, quic
             onKeyDown={onKeyDown}
           />
           {show && (
-            <ul id={listId} role="listbox" className="absolute inset-x-0 top-full z-dropdown mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lift">
+            <ul id={listId} role="listbox" className="over-snow absolute inset-x-0 top-full z-dropdown mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lift">
               {matches.map((o, i) => (
                 <li
                   key={o.id}

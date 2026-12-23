@@ -1053,6 +1053,12 @@ html.update-reveal.update-reveal-go body::after {
   animation: nabs-fade-in 180ms ease-out both, page-in 480ms cubic-bezier(0.32, 1.32, 0.5, 1) both;
 }
 
+/* The page is a layer of its own (the entrance above keeps its transform), so a
+   list that opens in it cannot rise over the snow lying on the cards (z 20,
+   snowPiles.js) by itself. While one is open the whole page does, still under
+   the menu bar (30). */
+.page-in:has(.over-snow) { position: relative; z-index: 21; }
+
 /* The page builds itself top to bottom even where its sections are not marked
    .reveal: each block of the page (the children of its root element) comes in
    one after another on the same spring, 45ms apart. Blocks that hold .reveal
