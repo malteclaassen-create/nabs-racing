@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Check, Copy } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Copy } from "lucide-react";
 import { api } from "../api/client.js";
 import { useApi } from "../hooks/useApi.js";
 import { useAuth } from "../hooks/useAuth.js";
@@ -10,6 +10,7 @@ import { CardBar, DriverAvatar, ErrorBox, PageHeader, Skeleton } from "../compon
 import SlidingTabs from "../components/SlidingTabs.jsx";
 import Flag from "../components/Flag.jsx";
 import { DrawGame, LightsGame, StartMark, TodayBest } from "./GamesSkill.jsx";
+import { COVERS } from "./GamesCovers.jsx";
 import BillionGame from "./GamesBillion.jsx";
 import GuessForm from "./GamesGuessForm.jsx";
 import { shareText, timeLeft, withDeadline } from "./gamesPage.mjs";
@@ -17,7 +18,8 @@ import { shareText, timeLeft, withDeadline } from "./gamesPage.mjs";
 // ---------------------------------------------------------------------------
 // /games: two puzzles, two games of skill (GamesSkill.jsx) and a quiz
 // (GamesBillion.jsx) a day, the same
-// for everybody, and a table for the week.
+// for everybody, and a table for the week. The page itself is one card per
+// game, /games?play=lights is the game.
 //
 // The answer is not in this page. A guess goes to the server and the
 // comparison comes back (backend services/gamesService.js), so the state shown
@@ -28,8 +30,8 @@ import { shareText, timeLeft, withDeadline } from "./gamesPage.mjs";
 const GUESS_POINTS = "Right at the first guess is 10 points, then 8, 6, 5, 4, 3, 2 and 1.";
 const GAMES = {
   driver: {
-    tab: "Driver",
     title: "Guess the Driver",
+    summary: "Work out which NABS driver it is. Team, country, rating, starts and wins tell you how close you are.",
     how: "A NABS driver from the last year. Every guess shows how close you are.",
     placeholder: "Type a driver's name",
     columns: [
@@ -43,8 +45,8 @@ const GAMES = {
     legend: "Yellow means close: a team they used to drive for, a rating within 3, starts within 5 or wins within 2. The arrow points to the answer.",
   },
   track: {
-    tab: "Track",
     title: "Guess the Track",
+    summary: "You only see a piece of the lap. Every wrong guess draws a bit more of it.",
     how: "A circuit NABS has raced on. The lap begins at the start line and follows the arrow, and every wrong guess draws more of it.",
     placeholder: "Type a circuit or a country",
     columns: [
@@ -55,9 +57,9 @@ const GAMES = {
     points: GUESS_POINTS,
     legend: "NABS races is how often the league has been there. Yellow means one off, and the arrow points to the answer.",
   },
-  lights: { tab: "Lights", title: "Lights Out", Skill: LightsGame, unit: " ms", points: "Your best start counts. Under 200 ms is 10 points, under 240 ms is 6, under 310 ms is 3." },
-  draw: { tab: "Draw", title: "Draw the Track", Skill: DrawGame, unit: "%", points: "The closer your lap, the more points: 85% or better is 10, 65% is 6, 35% is 3." },
-  billion: { tab: "Billion", title: "One in a Billion", Skill: BillionGame, unit: "", points: "Every 70 in the game is a point here, so a perfect 700 is 10." },
+  lights: { title: "Lights Out", summary: "Five red lights, five starts. How fast are you when they go out?", Skill: LightsGame, unit: " ms", points: "Your best start counts. Under 200 ms is 10 points, under 240 ms is 6, under 310 ms is 3." },
+  draw: { title: "Draw the Track", summary: "Draw a circuit from memory and see how much of it you got right.", Skill: DrawGame, unit: "%", points: "The closer your lap, the more points: 85% or better is 10, 65% is 6, 35% is 3." },
+  billion: { title: "One in a Billion", summary: "Seven questions with many right answers. The rarer yours is, the deeper you dive.", Skill: BillionGame, unit: "", points: "Every 70 in the game is a point here, so a perfect 700 is 10." },
 };
 
 export default function Games() {
@@ -71,14 +73,20 @@ export default function Games() {
   }, [who]));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const board = useApi(useCallback(() => api.gamesLeaderboard(), [who]));
-  const [game, setGame] = useState("driver");
+  const [params] = useSearchParams();
+  const game = Object.hasOwn(GAMES, params.get("play") || "") ? params.get("play") : null;
+  const from = useRef(game);
+  useEffect(() => {
+    if (from.current !== game) window.scrollTo(0, 0);
+    from.current = game;
+  }, [game]);
   // Games as the last guess left them, on top of what the page loaded with.
   const [played, setPlayed] = useState({});
   useEffect(() => setPlayed({}), [today.data]);
 
   const data = today.data;
-  const state = data && (played[game] || data.games[game]);
-  const isDone = (g) => !!(played[g] || data?.games[g])?.done;
+  const stateOf = (g) => played[g] || data?.games[g];
+  const state = data && game && stateOf(game);
 
   const onGuess = async (id) => {
     const next = await api.gameGuess(game, data.day, id);
@@ -94,58 +102,89 @@ export default function Games() {
 
   return (
     <div className="content-in">
-      <PageHeader
-        eyebrow="Daily games"
-        title="Games"
-        subtitle="Five small games, new every day and the same for everybody. Each one is worth up to 10 points."
-        right={data && <NextPuzzle at={data.nextAt} onDue={today.reload} />}
-      />
+      {game ? (
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <Link to="/games" className="btn-secondary gap-2 border border-border">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            All games
+          </Link>
+          {data && <NextPuzzle at={data.nextAt} onDue={today.reload} small />}
+        </div>
+      ) : (
+        <PageHeader
+          eyebrow="Daily games"
+          title="Games"
+          subtitle="Five small games, new every day and the same for everybody. Each one is worth up to 10 points."
+          right={data && <NextPuzzle at={data.nextAt} onDue={today.reload} />}
+        />
+      )}
       {today.error && !data ? (
         <ErrorBox message={today.error} onRetry={today.reload} />
+      ) : !game ? (
+        // The table is the sixth card.
+        <div className="cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Object.keys(GAMES).map((key, i) => (
+            <CoverCard key={key} game={key} state={stateOf(key)} i={i} />
+          ))}
+          <Leaderboard board={board} i={Object.keys(GAMES).length} />
+        </div>
       ) : (
-        <>
-          {/* Above both cards, so that they begin at the same height. */}
-          <div className="mb-5 flex flex-wrap gap-1.5" role="tablist" aria-label="Game">
-            {Object.entries(GAMES).map(([key, g]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={game === key}
-                onClick={() => setGame(key)}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wider transition ${
-                  game === key ? "border-brand bg-brand text-onbrand" : "border-border bg-surface2/60 text-medium hover:border-brand/50"
-                }`}
-              >
-                <span className="sm:hidden">{g.tab}</span>
-                <span className="hidden sm:inline">{g.title}</span>
-                {isDone(key) && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-label="played" />}
-              </button>
-            ))}
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0">
+            {!data ? (
+              <Skeleton className="h-96 w-full rounded-xl" />
+            ) : state && GAMES[game].Skill ? (
+              <SkillCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onState={onSkill} onScored={board.reload} best={board.data?.today?.[game]} />
+            ) : state ? (
+              <GameCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onGuess={onGuess} />
+            ) : (
+              <div className="card px-5 py-8 text-sm text-light">There is nothing to play here today.</div>
+            )}
           </div>
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            <div className="min-w-0">
-              {!data ? (
-                <Skeleton className="h-96 w-full rounded-xl" />
-              ) : state && GAMES[game].Skill ? (
-                <SkillCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onState={onSkill} onScored={board.reload} best={board.data?.today?.[game]} />
-              ) : state ? (
-                <GameCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onGuess={onGuess} />
-              ) : (
-                <div className="card px-5 py-8 text-sm text-light">There is nothing to play here today.</div>
-              )}
-            </div>
-            <Leaderboard board={board} game={game} />
-          </div>
-        </>
+          <Leaderboard board={board} game={game} />
+        </div>
       )}
     </div>
   );
 }
 
+// One game on the overview, built like a card on /news.
+function CoverCard({ game, state, i }) {
+  const { title, summary } = GAMES[game];
+  const Cover = COVERS[game];
+  const begun = !!(state?.guesses?.length || state?.attempts?.length || state?.rounds?.length || state?.current);
+  return (
+    <Link
+      to={`/games?play=${game}`}
+      className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-brand/50"
+      style={{ "--i": i }}
+    >
+      <div className="relative aspect-[16/9] overflow-hidden bg-surface2">
+        <div className="h-full w-full transition duration-300 group-hover:scale-[1.03]">
+          <Cover />
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col p-4">
+        <h2 className="font-display text-lg font-extrabold leading-tight tracking-tight text-dark">{title}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-light">{summary}</p>
+        <div className="mt-auto flex min-h-[2rem] items-center gap-1.5 pt-3 text-xs font-semibold text-medium">
+          {state?.done ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-ok" strokeWidth={3} aria-hidden="true" />
+              Played today, {state.points || 0} {state.points === 1 ? "point" : "points"}
+            </>
+          ) : (
+            state && (begun ? "Started, not finished yet" : "Not played today")
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 // The countdown to the next day's games. When it runs out the page fetches
 // them itself.
-function NextPuzzle({ at, onDue }) {
+function NextPuzzle({ at, onDue, small }) {
   const [now, setNow] = useState(() => Date.now());
   const due = useRef(null);
   useEffect(() => {
@@ -159,8 +198,8 @@ function NextPuzzle({ at, onDue }) {
     return () => clearInterval(t);
   }, [at, onDue]);
   return (
-    <div className="shrink-0 sm:text-right">
-      <div className="font-mono text-2xl font-bold tabular-nums text-dark">{timeLeft(Date.parse(at) - now)}</div>
+    <div className={`shrink-0 ${small ? "text-right" : "sm:text-right"}`}>
+      <div className={`font-mono ${small ? "text-base" : "text-2xl"} font-bold tabular-nums text-dark`}>{timeLeft(Date.parse(at) - now)}</div>
       <div className="text-xs text-light">until the next games</div>
     </div>
   );
@@ -319,7 +358,7 @@ function Clues({ clues }) {
 }
 
 function SignIn() {
-  const { enabled, loading, start } = useDiscordLogin("/games");
+  const { enabled, loading, start } = useDiscordLogin(`/games${window.location.search}`);
   return (
     <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-border bg-surface2/40 p-4 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-sm text-medium">Sign in with Discord to play and get on the leaderboard.</p>
@@ -382,15 +421,17 @@ function Result({ game, state, day }) {
   );
 }
 
-function Leaderboard({ board, game }) {
+function Leaderboard({ board, game, i = 0 }) {
   const [view, setView] = useState("week");
   const rows = board.data?.[view];
   const streak = board.data?.streak || 0;
-  // The top of the table, and your own line when you are further down.
-  const top = rows?.slice(0, 10) || [];
-  const mine = rows?.slice(10).find((r) => r.me);
+  // The top of the table, and your own line when you are further down. Shorter
+  // on the overview, where it is as tall as the cards beside it.
+  const show = game ? 10 : 4;
+  const top = rows?.slice(0, show) || [];
+  const mine = rows?.slice(show).find((r) => r.me);
   return (
-    <section className="card">
+    <section className="card flex flex-col" style={{ "--i": i }}>
       <CardBar title="Leaderboard" />
       <div className="px-5 pt-4 sm:px-6">
         <SlidingTabs
@@ -417,12 +458,14 @@ function Leaderboard({ board, game }) {
               {mine && <BoardRow row={mine} />}
             </ol>
           )}
-          <div className="space-y-2 border-t border-border px-5 py-4 text-xs leading-relaxed text-light sm:px-6">
+          <div className="mt-auto space-y-2 border-t border-border px-5 py-4 text-xs leading-relaxed text-light sm:px-6">
             {streak > 0 && <p className="font-bold text-dark">You have played {streak} {streak === 1 ? "day" : "days"} in a row.</p>}
-            <p>
-              <span className="font-bold text-dark">{GAMES[game].title}: </span>
-              {GAMES[game].points}
-            </p>
+            {game && (
+              <p>
+                <span className="font-bold text-dark">{GAMES[game].title}: </span>
+                {GAMES[game].points}
+              </p>
+            )}
             <p>
               All five games add up, so 50 points a day is the most.{" "}
               {view === "week" ? "This week starts again from zero every Monday." : "All time counts every day ever played."}
