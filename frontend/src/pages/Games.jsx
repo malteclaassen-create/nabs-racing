@@ -24,10 +24,12 @@ import { shareText, timeLeft, withDeadline } from "./gamesPage.mjs";
 // here is always the server's: closing the tab and playing on elsewhere works.
 // ---------------------------------------------------------------------------
 
+// How a game's points come about (backend lib/games.js, skillGames.js, billion.js).
+const GUESS_POINTS = "Right at the first guess is 10 points, then 8, 6, 5, 4, 3, 2 and 1.";
 const GAMES = {
   driver: {
     tab: "Driver",
-    title: "Guess the driver",
+    title: "Guess the Driver",
     how: "A NABS driver from the last year. Every guess shows how close you are.",
     placeholder: "Type a driver's name",
     columns: [
@@ -37,11 +39,12 @@ const GAMES = {
       { key: "starts", label: "Starts" },
       { key: "wins", label: "Wins" },
     ],
+    points: GUESS_POINTS,
     legend: "Yellow means close: a team they used to drive for, a rating within 3, starts within 5 or wins within 2. The arrow points to the answer.",
   },
   track: {
     tab: "Track",
-    title: "Guess the track",
+    title: "Guess the Track",
     how: "A circuit NABS has raced on. The lap begins at the start line and follows the arrow, and every wrong guess draws more of it.",
     placeholder: "Type a circuit or a country",
     columns: [
@@ -49,11 +52,12 @@ const GAMES = {
       { key: "continent", label: "Continent" },
       { key: "races", label: "NABS races" },
     ],
+    points: GUESS_POINTS,
     legend: "NABS races is how often the league has been there. Yellow means one off, and the arrow points to the answer.",
   },
-  lights: { tab: "Lights", title: "Lights Out", Skill: LightsGame, unit: " ms" },
-  draw: { tab: "Draw", title: "Draw the Track", Skill: DrawGame, unit: "%" },
-  billion: { tab: "Billion", title: "One in a Billion", Skill: BillionGame, unit: "" },
+  lights: { tab: "Lights", title: "Lights Out", Skill: LightsGame, unit: " ms", points: "Your best start counts. Under 200 ms is 10 points, under 240 ms is 6, under 310 ms is 3." },
+  draw: { tab: "Draw", title: "Draw the Track", Skill: DrawGame, unit: "%", points: "The closer your lap, the more points: 85% or better is 10, 65% is 6, 35% is 3." },
+  billion: { tab: "Billion", title: "One in a Billion", Skill: BillionGame, unit: "", points: "Every 70 in the game is a point here, so a perfect 700 is 10." },
 };
 
 export default function Games() {
@@ -99,35 +103,41 @@ export default function Games() {
       {today.error && !data ? (
         <ErrorBox message={today.error} onRetry={today.reload} />
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="min-w-0 space-y-4">
-            <SlidingTabs
-              value={game}
-              onChange={setGame}
-              // All five in one row on a phone, the tick up in the corner.
-              btnClassName="px-2.5 py-2 text-sm sm:px-3.5"
-              items={Object.entries(GAMES).map(([key, g]) => ({
-                key,
-                label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    {g.tab}
-                    {isDone(key) && <Check className="absolute right-0 top-0.5 h-3 w-3 sm:static sm:h-3.5 sm:w-3.5" strokeWidth={3} aria-label="played" />}
-                  </span>
-                ),
-              }))}
-            />
-            {!data ? (
-              <Skeleton className="h-96 w-full rounded-xl" />
-            ) : state && GAMES[game].Skill ? (
-              <SkillCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onState={onSkill} onScored={board.reload} best={board.data?.today?.[game]} />
-            ) : state ? (
-              <GameCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onGuess={onGuess} />
-            ) : (
-              <div className="card px-5 py-8 text-sm text-light">There is nothing to play here today.</div>
-            )}
+        <>
+          {/* Above both cards, so that they begin at the same height. */}
+          <div className="mb-5 flex flex-wrap gap-1.5" role="tablist" aria-label="Game">
+            {Object.entries(GAMES).map(([key, g]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={game === key}
+                onClick={() => setGame(key)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wider transition ${
+                  game === key ? "border-brand bg-brand text-onbrand" : "border-border bg-surface2/60 text-medium hover:border-brand/50"
+                }`}
+              >
+                <span className="sm:hidden">{g.tab}</span>
+                <span className="hidden sm:inline">{g.title}</span>
+                {isDone(key) && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-label="played" />}
+              </button>
+            ))}
           </div>
-          <Leaderboard board={board} />
-        </div>
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="min-w-0">
+              {!data ? (
+                <Skeleton className="h-96 w-full rounded-xl" />
+              ) : state && GAMES[game].Skill ? (
+                <SkillCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onState={onSkill} onScored={board.reload} best={board.data?.today?.[game]} />
+              ) : state ? (
+                <GameCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onGuess={onGuess} />
+              ) : (
+                <div className="card px-5 py-8 text-sm text-light">There is nothing to play here today.</div>
+              )}
+            </div>
+            <Leaderboard board={board} game={game} />
+          </div>
+        </>
       )}
     </div>
   );
@@ -372,7 +382,7 @@ function Result({ game, state, day }) {
   );
 }
 
-function Leaderboard({ board }) {
+function Leaderboard({ board, game }) {
   const [view, setView] = useState("week");
   const rows = board.data?.[view];
   const streak = board.data?.streak || 0;
@@ -381,38 +391,43 @@ function Leaderboard({ board }) {
   const mine = rows?.slice(10).find((r) => r.me);
   return (
     <section className="card">
-      <CardBar
-        title="Leaderboard"
-        right={
-          <SlidingTabs
-            value={view}
-            onChange={setView}
-            btnClassName="px-2.5 py-1 text-xs"
-            items={[
-              { key: "week", label: "This week" },
-              { key: "allTime", label: "All time" },
-            ]}
-          />
-        }
-      />
+      <CardBar title="Leaderboard" />
+      <div className="px-5 pt-4 sm:px-6">
+        <SlidingTabs
+          value={view}
+          onChange={setView}
+          btnClassName="px-2.5 py-1 text-xs"
+          items={[
+            { key: "week", label: "This week" },
+            { key: "allTime", label: "All time" },
+          ]}
+        />
+      </div>
       {!board.data ? (
         <div className="p-5">{board.error ? <p className="text-sm text-light">{board.error}</p> : <Skeleton className="h-40 w-full" />}</div>
       ) : (
         <>
           {top.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-light">Nobody has played this week yet. The first spot is free.</p>
+            <p className="px-5 py-5 text-sm text-light sm:px-6">Nobody has played {view === "week" ? "this week " : ""}yet. The first spot is free.</p>
           ) : (
-            <ol className="divide-y divide-border">
+            <ol className="mt-3 divide-y divide-border">
               {top.map((r, i) => (
                 <BoardRow key={i} row={r} />
               ))}
               {mine && <BoardRow row={mine} />}
             </ol>
           )}
-          <p className="border-t border-border px-5 py-3 text-xs leading-relaxed text-light">
-            {streak > 0 && <span className="font-bold text-dark">You have played {streak} {streak === 1 ? "day" : "days"} in a row. </span>}
-            In the puzzles the first guess is worth 10 points, then 8, 6, 5, 4, 3, 2 and 1. A new week starts on Monday.
-          </p>
+          <div className="space-y-2 border-t border-border px-5 py-4 text-xs leading-relaxed text-light sm:px-6">
+            {streak > 0 && <p className="font-bold text-dark">You have played {streak} {streak === 1 ? "day" : "days"} in a row.</p>}
+            <p>
+              <span className="font-bold text-dark">{GAMES[game].title}: </span>
+              {GAMES[game].points}
+            </p>
+            <p>
+              All five games add up, so 50 points a day is the most.{" "}
+              {view === "week" ? "This week starts again from zero every Monday." : "All time counts every day ever played."}
+            </p>
+          </div>
         </>
       )}
     </section>
@@ -421,7 +436,7 @@ function Leaderboard({ board }) {
 
 function BoardRow({ row }) {
   return (
-    <li className={`flex items-center gap-3 px-5 py-2.5 ${row.me ? "bg-brand/10" : ""}`}>
+    <li className={`flex items-center gap-3 px-5 py-2.5 sm:px-6 ${row.me ? "bg-brand/10" : ""}`}>
       <span className="w-5 shrink-0 text-right font-mono text-sm font-bold tabular-nums text-light">{row.position}</span>
       <DriverAvatar name={row.name} photoUrl={row.photoUrl} color="#4251a8" size={28} />
       <span className="min-w-0 flex-1">
