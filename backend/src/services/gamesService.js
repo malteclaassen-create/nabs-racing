@@ -306,7 +306,8 @@ function billionPool({ people, names, identities, results, driverById, raceById,
 // --- today's answer ---------------------------------------------------------------
 
 function answersOf(game, pool, now) {
-  if (game === "track") return pool;
+  // Without a known start line there is no arrow to follow, so not as the answer.
+  if (game === "track") return pool.filter((t) => OUTLINES[t.id].start);
   if (game === "draw") return pool.filter((t) => !OVALS.has(t.id) && OUTLINES[t.id].start);
   return pool.filter(
     (d) => d.starts >= ANSWER_STARTS && d.country && d.rating != null && now - d.last < ANSWER_RECENT_MS

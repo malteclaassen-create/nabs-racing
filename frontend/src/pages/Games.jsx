@@ -48,6 +48,7 @@ const GAMES = {
     title: "Guess the Track",
     summary: "You only see a piece of the lap. Every wrong guess draws a bit more of it.",
     how: "A circuit NABS has raced on. The lap begins at the start line and follows the arrow, and every wrong guess draws more of it.",
+    howNoStart: "A circuit NABS has raced on. You see one piece of it, and every wrong guess draws more. Where the lap starts is not marked on this one.",
     placeholder: "Type a circuit or a country",
     columns: [
       { key: "country", label: "Country" },
@@ -223,7 +224,7 @@ function GameCard({ game, state, data, canPlay, onGuess }) {
         }
       />
       <div className="space-y-5 p-4 sm:p-6">
-        {!state.done && <p className="text-sm text-medium">{g.how}</p>}
+        {!state.done && <p className="text-sm text-medium">{state.outline && !state.outline.start ? g.howNoStart : g.how}</p>}
         {game === "track" && <Outline outline={state.outline} done={state.done} />}
         {game === "track" && <Clues clues={state.clues} />}
         {state.done ? (
