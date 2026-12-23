@@ -9,14 +9,14 @@ import { useSeriesPath } from "../context/SeriesContext.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { useTokenBalance } from "../hooks/useTokenBalance.js";
 import { ArrowRight } from "lucide-react";
-import { House as Home, Trophy, Users, FlagCheckered as FlagMark, CalendarCheck as CalendarDays, Activity, Crown, ArrowLeftRight, BookOpen, Gauge, IdCard, Smartphone, ShieldCheck, User, History, Medal, TrendingUp, Coins, SlidersHorizontal, MessageSquare, TriangleAlert, CircleHelp } from "./icons/filled.jsx";
+import { House as Home, Trophy, Users, FlagCheckered as FlagMark, CalendarCheck as CalendarDays, Activity, Crown, ArrowLeftRight, BookOpen, Gauge, IdCard, Smartphone, ShieldCheck, User, History, Medal, TrendingUp, Coins, SlidersHorizontal, MessageSquare, TriangleAlert, CircleHelp, GameController } from "./icons/filled.jsx";
 
 // The catalogue's icon names, drawn the same size and weight as each other.
 const PAGE_ICONS = {
   home: Home, trophy: Trophy, users: Users, flag: FlagMark, calendar: CalendarDays, activity: Activity,
   crown: Crown, arrows: ArrowLeftRight, book: BookOpen, gauge: Gauge, cards: IdCard, phone: Smartphone,
   shield: ShieldCheck, user: User, history: History, medal: Medal, trending: TrendingUp, coin: Coins,
-  sliders: SlidersHorizontal, message: MessageSquare, alert: TriangleAlert, help: CircleHelp,
+  sliders: SlidersHorizontal, message: MessageSquare, alert: TriangleAlert, help: CircleHelp, game: GameController,
 };
 
 // The left-hand icon/mark for a result: a driver's avatar, a team logo/colour,

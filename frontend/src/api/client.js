@@ -1132,6 +1132,10 @@ export const api = {
     const s = qs.toString();
     return request(`/news${s ? `?${s}` : ""}`);
   },
+  // The daily games (backend routes/games.js).
+  gamesToday: () => request("/games/today", { userAuth: true }),
+  gamesLeaderboard: () => request("/games/leaderboard", { userAuth: true }),
+  gameGuess: (game, day, id) => request(`/games/${game}/guess`, { method: "POST", body: { day, id }, userAuth: true }),
   newsArticle: (slug) => request(`/news/article/${encodeURIComponent(slug)}`),
   newsDeskAccess: () => request("/news/desk/access", { auth: true }),
   newsDesk: () => request("/news/desk", { auth: true }),

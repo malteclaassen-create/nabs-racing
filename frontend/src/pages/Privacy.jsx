@@ -242,6 +242,10 @@ export default function Privacy() {
             the entries behind the bell, and the moment you last opened it, so that unread ones can
             stay marked unread.
           </Item>
+          <Item term="Daily games:">
+            your guesses for each day you play. The leaderboard shows your name, picture, points and
+            how many days in a row you have played. Deleted with your account.
+          </Item>
         </List>
       </Section>
 

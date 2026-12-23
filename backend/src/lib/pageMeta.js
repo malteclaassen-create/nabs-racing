@@ -496,6 +496,13 @@ export async function buildPageMeta(prisma, pathname, query = {}) {
           "Checksum failed, kicked from the server, Real Penalty, signing up and stewarding: the common problems and what to do about each.",
       };
     }
+    // The daily games (pages/Games.jsx).
+    if (parts.length === 1 && parts[0] === "games") {
+      return {
+        title: `Daily games · ${SITE}`,
+        description: "Guess the NABS driver and guess the track: two new puzzles every day, with a weekly leaderboard.",
+      };
+    }
     // /career/<handle>: a person, not a season.
     if (parts[0] === "career" && parts[1]) return await careerMeta(prisma, decodeURIComponent(parts[1]));
     if (parts[0] !== "s" || !parts[1]) return null;

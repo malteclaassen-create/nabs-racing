@@ -152,6 +152,8 @@ const GLOBAL_SEGMENTS = new Set([
   // written at (/news/desk/<id>). Every published article rings the bell
   // with a link here, and a race report is exactly what gets shared.
   "news",
+  // The daily games (pages/Games.jsx).
+  "games",
   // A member's own feedback and report threads. The notification that tells
   // somebody the admins have answered links straight to /feedback?id=… and
   // /reports?id=…, and the server was answering both 404 (the app rendered the

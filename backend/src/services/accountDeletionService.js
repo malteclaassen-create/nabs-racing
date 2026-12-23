@@ -218,6 +218,12 @@ export async function deleteMemberAccount(prisma, discordId) {
   } catch {
     /* no studio table on this database */
   }
+  // Their daily games (services/gamesService.js), off the leaderboard with them.
+  try {
+    await prisma.$executeRawUnsafe(`DELETE FROM "GamePlay" WHERE "discordId" = ?`, discordId);
+  } catch {
+    /* no games table on this database */
+  }
   const studioDir = join(UPLOADS_DIR, "profile-studio");
   const mine = `${profileMediaOwner(discordId)}-`;
   try {

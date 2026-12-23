@@ -8,6 +8,7 @@
 // schema.prisma and the migration folders by hand.
 // ---------------------------------------------------------------------------
 
+import { ensureGameTables } from "../services/gamesService.js";
 import { getActiveSeries } from "./series.js";
 import { adoptBareIngestKey } from "./telemetryKeys.js";
 import { adoptRootLaps } from "./telemetryLaps.js";
@@ -985,6 +986,8 @@ export async function ensureAppSchema(prisma) {
   await ensureWrappedViewTable(prisma);
   // Team sign-ups for a coming season (lib/teamSignups.js, migration team_signups).
   await ensureTeamSignupTable(prisma);
+  // The daily games (services/gamesService.js, migration daily_games).
+  await ensureGameTables(prisma);
 
   await migrateLiveLinksToSeries(prisma);
   await resetReferralsOnce(prisma);

@@ -78,6 +78,8 @@ const MyReports = lazy(() => import("./pages/MyReports.jsx"));
 // from the footer, i.e. once per member ever — no reason for it to sit in the
 // bundle everybody downloads.
 const InstallApp = lazy(() => import("./pages/InstallApp.jsx"));
+// The daily games: two puzzles and their table, on a chunk of their own.
+const Games = lazy(() => import("./pages/Games.jsx"));
 // The privacy page. Read rarely, but it has to exist at a fixed public address
 // (an app store listing cannot be published without one), so it lives in its
 // own chunk rather than in everybody's first download.
@@ -318,6 +320,8 @@ function AppRoutes() {
         <Route path="/downloads" element={<Downloads />} />
         <Route path="/content-check" element={<ContentCheck />} />
         <Route path="/help" element={<Help />} />
+        {/* The daily puzzles (Guess the driver, Guess the track). */}
+        <Route path="/games" element={<Games />} />
         <Route path="/faq" element={<Navigate to="/help" replace />} />
         {/* How to put the site on a phone's home screen (Android, iOS and
             desktop). Linked from the footer and from the one-off announcement
@@ -417,6 +421,7 @@ function footerLinks(p) {
     // which is what lets a search engine find it at all.
     { to: "/join", label: "How it works" },
     { to: "/downloads", label: "Race Info" },
+    { to: "/games", label: "Games" },
     { to: "/help", label: "Help" },
     // The install walkthrough. Its own announcement in the bell fires once and
     // is then read; this is the standing way back to it.

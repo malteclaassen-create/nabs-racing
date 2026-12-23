@@ -1147,3 +1147,26 @@ model SeasonAward {
 
   @@index([seasonId, position])
 }
+
+// The answer of a day's puzzle on /games (services/gamesService.js): a driver
+// row id or a circuit key. Raw-SQL managed; this model only mirrors it.
+model GamePuzzle {
+  day    String
+  game   String
+  answer String
+
+  @@id([day, game])
+}
+
+// One member's game of one day: their guesses in order (JSON array).
+// Raw-SQL managed; this model only mirrors it.
+model GamePlay {
+  discordId  String
+  game       String
+  day        String
+  guesses    String
+  solved     Int       @default(0)
+  finishedAt DateTime?
+
+  @@id([discordId, game, day])
+}

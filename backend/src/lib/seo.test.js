@@ -290,7 +290,7 @@ describe("legacyRedirects", () => {
 
 describe("isKnownRoute", () => {
   it("answers 200 for the help page, its alias and the pages it links to", () => {
-    for (const p of ["/help", "/faq", "/content-check", "/changelog", "/privacy"]) {
+    for (const p of ["/help", "/games", "/faq", "/content-check", "/changelog", "/privacy"]) {
       expect(isKnownRoute(p), p).toBe(true);
     }
     expect(isKnownRoute("/helpx")).toBe(false);

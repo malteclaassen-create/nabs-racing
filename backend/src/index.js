@@ -44,6 +44,7 @@ import shareRoutes from "./routes/share.js";
 import contentCheckRoutes from "./routes/contentCheck.js";
 import changelogRoutes from "./routes/changelog.js";
 import newsRoutes from "./routes/news.js";
+import gamesRoutes from "./routes/games.js";
 import tokensRoutes, { adminRouter as adminTokensRoutes } from "./routes/tokens.js";
 import adminRoutes from "./routes/admin.js";
 import { initLiveTiming, getBoard, getTrackMapPng, getTrackIds, publicDriverId } from "./services/liveTiming.js";
@@ -538,6 +539,7 @@ app.use("/api/team-signup", teamSignupRoutes);
 app.use("/api/reports", reportsRoutes);
 // The league's articles and the desk they are written at (routes/news.js).
 app.use("/api/news", newsRoutes);
+app.use("/api/games", gamesRoutes);
 // Signing in as any driver, for testing both sides of a report on one machine.
 // The router refuses to mount on anything that looks like a deployment, and
 // refuses every request that did not come from the loopback address. See the

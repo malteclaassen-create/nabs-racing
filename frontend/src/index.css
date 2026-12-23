@@ -3503,3 +3503,15 @@ html.winter:not(.dark) .nav-frost::after {
   filter: brightness(0.55) sepia(1) hue-rotate(170deg) saturate(2.5);
   opacity: 0.55;
 }
+/* The daily games (pages/Games.jsx): the boxes of a new guess turn over one
+   after the other. */
+@media (prefers-reduced-motion: no-preference) {
+  .game-cell-in {
+    animation: game-cell-in var(--t-slow) var(--e-out) both;
+    animation-delay: calc(var(--i, 0) * 110ms);
+  }
+}
+@keyframes game-cell-in {
+  from { opacity: 0; transform: perspective(400px) rotateX(-80deg); }
+}
+.fx-lite .game-cell-in { animation: none; }
