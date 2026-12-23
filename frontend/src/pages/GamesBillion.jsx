@@ -68,7 +68,7 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
     <>
       <div className="relative isolate -mx-1 flex min-h-[35rem] flex-col rounded-xl bg-[#0b305a] text-white sm:mx-0 sm:min-h-[31rem]">
         <BillionScene phase={phase} score={state.score} dive={dive} hud={hud} />
-        <div className="relative flex items-center justify-between gap-3 p-3">
+        <div className="relative flex items-center justify-between gap-1.5 p-2 min-[400px]:gap-3 min-[400px]:p-3">
           <Meter label="Depth" value={depth} />
           <Pips rounds={rounds.slice(0, landed)} total={state.tries} />
           <Meter label="Score" value={points} right />
@@ -106,7 +106,7 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
 // The number itself is written by the scene, frame by frame.
 function Meter({ label, value, right }) {
   return (
-    <div className={`min-w-[5.25rem] whitespace-nowrap rounded-lg bg-[#060e1e]/80 px-3 py-1.5 ${right ? "text-right" : ""}`}>
+    <div className={`min-w-[4.5rem] whitespace-nowrap rounded-lg bg-[#060e1e]/80 px-1.5 py-1.5 min-[400px]:min-w-[5.25rem] min-[400px]:px-3 ${right ? "text-right" : ""}`}>
       <div className="font-mono text-[10px] font-bold uppercase tracking-wide text-white/60">{label}</div>
       <div ref={value} className="font-mono text-base font-bold tabular-nums">
         0
@@ -117,11 +117,11 @@ function Meter({ label, value, right }) {
 
 function Pips({ rounds, total }) {
   return (
-    <div className="flex gap-1 rounded-md bg-[#060e1e]/80 p-1.5" role="img" aria-label={`${rounds.length} of ${total} questions done`}>
+    <div className="flex gap-0.5 rounded-md bg-[#060e1e]/80 p-1.5 min-[400px]:gap-1" role="img" aria-label={`${rounds.length} of ${total} questions done`}>
       {Array.from({ length: total }, (_, i) => {
         const r = rounds[i];
         const look = !r ? "bg-white/20" : r.points === 100 ? "bg-[#ffd24a]" : r.points ? "bg-[#f9a8c9]" : "bg-[#ff5d6c]";
-        return <span key={i} className={`h-2.5 w-2.5 rounded-sm ${look}`} />;
+        return <span key={i} className={`h-2 w-2 rounded-sm min-[400px]:h-2.5 min-[400px]:w-2.5 ${look}`} />;
       })}
     </div>
   );
