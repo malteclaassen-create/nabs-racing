@@ -9,7 +9,7 @@ import { useSpecificTitle } from "../utils/pageTitle.js";
 import { CardBar, DriverAvatar, ErrorBox, Notice, PageHeader, Skeleton } from "../components/ui.jsx";
 import SlidingTabs from "../components/SlidingTabs.jsx";
 import Flag from "../components/Flag.jsx";
-import { DrawGame, LightsGame, TodayBest } from "./GamesSkill.jsx";
+import { DrawGame, LightsGame, StartMark, TodayBest } from "./GamesSkill.jsx";
 import { matchNames, shareText, timeLeft } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
@@ -39,7 +39,7 @@ const GAMES = {
   track: {
     tab: "Track",
     title: "Guess the track",
-    how: "A circuit NABS has raced on. Every wrong guess draws more of the lap.",
+    how: "A circuit NABS has raced on. The lap begins at the start line and follows the arrow, and every wrong guess draws more of it.",
     placeholder: "Type a circuit or a country",
     columns: [
       { key: "country", label: "Country" },
@@ -263,18 +263,18 @@ function GuessRow({ row, columns, fresh }) {
 function Outline({ outline, done }) {
   const [x, y] = outline.path.slice(1).split(/[ ,]/).map(Number);
   const [bx, by, w, h] = outline.box.split(" ").map(Number);
-  const r = Math.max(w, h) * 0.018;
+  const size = Math.max(w, h);
   return (
     <div className="flex justify-center rounded-xl bg-surface2 p-5">
       <svg
-        viewBox={`${bx - 4} ${by - 4} ${w + 8} ${h + 8}`}
+        viewBox={`${bx - 8} ${by - 8} ${w + 16} ${h + 16}`}
         className="h-56 w-full max-w-md text-dark sm:h-72"
         fill="none"
         role="img"
         aria-label={done ? "The whole circuit" : "Part of the circuit"}
       >
         <path d={outline.path} stroke="currentColor" strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        <circle cx={x} cy={y} r={r * 1.6} className="fill-accent" />
+        {outline.start ? <StartMark start={outline.start} size={size} /> : <circle cx={x} cy={y} r={size * 0.03} className="fill-accent" />}
       </svg>
     </div>
   );

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   dayOf, weekStart, nextPuzzleAt, pointsFor, compareDrivers, compareTracks, partialPath, streakOf, rankPlays, continentOf,
 } from "./games.js";
+import { pathPoints } from "./skillGames.js";
 import { CIRCUITS } from "../../../frontend/src/data/circuits.js";
 
 describe("days", () => {
@@ -55,7 +56,15 @@ describe("the outline", () => {
   });
   it("uses the same circuits as the site (else run scripts/export-circuit-outlines.mjs)", () => {
     const ours = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
-    expect(ours).toEqual(Object.fromEntries(Object.entries(CIRCUITS).map(([k, c]) => [k, { box: c.box, path: c.path }])));
+    expect(Object.keys(ours)).toEqual(Object.keys(CIRCUITS));
+    // Begun somewhere else, but the same corners.
+    const corners = (path) => new Set(pathPoints(path).map(String));
+    for (const [key, c] of Object.entries(CIRCUITS)) {
+      const own = corners(ours[key].path);
+      expect(ours[key].box, key).toBe(c.box);
+      expect([...corners(c.path)].filter((p) => !own.has(p)), key).toEqual([]);
+      expect(own.size - corners(c.path).size, key).toBeLessThanOrEqual(1);
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { bestStart, startPoints, drawPoints, cleanDrawing, pathPoints, scoreDrawing } from "./skillGames.js";
+import { bestStart, startPoints, drawPoints, cleanDrawing, pathPoints, scoreDrawing, fitLap, startMark, padStart } from "./skillGames.js";
 
 const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
 const lap = (key) => pathPoints(OUTLINES[key].path);
@@ -47,5 +47,39 @@ describe("Draw the Track", () => {
   });
   it("pays by the percentage", () => {
     expect([100, 85, 84, 25, 3].map(drawPoints)).toEqual([10, 10, 8, 2, 1]);
+  });
+});
+
+describe("the start line", () => {
+  const square = "M0,0 L10,0 L10,10 L0,10 Z";
+  it("finds where a lap begins on an outline, both ways round", () => {
+    const pts = lap("Zandvoort");
+    const cut = Math.floor(pts.length / 4);
+    const later = [...pts.slice(cut), ...pts.slice(0, cut)];
+    const share = (list, n) => {
+      const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const loop = [...list, list[0]];
+      const at = (m) => loop.slice(1, m + 1).reduce((s, p, i) => s + d(p, loop[i]), 0);
+      return at(n) / at(list.length);
+    };
+    const same = fitLap(later, pts);
+    expect(same.match).toBeGreaterThan(0.999);
+    expect(same.reversed).toBe(false);
+    expect(same.start).toBeCloseTo(share(pts, cut), 1);
+    const back = fitLap([later[0], ...later.slice(1).reverse()], pts);
+    expect(back.reversed).toBe(true);
+    expect(Math.abs(back.start - share(pts, cut))).toBeLessThan(0.02);
+  });
+  it("points the way the lap goes and to the outside", () => {
+    expect(startMark(square)).toEqual({ x: 0, y: 0, dx: 1, dy: 0, out: -1 });
+  });
+  it("sits on the pad as if the circuit lay in its middle", () => {
+    expect(padStart({ box: "0 0 10 10", path: square })).toMatchObject({ x: 120, y: 120, dx: 1 });
+  });
+  it("runs the way the circuits are raced", () => {
+    // Signed area on a screen (y down): positive is clockwise.
+    const turn = (key) => Math.sign(lap(key).reduce((s, p, i, a) => s + p[0] * a[(i + 1) % a.length][1] - a[(i + 1) % a.length][0] * p[1], 0));
+    for (const key of ["Monza", "Spa", "Silverstone", "PaulRicard", "Zandvoort", "Barcelona"]) expect(turn(key), key).toBe(1);
+    for (const key of ["Singapore", "Interlagos", "COTA", "Imola", "Baku", "YasMarina"]) expect(turn(key), key).toBe(-1);
   });
 });

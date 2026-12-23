@@ -27,6 +27,7 @@ import {
 } from "../lib/games.js";
 import {
   LIGHTS_MS, HOLD_MS, JUMP_MS, bestStart, startPoints, drawPoints, pathPoints, cleanDrawing, scoreDrawing,
+  startMark, padStart,
 } from "../lib/skillGames.js";
 import { getPrivateSeasonIds } from "./seasonService.js";
 import { getCardRatings } from "./cardRatingService.js";
@@ -42,7 +43,8 @@ import { driverHandle } from "../lib/driverHandles.js";
 import { getBannedSet } from "../lib/members.js";
 
 // The outlines the site draws, cut from frontend/src/data/circuits.js by
-// scripts/export-circuit-outlines.mjs.
+// scripts/export-circuit-outlines.mjs. With `start`, the lap begins at the start
+// line and runs the racing direction.
 const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
 
 // A driver can be guessed from 5 starts on. To be the answer they need 15, a
@@ -50,7 +52,8 @@ const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json",
 const GUESS_STARTS = 5;
 const ANSWER_STARTS = 15;
 const ANSWER_RECENT_MS = 400 * 86_400_000;
-// Nothing to remember about their shape, so nobody is asked to draw them.
+// Nothing to remember about their shape, so nobody is asked to draw them. Nor a
+// circuit whose start line is not known.
 const OVALS = new Set(["Daytona", "Talladega"]);
 // How long an answer is not drawn again.
 const REPEAT_DAYS = { driver: 30, track: 20, draw: 20 };
@@ -74,6 +77,8 @@ export async function ensureGameTables(prisma) {
     PRIMARY KEY ("discordId", "game", "day")
   )`);
 }
+
+const startOf = (id) => (OUTLINES[id].start ? startMark(OUTLINES[id].path) : null);
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
@@ -239,7 +244,7 @@ async function buildPools(prisma) {
 
 function answersOf(game, pool, now) {
   if (game === "track") return pool;
-  if (game === "draw") return pool.filter((t) => !OVALS.has(t.id));
+  if (game === "draw") return pool.filter((t) => !OVALS.has(t.id) && OUTLINES[t.id].start);
   return pool.filter(
     (d) => d.starts >= ANSWER_STARTS && d.country && d.rating != null && now - d.last < ANSWER_RECENT_MS
   );
@@ -329,7 +334,7 @@ function gameView(game, pools, answer, play) {
   };
   if (game === "track") {
     const wrong = guesses.length;
-    out.outline = { box: OUTLINES[answer.id].box, path: partialPath(OUTLINES[answer.id].path, done ? 1 : shownFraction(wrong)) };
+    out.outline = { box: OUTLINES[answer.id].box, start: startOf(answer.id), path: partialPath(OUTLINES[answer.id].path, done ? 1 : shownFraction(wrong)) };
     out.clues = {
       winner: done || wrong >= 3 ? answer.winner : null,
       country: done || wrong >= 5 ? countryNameOf(answer.country) : null,
@@ -362,7 +367,8 @@ function drawView(answer, play) {
     pct: own?.pct ?? null,
     points: own ? drawPoints(own.pct) : 0,
     drawing: own ? `M${own.points.map((p) => p.join(",")).join(" L")} Z` : null,
-    outline: own ? OUTLINES[answer.id] : null,
+    start: OUTLINES[answer.id].start ? padStart(OUTLINES[answer.id]) : null,
+    outline: own ? { ...OUTLINES[answer.id], start: startOf(answer.id) } : null,
   };
 }
 

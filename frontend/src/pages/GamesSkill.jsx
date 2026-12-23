@@ -55,6 +55,21 @@ export function TodayBest({ rows, unit }) {
   );
 }
 
+// The start line, and an arrow beside it for the way the lap goes. `size` is
+// how large the whole circuit is in the picture's own units.
+export function StartMark({ start, size, className = "stroke-accent" }) {
+  const { x, y, dx, dy, out } = start;
+  const turn = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const u = size / 100;
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${turn}) scale(${u})`} className={className} strokeLinecap="round" strokeLinejoin="round" fill="none">
+      <title>Start line and direction</title>
+      <path d="M0,-5 V5" strokeWidth={2.4} />
+      <path d={`M-1,${out * 8.5} h10 m-3.4,-3 l3.4,3 l-3.4,3`} strokeWidth={1.6} />
+    </g>
+  );
+}
+
 // --- Lights Out ---------------------------------------------------------------------
 
 const isTyping = (el) => !!el?.closest?.("input, textarea, select, button, a, [contenteditable]");
@@ -317,7 +332,7 @@ function DrawPad({ state, day, canPlay, onState }) {
   const enough = pts.length >= 12;
   return (
     <>
-      <p className="text-sm text-medium">Draw this circuit from memory. You can hand in one drawing a day.</p>
+      <p className="text-sm text-medium">Draw this circuit from memory. Begin at the start line and follow the arrow. You can hand in one drawing a day.</p>
       <TrackName track={state.track} />
       <div className="mx-auto max-w-md">
         <svg
@@ -336,6 +351,7 @@ function DrawPad({ state, day, canPlay, onState }) {
               Draw here
             </text>
           )}
+          {state.start && <StartMark start={state.start} size={SIZE * 0.76} />}
           {enough && (
             <path d={`M${pts.at(-1).join(",")} L${pts[0].join(",")}`} stroke="currentColor" strokeWidth={6} strokeDasharray="14 18" opacity={0.35} />
           )}
@@ -359,7 +375,7 @@ function DrawPad({ state, day, canPlay, onState }) {
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       <p className="text-xs leading-relaxed text-light">
-        Lift the pen and the next line carries on from where you stopped. The dashed line closes the lap for you. Only the shape counts, so size, angle and direction do not matter.
+        Lift the pen and the next line carries on from where you stopped. The dashed line closes the lap for you. Only the shape counts, so it does not have to be the right size.
       </p>
     </>
   );
@@ -370,10 +386,10 @@ function DrawResult({ state, day }) {
   const [bx, by, w, h] = outline.box.split(" ").map(Number);
   // A drawing can reach past the circuit it is laid over.
   const all = [...drawing.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-  const x0 = Math.min(bx, ...all.map((p) => p[0])) - 4;
-  const y0 = Math.min(by, ...all.map((p) => p[1])) - 4;
-  const x1 = Math.max(bx + w, ...all.map((p) => p[0])) + 4;
-  const y1 = Math.max(by + h, ...all.map((p) => p[1])) + 4;
+  const x0 = Math.min(bx, ...all.map((p) => p[0])) - 8;
+  const y0 = Math.min(by, ...all.map((p) => p[1])) - 8;
+  const x1 = Math.max(bx + w, ...all.map((p) => p[0])) + 8;
+  const y1 = Math.max(by + h, ...all.map((p) => p[1])) + 8;
   const box = [x0, y0, x1 - x0, y1 - y0];
   const copy = useCallback(() => copyPicture({ box, drawing, track, pct, day }), [drawing, track, pct, day]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -390,6 +406,7 @@ function DrawResult({ state, day }) {
       <div className="flex justify-center rounded-xl bg-surface2 p-5">
         <svg viewBox={box.join(" ")} className="h-64 w-full max-w-md text-dark sm:h-80" fill="none" role="img" aria-label="Your drawing over the real circuit">
           <path d={outline.path} stroke="currentColor" strokeWidth={10} opacity={0.25} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          {outline.start && <StartMark start={outline.start} size={Math.max(w, h)} className="stroke-current" />}
           <path d={drawing} className="stroke-accent" strokeWidth={3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         </svg>
       </div>

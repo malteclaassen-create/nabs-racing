@@ -76,6 +76,34 @@ function centred(pts) {
   return { mid, size, pts: pts.map((p) => [(p[0] - mid[0]) / size, (p[1] - mid[1]) / size]) };
 }
 
+// Tries every start and both ways round: which turn lays `a` on `b` best.
+function bestFit(a, b) {
+  let best = null;
+  for (const line of [a, [...a].reverse()]) {
+    for (let shift = 0; shift < N; shift++) {
+      let re = 0;
+      let im = 0;
+      for (let i = 0; i < N; i++) {
+        const p = line[i];
+        const q = b[(i + shift) % N];
+        re += p[0] * q[0] + p[1] * q[1];
+        im += p[0] * q[1] - p[1] * q[0];
+      }
+      const fit = Math.hypot(re, im);
+      if (!best || fit > best.fit) best = { fit, re, im, line, shift, reversed: line !== a };
+    }
+  }
+  return best;
+}
+
+// Where on `outline` the lap `lap` begins (a share of the outline's length) and
+// whether it runs the other way. `match` is 1 for the same shape.
+export function fitLap(lap, outline) {
+  const { fit, shift, reversed } = bestFit(centred(resample(lap)).pts, centred(resample(outline)).pts);
+  // Reversed, the lap's first point is the last of the line that was laid.
+  return { match: fit / N, start: ((shift + (reversed ? N - 1 : 0)) % N) / N, reversed };
+}
+
 // How far the points of `a` are from the same stretch of `b`, on average.
 function apart(a, b) {
   let sum = 0;
@@ -96,21 +124,7 @@ function apart(a, b) {
 export function scoreDrawing(drawing, outline) {
   const track = centred(resample(outline));
   const own = centred(resample(drawing));
-  let best = null;
-  for (const line of [own.pts, [...own.pts].reverse()]) {
-    for (let shift = 0; shift < N; shift++) {
-      let re = 0;
-      let im = 0;
-      for (let i = 0; i < N; i++) {
-        const a = line[i];
-        const b = track.pts[(i + shift) % N];
-        re += a[0] * b[0] + a[1] * b[1];
-        im += a[0] * b[1] - a[1] * b[0];
-      }
-      const fit = Math.hypot(re, im);
-      if (!best || fit > best.fit) best = { fit, re, im, line, shift };
-    }
-  }
+  const best = bestFit(own.pts, track.pts);
   const cos = best.fit ? best.re / best.fit : 1;
   const sin = best.fit ? best.im / best.fit : 0;
   const laid = best.line.map(([x, y]) => [x * cos - y * sin, x * sin + y * cos]);
@@ -121,4 +135,29 @@ export function scoreDrawing(drawing, outline) {
     pct: Math.round(100 * Math.exp(-STRICT * off)),
     points: laid.map(([x, y]) => [r(x * track.size + track.mid[0]), r(y * track.size + track.mid[1])]),
   };
+}
+
+// --- the start line --------------------------------------------------------------------
+
+// Where the lap begins and which way it goes: { x, y, dx, dy }, the direction
+// taken over the first stretch. `out` is the side away from the circuit's
+// middle, 1 for the right hand of a driver on the screen, -1 for the left.
+export function startMark(path) {
+  const pts = resample(pathPoints(path));
+  const [x, y] = pts[0];
+  const [ax, ay] = pts[Math.round(N * 0.015)];
+  const len = Math.hypot(ax - x, ay - y) || 1;
+  const [dx, dy] = [(ax - x) / len, (ay - y) / len];
+  const mid = [0, 1].map((i) => pts.reduce((a, p) => a + p[i], 0) / N);
+  return { x, y, dx, dy, out: (x - mid[0]) * -dy + (y - mid[1]) * dx >= 0 ? 1 : -1 };
+}
+
+// The same mark on the square pad (0 to 1000), as if the circuit lay in its
+// middle: enough to know where the lap begins, without its shape.
+const PAD = 1000;
+export function padStart({ box, path }) {
+  const [bx, by, w, h] = box.split(" ").map(Number);
+  const k = (PAD * 0.76) / Math.max(w, h);
+  const s = startMark(path);
+  return { ...s, x: Math.round(PAD / 2 + (s.x - bx - w / 2) * k), y: Math.round(PAD / 2 + (s.y - by - h / 2) * k) };
 }

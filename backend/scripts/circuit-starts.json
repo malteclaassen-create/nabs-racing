@@ -1,0 +1,174 @@
+{
+ "Melbourne": {
+  "at": 0.9922,
+  "reversed": false
+ },
+ "Mugello": {
+  "at": 0,
+  "reversed": false
+ },
+ "Most": {
+  "at": 0.0078,
+  "reversed": false
+ },
+ "Bahrain": {
+  "at": 0.9688,
+  "reversed": false
+ },
+ "Monza": {
+  "at": 0.9453,
+  "reversed": false
+ },
+ "Jeddah": {
+  "at": 0.0313,
+  "reversed": false
+ },
+ "Nurburgring": {
+  "at": 0.9961,
+  "reversed": false
+ },
+ "Spa": {
+  "at": 0.9766,
+  "reversed": false
+ },
+ "Imola": {
+  "at": 0.9961,
+  "reversed": false
+ },
+ "Turkey": {
+  "at": 0.9648,
+  "reversed": false
+ },
+ "COTA": {
+  "at": 0.9414,
+  "reversed": false
+ },
+ "Interlagos": {
+  "at": 0.0078,
+  "reversed": false
+ },
+ "RedBullRing": {
+  "at": 0.0039,
+  "reversed": false
+ },
+ "Baku": {
+  "at": 0.9922,
+  "reversed": false
+ },
+ "Barcelona": {
+  "at": 0.9688,
+  "reversed": false
+ },
+ "Montreal": {
+  "at": 0.043,
+  "reversed": false
+ },
+ "Monaco": {
+  "at": 0.7305,
+  "reversed": false
+ },
+ "MagnyCours": {
+  "at": 0.0039,
+  "reversed": false
+ },
+ "PaulRicard": {
+  "at": 0.006,
+  "reversed": true
+ },
+ "Zandvoort": {
+  "at": 0.0273,
+  "reversed": false
+ },
+ "Hockenheim": {
+  "at": 0,
+  "reversed": false
+ },
+ "Hungaroring": {
+  "at": 0.9336,
+  "reversed": false
+ },
+ "Silverstone": {
+  "at": 0.5391,
+  "reversed": false
+ },
+ "Suzuka": {
+  "at": 0.957,
+  "reversed": false
+ },
+ "Sepang": {
+  "at": 0.9453,
+  "reversed": false
+ },
+ "Singapore": {
+  "at": 0.0273,
+  "reversed": true
+ },
+ "Shanghai": {
+  "at": 0.9297,
+  "reversed": false
+ },
+ "Miami": {
+  "at": 0.9961,
+  "reversed": false
+ },
+ "LasVegas": {
+  "at": 0.9844,
+  "reversed": false
+ },
+ "WatkinsGlen": {
+  "at": 0,
+  "reversed": false
+ },
+ "Mexico": {
+  "at": 0.9844,
+  "reversed": false
+ },
+ "Losail": {
+  "at": 0.9492,
+  "reversed": false
+ },
+ "YasMarina": {
+  "at": 0,
+  "reversed": false
+ },
+ "Portimao": {
+  "at": 0,
+  "reversed": false
+ },
+ "Madrid": {
+  "at": 0.9883,
+  "reversed": false
+ },
+ "Fuji": {
+  "at": 0.9102,
+  "reversed": false
+ },
+ "RoadAmerica": {
+  "at": 0.6367,
+  "reversed": false
+ },
+ "Zolder": {
+  "at": 0.4531,
+  "reversed": false
+ },
+ "Bathurst": {
+  "at": 0.0156,
+  "reversed": false
+ },
+ "LeMans": {
+  "at": 0.0938,
+  "reversed": false
+ },
+ "Daytona": {
+  "at": 0.9219,
+  "reversed": false
+ },
+ "Poznan": {
+  "at": 0.8242,
+  "reversed": false
+ },
+ "Talladega": {
+  "at": 0.1875,
+  "reversed": false
+ }
+}
