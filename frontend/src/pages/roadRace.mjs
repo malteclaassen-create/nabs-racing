@@ -43,13 +43,16 @@ export function raceAt(cars, t) {
   return cars.map((car, i) => {
     const from = 0.04 + dice(i, 1) * 0.4;
     const to = from + 0.3 + dice(i, 2) * 0.22;
-    const wobble = Math.sin(t * Math.PI) * Math.sin(t * (9 + dice(i, 3) * 8) + i) * 0.5;
     const quit = car.out ? 0.3 + dice(i, 4) * 0.45 : 2;
-    const place = i + 1 + (car.end - i - 1) * part(t, from, to) + wobble;
-    // The field is bunched up at the start and strung out later.
-    const go = (at) => LAPS * at * (0.985 + 0.015 * part(at, 0, 0.2)) - (place - 1) * GAP * (0.45 + 0.55 * part(at, 0, 0.35));
     const stopped = t >= quit;
-    return { place: stopped ? 100 + car.end : place, lap: go(Math.min(t, quit)), stopped };
+    // One that will not finish keeps its place until it stops, and from then on
+    // its clock stands still: it must not slide back to where it is classified.
+    const at = Math.min(t, quit);
+    const wobble = Math.sin(at * Math.PI) * Math.sin(at * (9 + dice(i, 3) * 8) + i) * 0.5;
+    const place = i + 1 + (car.out ? 0 : (car.end - i - 1) * part(at, from, to)) + wobble;
+    // The field is bunched up at the start and strung out later.
+    const lap = LAPS * at * (0.985 + 0.015 * part(at, 0, 0.2)) - (place - 1) * GAP * (0.45 + 0.55 * part(at, 0, 0.35));
+    return { place: stopped ? 100 + car.end : place, lap, stopped };
   });
 }
 

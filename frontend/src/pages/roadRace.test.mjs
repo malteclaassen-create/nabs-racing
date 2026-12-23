@@ -18,14 +18,21 @@ test("a race starts in grid order and ends as it was worked out", () => {
 });
 
 test("nobody drives backwards, and a car that is out stays where it stopped", () => {
-  let before = raceAt(cars, 0.05);
-  for (let t = 0.055; t <= 1; t += 0.005) {
-    const now = raceAt(cars, t);
-    now.forEach((c, i) => assert.ok(c.lap >= before[i].lap - 1e-9 || c.stopped, `car ${i} at ${t}`));
-    before = now;
+  // Full fields in many orders, the last four of each out.
+  for (let k = 1; k <= 60; k++) {
+    const order = Array.from({ length: 22 }, (_, i) => i + 1).sort((a, b) => Math.sin(a * k * 7.3) - Math.sin(b * k * 7.3));
+    const field = order.map((end) => ({ end, out: end > 18 }));
+    let before = raceAt(field, 0);
+    for (let t = 0.005; t <= 1; t += 0.005) {
+      const now = raceAt(field, t);
+      now.forEach((c, i) => {
+        assert.ok(c.lap >= before[i].lap - 1e-9, `race ${k}, car ${i} at ${t}`);
+        if (before[i].stopped) assert.equal(c.lap, before[i].lap);
+      });
+      before = now;
+    }
+    assert.deepEqual(before.map((c) => c.stopped), field.map((c) => c.out));
   }
-  assert.equal(raceAt(cars, 0.9)[3].lap, raceAt(cars, 0.9)[3].lap);
-  assert.ok(raceAt(cars, 1)[3].stopped);
 });
 
 test("your car is always in the part of the order on show", () => {
