@@ -3519,7 +3519,9 @@ html.winter:not(.dark) .nav-frost::after {
    mouse is on the card, or all the time where there is no mouse. */
 .cv-dive { transform: translate(48px, 43px); }
 .cv-nod { --cv: cv-nod 4.8s ease-in-out infinite; }
-.cv-helmet { --cv: cv-helmet 4.8s linear infinite; }
+.cv-helmet-1 { --cv: cv-helmet-1 4.8s linear infinite; }
+.cv-helmet-2 { --cv: cv-helmet-2 4.8s linear infinite; }
+.cv-helmet-3 { --cv: cv-helmet-3 4.8s linear infinite; }
 .cv-lap { --cv: cv-lap 3.8s linear infinite; }
 .cv-pen { --cv: cv-pen 4.4s linear infinite; stroke-dasharray: 100 100; }
 .cv-press { --cv: cv-press 5s linear infinite; }
@@ -3550,13 +3552,9 @@ html.winter:not(.dark) .nav-frost::after {
   82%, 93% { transform: none; }
   100% { transform: none; }
 }
-@keyframes cv-helmet {
-  0%, 24% { fill: #ec5f98; }
-  26%, 49% { fill: #d92b36; }
-  51%, 74% { fill: #2f6fdb; }
-  76%, 96% { fill: #ef8a26; }
-  100% { fill: #ec5f98; }
-}
+@keyframes cv-helmet-1 { 0%, 24% { opacity: 0; } 26%, 51% { opacity: 1; } 52%, 100% { opacity: 0; } }
+@keyframes cv-helmet-2 { 0%, 49% { opacity: 0; } 51%, 76% { opacity: 1; } 77%, 100% { opacity: 0; } }
+@keyframes cv-helmet-3 { 0%, 74% { opacity: 0; } 76%, 96% { opacity: 1; } 100% { opacity: 0; } }
 /* The white piece goes round the lap, from where it stands. */
 @keyframes cv-lap { to { stroke-dashoffset: -100; } }
 @keyframes cv-pen {

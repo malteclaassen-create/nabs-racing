@@ -1,7 +1,7 @@
 import { CIRCUITS } from "../data/circuits.js";
 
 // ---------------------------------------------------------------------------
-// The pictures on the cards of /games, drawn here so there is nothing to load.
+// The pictures on the cards of /games, drawn here but for the helmet.
 // They never change and say nothing about today's answers: always Suzuka on
 // Guess the Track and always Interlagos on Draw the Track.
 //
@@ -24,7 +24,8 @@ function Frame({ children, back = NIGHT }) {
   );
 }
 
-// A helmet with its visor shut, and nobody's name on it.
+// A helmet with its visor shut, and nobody's name on it: the shop's picture
+// (public/shop/helmet.webp) without the writing, painted in four colours.
 function DriverCover() {
   return (
     <Frame>
@@ -32,15 +33,22 @@ function DriverCover() {
         <path d="M0,0 H70 L20,180 H0 Z" />
         <path d="M250,0 H320 V180 H200 Z" />
       </g>
-      <g transform="translate(160 92)">
-        <path d="M-58,62 Q-62,78 -84,92 H84 Q62,78 58,62 Z" fill="#1d2a45" />
+      <ellipse cx="156" cy="167" rx="66" ry="6" fill="#050a14" opacity="0.7" />
+      <g transform="translate(160 90)">
         <g className="cv cv-nod">
-          <path d="M-60,14 C-62,-40 -34,-68 4,-68 C44,-68 66,-38 64,6 L60,44 C58,58 48,64 34,64 H-34 C-50,64 -58,54 -59,40 Z" fill={CAR} className="cv cv-helmet" />
-          <path d="M-52,-26 C-40,-54 -20,-68 4,-68 C30,-68 48,-56 57,-32 C24,-44 -18,-42 -52,-26 Z" fill="#f4f6fa" />
-          <path d="M-48,-12 C-18,-26 34,-28 63,-14 L61,20 C36,30 -10,30 -44,20 Z" fill="#0b0f18" />
-          <path d="M-40,-8 C-16,-18 10,-21 30,-20 L14,-4 C-6,-5 -24,-2 -41,3 Z" fill="#ffffff" opacity="0.12" />
-          <path d="M-30,42 H26" stroke="#0b0f18" strokeWidth="5" strokeLinecap="round" opacity="0.55" />
-          <text x="8" y="17" textAnchor="middle" fontSize="38" fontWeight="800" fill={PINK} className="font-display">
+          {["pink", "red", "blue", "orange"].map((colour, i) => (
+            <image
+              key={colour}
+              href={`/games/helmet-${colour}.webp`}
+              x="-79"
+              y="-78"
+              width="158"
+              height="156"
+              opacity={i ? 0 : 1}
+              className={i ? `cv cv-helmet-${i}` : undefined}
+            />
+          ))}
+          <text x="-26" y="15" textAnchor="middle" fontSize="42" fontWeight="800" fill="#ffffff" className="font-display">
             ?
           </text>
         </g>
