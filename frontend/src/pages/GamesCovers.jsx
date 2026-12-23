@@ -217,4 +217,36 @@ function ChessCover() {
   );
 }
 
-export const COVERS = { chess: ChessCover, driver: DriverCover, track: TrackCover, lights: LightsCover, draw: DrawCover, billion: BillionCover };
+// Kart, junior car, Formula 1: three steps, and the car goes up them.
+function RoadCover() {
+  return (
+    <Frame>
+      <path d="M210,0 H320 V120 Z" fill="#16213a" />
+      {[[18, 132, "KART"], [114, 104, "F2"], [210, 76, "F1"]].map(([x, y, label], i) => (
+        <g key={label}>
+          <rect x={x} y={y} width="92" height={180 - y} fill={i === 2 ? CAR : ["#23304f", "#34456e"][i]} />
+          <text x={x + 46} y={y + 32} textAnchor="middle" fontSize="20" fontWeight="800" fill="#ffffff">{label}</text>
+        </g>
+      ))}
+      <g transform="translate(286 22)">
+        <rect x="-1.5" y="0" width="3" height="54" fill="#cfd8ea" />
+        {[0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((q) => <rect key={`${r}${q}`} x={-1.5 - 7 * (q + 1)} y={r * 7} width="7" height="7" fill={(r + q) % 2 ? "#0b0f18" : "#ffffff"} />))}
+      </g>
+      <g className="cv cv-climb">
+        <g transform="scale(0.72)">
+          <path d="M-51,-19 h5 v20 h-5 Z M-54,-21 h17 v4 h-17 Z M38,9 h17 v3 h-17 Z M-26,9 h52 v3 h-52 Z" fill="#6b7688" />
+          <path d="M-46,0 Q-28,-16 -9,-18 L-4,-18 L-1,-8 L13,-7 Q36,-3 53,6 L50,9 L-44,9 Z" fill="#ffffff" />
+          <circle cx="5" cy="-10" r="5.5" fill="#ffd24a" />
+          {[-32, 31].map((x) => (
+            <g key={x}>
+              <circle cx={x} cy="6" r="10.5" fill="#05080f" stroke="#6b7688" strokeWidth="1.5" />
+              <circle cx={x} cy="6" r="4.6" fill="#6b7688" />
+            </g>
+          ))}
+        </g>
+      </g>
+    </Frame>
+  );
+}
+
+export const COVERS = { road: RoadCover, chess: ChessCover, driver: DriverCover, track: TrackCover, lights: LightsCover, draw: DrawCover, billion: BillionCover };

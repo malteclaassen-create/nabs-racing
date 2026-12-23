@@ -223,6 +223,8 @@ export async function deleteMemberAccount(prisma, discordId) {
   try {
     await prisma.$executeRawUnsafe(`DELETE FROM "GamePlay" WHERE "discordId" = ?`, discordId);
     await prisma.$executeRawUnsafe(`DELETE FROM "GameEndless" WHERE "discordId" = ?`, discordId);
+    await prisma.$executeRawUnsafe(`DELETE FROM "GameRoad" WHERE "discordId" = ?`, discordId);
+    await prisma.$executeRawUnsafe(`DELETE FROM "GameRoadResult" WHERE "discordId" = ?`, discordId);
     await forgetChessMember(prisma, discordId);
   } catch {
     /* no games table on this database */

@@ -11,6 +11,7 @@
 import { ensureGameTables } from "../services/gamesService.js";
 import { ensureChessTable } from "../services/chessService.js";
 import { ensureEndlessTable } from "../services/endlessService.js";
+import { ensureRoadTables } from "../services/roadService.js";
 import { getActiveSeries } from "./series.js";
 import { adoptBareIngestKey } from "./telemetryKeys.js";
 import { adoptRootLaps } from "./telemetryLaps.js";
@@ -993,6 +994,7 @@ export async function ensureAppSchema(prisma) {
   // Chess between members (services/chessService.js, migration chess).
   await ensureChessTable(prisma);
   await ensureEndlessTable(prisma);
+  await ensureRoadTables(prisma);
 
   await migrateLiveLinksToSeries(prisma);
   await resetReferralsOnce(prisma);

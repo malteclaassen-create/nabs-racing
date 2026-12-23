@@ -12,6 +12,7 @@ import { COVERS } from "./GamesCovers.jsx";
 import BillionGame from "./GamesBillion.jsx";
 import ChessGame from "./GamesChess.jsx";
 import EndlessGame from "./GamesEndless.jsx";
+import RoadGame from "./GamesRoad.jsx";
 import GamesTabs from "./GamesTabs.jsx";
 import { GuessGame, SignIn } from "./GamesGuess.jsx";
 import { timeLeft, withDeadline } from "./gamesPage.mjs";
@@ -21,7 +22,8 @@ import { timeLeft, withDeadline } from "./gamesPage.mjs";
 // (GamesBillion.jsx) a day, and chess (GamesChess.jsx), the same
 // for everybody, and a table for the week. The page itself is one card per
 // game, /games?play=lights is the game and
-// &view=endless its endless mode (GamesEndless.jsx).
+// &view=endless its endless mode (GamesEndless.jsx). Road to F1 (GamesRoad.jsx)
+// is a career to play whenever, not a daily game.
 //
 // The answer is not in this page. A guess goes to the server and the
 // comparison comes back (backend services/gamesService.js), so the state shown
@@ -78,7 +80,8 @@ export default function Games() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const board = useApi(useCallback(() => api.gamesLeaderboard(), [who]));
   const [params] = useSearchParams();
-  const game = Object.hasOwn(GAMES, params.get("play") || "") ? params.get("play") : null;
+  const wanted = params.get("play") || "";
+  const game = wanted === "road" || Object.hasOwn(GAMES, wanted) ? wanted : null;
   const endless = !!game && params.get("view") === "endless";
   const from = useRef(game);
   useEffect(() => {
@@ -113,25 +116,30 @@ export default function Games() {
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             All games
           </Link>
-          {data && <NextPuzzle at={data.nextAt} onDue={today.reload} small />}
+          {data && game !== "road" && <NextPuzzle at={data.nextAt} onDue={today.reload} small />}
         </div>
       ) : (
         <PageHeader
           eyebrow="Daily games"
           title="Games"
-          subtitle="Six games, new every day and the same for everybody. Each one is worth up to 10 points, and in endless mode you can play on for as long as you like."
+          subtitle="Six games, new every day and the same for everybody, each worth up to 10 points. And a whole career to play whenever you like."
           right={data && <NextPuzzle at={data.nextAt} onDue={today.reload} />}
         />
       )}
-      {today.error && !data ? (
+      {game === "road" ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <RoadGame key={who} canPlay={isLoggedIn} />
+        </div>
+      ) : today.error && !data ? (
         <ErrorBox message={today.error} onRetry={today.reload} />
       ) : !game ? (
-        // The table goes below the six cards, over the whole width.
+        // The career and the table go below the six cards, over the whole width.
         <div className="cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Object.keys(GAMES).map((key, i) => (
             <CoverCard key={key} game={key} state={stateOf(key)} waiting={key === "chess" ? data?.chessWaiting : 0} i={i} />
           ))}
-          <Leaderboard board={board} i={Object.keys(GAMES).length} />
+          <RoadCard i={Object.keys(GAMES).length} />
+          <Leaderboard board={board} i={Object.keys(GAMES).length + 1} />
         </div>
       ) : endless && data ? (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -188,6 +196,30 @@ function CoverCard({ game, state, waiting, i }) {
             state && (begun ? "Started, not finished yet" : "Not played today")
           )}
         </div>
+      </div>
+    </Link>
+  );
+}
+
+function RoadCard({ i }) {
+  const Cover = COVERS.road;
+  return (
+    <Link
+      to="/games?play=road"
+      className="cover-card card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-brand/50 sm:col-span-2 sm:flex-row lg:col-span-3"
+      style={{ "--i": i }}
+    >
+      <div className="relative aspect-[16/9] overflow-hidden bg-surface2 sm:w-1/2 sm:shrink-0 lg:w-[calc((100%-2rem)/3)]">
+        <div className="h-full w-full transition duration-300 group-hover:scale-[1.03]">
+          <Cover />
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col justify-center p-4 sm:p-6">
+        <h2 className="font-display text-lg font-extrabold leading-tight tracking-tight text-dark sm:text-xl">Road to F1</h2>
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-light">
+          A whole career, from your first kart to Formula 1. Pick your teams, make the hard decisions and try to beat seven world titles.
+        </p>
+        <p className="mt-3 text-xs font-semibold text-medium">Play as many careers as you like</p>
       </div>
     </Link>
   );

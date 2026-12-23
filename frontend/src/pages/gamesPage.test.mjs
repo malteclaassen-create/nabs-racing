@@ -60,3 +60,10 @@ test("the road on the empty pad stops at the frame", () => {
   assert.deepEqual(roadInFrame({ x: 850, y: 300, dx: 1, dy: 0 }, frame), [60, 50]);
   assert.deepEqual(roadInFrame({ x: 500, y: 120, dx: 0, dy: 1 }, frame), [20, 170]);
 });
+
+test("a finished career reads well on Discord", async () => {
+  const { roadText, ordinal } = await import("./gamesPage.mjs");
+  const text = roadText({ career: { me: { name: "Test", number: 7 }, end: { rank: "Race winner", score: 120, totals: { titles: 0, wins: 1, podiums: 4, races: 96 } } }, url: "u" });
+  assert.equal(text, "NABS Road to F1: Test #7, Race winner\n0 titles, 1 win, 4 podiums in 96 races. Score 120\nu");
+  assert.deepEqual([1, 2, 3, 12, 22].map(ordinal), ["1st", "2nd", "3rd", "12th", "22nd"]);
+});

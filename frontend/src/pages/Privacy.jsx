@@ -246,7 +246,9 @@ export default function Privacy() {
             your guesses, quiz answers, reaction times and track drawing for each day you play. The leaderboard shows
             your name, picture, points, your best time, percentage and quiz score of the day, and how many days in
             a row you have played. Your drawing is only shown to you. Endless
-            mode keeps the round you are in and your best, which is shown with your name. Deleted with your account.
+            mode keeps the round you are in and your best, which is shown with your name. Road to F1
+            keeps your career and the driver you made up; the list of best careers shows your name, titles and wins.
+            Deleted with your account.
           </Item>
           <Item term="Chess:">
             your moves in the daily puzzle, and your challenges and games against other members. Everybody can see

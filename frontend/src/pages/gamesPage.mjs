@@ -87,3 +87,16 @@ export function roadInFrame({ x, y, dx, dy }, [fx, fy, w, h]) {
     Math.min(sx > 0 ? (fx + w - x) / sx : sx < 0 ? (fx - x) / sx : Infinity, sy > 0 ? (fy + h - y) / sy : sy < 0 ? (fy - y) / sy : Infinity);
   return [Math.max(0, Math.min(60, room(-dx, -dy))), Math.max(0, Math.min(170, room(dx, dy)))].map(Math.round);
 }
+
+// --- Road to F1
+
+export const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"}`;
+
+export const trendOf = (t) => (t >= 2 ? "Improving fast" : t === 1 ? "Improving" : t === 0 ? "Stable" : t === -1 ? "Getting slower" : "Falling back fast");
+
+// A finished career as a Discord message.
+export function roadText({ career: { me, end }, url }) {
+  const { titles, wins, podiums, races } = end.totals;
+  const some = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  return [`NABS Road to F1: ${me.name} #${me.number}, ${end.rank}`, `${some(titles, "title")}, ${some(wins, "win")}, ${some(podiums, "podium")} in ${some(races, "race")}. Score ${end.score}`, url].join("\n");
+}

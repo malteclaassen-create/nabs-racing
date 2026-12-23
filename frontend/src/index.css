@@ -3538,6 +3538,7 @@ html.winter:not(.dark) .nav-frost::after {
 .cv-light-4 { --cv: cv-light-4 5s linear infinite; }
 .cv-light-5 { --cv: cv-light-5 5s linear infinite; }
 .cv-knight { --cv: cv-knight 4.2s ease-in-out infinite; }
+.cv-climb { transform: translate(64px, 120px); --cv: cv-climb 5s ease-in-out infinite; }
 .cv-mate { --cv: cv-mate 4.2s linear infinite; }
 .cv-dive { --cv: cv-dive 4.6s linear infinite; }
 .cv-splash { --cv: cv-splash 4.6s linear infinite; }
@@ -3595,6 +3596,16 @@ html.winter:not(.dark) .nav-frost::after {
   0%, 26% { transform: translate(158px, 78px) scale(0.3); opacity: 0; }
   28% { opacity: 1; }
   40%, 100% { transform: translate(158px, 72px) scale(1.7); opacity: 0; }
+}
+@keyframes cv-climb {
+  0%, 12% { transform: translate(64px, 120px); }
+  22% { transform: translate(105px, 62px) rotate(-14deg); }
+  32%, 44% { transform: translate(160px, 92px); }
+  54% { transform: translate(201px, 34px) rotate(-14deg); }
+  64%, 92% { transform: translate(256px, 64px); opacity: 1; }
+  96% { transform: translate(256px, 64px); opacity: 0; }
+  97% { transform: translate(64px, 120px); opacity: 0; }
+  100% { transform: translate(64px, 120px); opacity: 1; }
 }
 @keyframes cv-knight { 0%, 18% { transform: none; } 34%, 90% { transform: translate(-90px, -45px); } 100% { transform: none; } }
 @keyframes cv-mate { 0%, 33% { opacity: 0; } 38%, 88% { opacity: 0.75; } 92%, 100% { opacity: 0; } }

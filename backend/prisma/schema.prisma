@@ -1170,6 +1170,24 @@ model GameEndless {
   @@id([discordId, game])
 }
 
+// Road to F1 (services/roadService.js): the career a member is in, and the ones
+// they finished. Raw-SQL managed; these models only mirror it.
+model GameRoad {
+  discordId String @id
+  n         Int
+  state     String
+}
+
+model GameRoadResult {
+  discordId String
+  seed      Int
+  score     Int
+  summary   String
+  endedAt   String
+
+  @@id([discordId, seed])
+}
+
 model GamePlay {
   discordId  String
   game       String

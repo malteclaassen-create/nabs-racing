@@ -9,6 +9,7 @@ import {
   getChessLobby, getChessGame, getChessOpponents, challenge, acceptChallenge, declineChallenge, makeMove, resign, draw, chessWaitingFor,
 } from "../services/chessService.js";
 
+import { getRoad, beginRoad, chooseRoad } from "../services/roadService.js";
 import { isEndless, getEndless, nextEndless, playEndless } from "../services/endlessService.js";
 
 const router = Router();
@@ -109,6 +110,15 @@ router.get("/endless/:game", optionalUser, look((id, req) => getEndless(prisma, 
 router.post("/endless/:game/next", requireUser, play((id, req) => nextEndless(prisma, id, endlessOf(req))));
 // POST .../play { n, id | move | points | ms | giveUp } -> the round after it
 router.post("/endless/:game/play", requireUser, play((id, req) => playEndless(prisma, id, endlessOf(req), req.body || {})));
+
+// --- Road to F1: a career, one choice at a time
+
+// GET /api/games/road -> { n, career, top, best }
+router.get("/road", optionalUser, look((id) => getRoad(prisma, id)));
+// POST /api/games/road/begin { n, name, number, country, style }
+router.post("/road/begin", requireUser, play((id, req) => beginRoad(prisma, id, req.body || {})));
+// POST /api/games/road/choose { n, option } -> the career after it
+router.post("/road/choose", requireUser, play((id, req) => chooseRoad(prisma, id, req.body || {})));
 
 // POST /api/games/:game/guess { day, id } -> that puzzle after the guess
 router.post("/:game/guess", requireUser, play((id, req) => {
