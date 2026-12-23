@@ -67,7 +67,7 @@ export function LightsGame({ state, day, canPlay, onState }) {
   const [last, setLast] = useState(null); // { ms } of the start just made
   const [error, setError] = useState(null);
   const [unsent, setUnsent] = useState(null);
-  const live = useRef({ phase: "idle", timers: [], outAt: null });
+  const live = useRef({ phase: "idle", timers: [], outAt: null, lit: 0, restAt: 0 });
   const pad = useRef(null);
 
   const go = (p) => {
@@ -93,6 +93,8 @@ export function LightsGame({ state, day, canPlay, onState }) {
       setUnsent({ ms });
       setError(e.message);
     }
+    // A double click must not run straight into the next start.
+    live.current.restAt = performance.now() + 900;
     go("idle");
   };
 
@@ -110,10 +112,14 @@ export function LightsGame({ state, day, canPlay, onState }) {
     }
     if (!pad.current) return; // left the page meanwhile
     live.current.outAt = null;
+    live.current.lit = 0;
     setOn(0);
     go("lit");
     const at = (ms, fn) => live.current.timers.push(setTimeout(fn, ms));
-    for (let i = 1; i <= 5; i++) at(i * 1000, () => setOn(i));
+    for (let i = 1; i <= 5; i++) at(i * 1000, () => {
+      live.current.lit = i;
+      setOn(i);
+    });
     at(5000 + run.hold, () =>
       // Drawn in one frame, and the clock starts with the next one: that is
       // when the lights are really out on the screen.
@@ -131,9 +137,12 @@ export function LightsGame({ state, day, canPlay, onState }) {
   };
 
   const press = (stamp) => {
-    const { phase: p, outAt } = live.current;
-    if (p === "idle" && canPlay && !state.done && !unsent) start();
-    else if (p === "lit" || (p === "go" && outAt === null)) {
+    const { phase: p, outAt, lit, restAt } = live.current;
+    if (p === "idle") {
+      if (canPlay && !state.done && !unsent && performance.now() >= restAt) start();
+    } else if (p === "lit" && lit === 0) {
+      // Nothing is on yet: the second half of a double click, not a jump.
+    } else if (p === "lit" || (p === "go" && outAt === null)) {
       clearTimers();
       setOn(0);
       send(null);
