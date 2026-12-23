@@ -1172,3 +1172,27 @@ model GamePlay {
 
   @@id([discordId, game, day])
 }
+
+// A chess challenge and the game it becomes (services/chessService.js).
+// Raw-SQL managed; this model only mirrors it. Times are epoch milliseconds.
+model ChessGame {
+  id        String  @id
+  byId      String
+  toId      String?
+  whiteId   String?
+  blackId   String?
+  clock     String
+  status    String
+  moves     String  @default("[]")
+  whiteMs   Int     @default(0)
+  blackMs   Int     @default(0)
+  turnAt    BigInt  @default(0)
+  drawBy    String?
+  result    String?
+  reason    String?
+  version   Int     @default(1)
+  createdAt BigInt
+  updatedAt BigInt
+
+  @@index([status])
+}

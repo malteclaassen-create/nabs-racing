@@ -3537,6 +3537,8 @@ html.winter:not(.dark) .nav-frost::after {
 .cv-light-3 { --cv: cv-light-3 5s linear infinite; }
 .cv-light-4 { --cv: cv-light-4 5s linear infinite; }
 .cv-light-5 { --cv: cv-light-5 5s linear infinite; }
+.cv-knight { --cv: cv-knight 4.2s ease-in-out infinite; }
+.cv-mate { --cv: cv-mate 4.2s linear infinite; }
 .cv-dive { --cv: cv-dive 4.6s linear infinite; }
 .cv-splash { --cv: cv-splash 4.6s linear infinite; }
 .cv-bubbles { --cv: cv-bubbles 4.6s linear infinite; }
@@ -3594,5 +3596,12 @@ html.winter:not(.dark) .nav-frost::after {
   28% { opacity: 1; }
   40%, 100% { transform: translate(158px, 72px) scale(1.7); opacity: 0; }
 }
+@keyframes cv-knight { 0%, 18% { transform: none; } 34%, 90% { transform: translate(-90px, -45px); } 100% { transform: none; } }
+@keyframes cv-mate { 0%, 33% { opacity: 0; } 38%, 88% { opacity: 0.75; } 92%, 100% { opacity: 0; } }
+/* A piece that was moved slides to its square (components/ChessBoard.jsx). */
+@media (prefers-reduced-motion: no-preference) {
+  .chess-slide { animation: chess-slide 0.2s ease-out; z-index: 5; }
+}
+@keyframes chess-slide { from { transform: translate(var(--dx), var(--dy)); } }
 @keyframes cv-bubbles { 0%, 32% { opacity: 0; } 40%, 90% { opacity: 0.8; } 95%, 100% { opacity: 0; } }
 @keyframes cv-line { 0%, 62% { opacity: 0.55; stroke-width: 2.5; } 68%, 90% { opacity: 1; stroke-width: 4; } 100% { opacity: 0.55; stroke-width: 2.5; } }

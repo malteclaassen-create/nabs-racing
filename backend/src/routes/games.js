@@ -4,14 +4,19 @@ import { Router } from "express";
 import prisma from "../lib/prisma.js";
 import { optionalUser, requireUser } from "../middleware/auth.js";
 import { isPuzzle } from "../lib/games.js";
-import { getToday, makeGuess, startLights, finishLights, handInDrawing, nextBillion, answerBillion, getLeaderboard } from "../services/gamesService.js";
+import { getToday, makeGuess, startLights, finishLights, handInDrawing, nextBillion, answerBillion, playChessPuzzle, getLeaderboard } from "../services/gamesService.js";
+import {
+  getChessLobby, getChessGame, getChessOpponents, challenge, acceptChallenge, declineChallenge, makeMove, resign, draw, chessWaitingFor,
+} from "../services/chessService.js";
 
 const router = Router();
 
 // GET /api/games/today -> all the games as they stand for this member
 router.get("/today", optionalUser, async (req, res, next) => {
   try {
-    res.json(await getToday(prisma, req.user?.discordId || null));
+    const who = req.user?.discordId || null;
+    const [today, chessWaiting] = await Promise.all([getToday(prisma, who), chessWaitingFor(prisma, who)]);
+    res.json({ ...today, chessWaiting });
   } catch (e) {
     next(e);
   }
@@ -52,6 +57,42 @@ router.post("/billion/next", requireUser, play((id, req) => nextBillion(prisma, 
 
 // POST /api/games/billion/answer { day, id } -> the game; id null = no answer
 router.post("/billion/answer", requireUser, play((id, req) => answerBillion(prisma, id, req.body?.day, req.body?.id ?? null)));
+
+// --- chess: the puzzle of the day, and games between members
+
+// POST /api/games/chess/puzzle { day, move } -> the puzzle after the move
+router.post("/chess/puzzle", requireUser, play((id, req) => playChessPuzzle(prisma, id, req.body?.day, req.body?.move)));
+
+const look = (read) => async (req, res, next) => {
+  try {
+    const out = await read(req.user?.discordId || null, req);
+    if (!res.destroyed) res.json(out);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    next(e);
+  }
+};
+
+// GET /api/games/chess -> challenges, games and the table of wins
+router.get("/chess", optionalUser, look((id) => getChessLobby(prisma, id)));
+
+// GET /api/games/chess/opponents -> who can be challenged by name
+router.get("/chess/opponents", requireUser, look((id) => getChessOpponents(prisma, id)));
+
+// GET /api/games/chess/match/:id?v=3 -> the game; with the version the page
+// already has, the answer waits for the next one
+router.get("/chess/match/:id", optionalUser, (req, res, next) =>
+  look((id) => getChessGame(prisma, id, req.params.id, req.query.v, (stop) => res.once("close", stop)))(req, res, next));
+
+// POST /api/games/chess/challenge { to: driver id or null for anyone, clock }
+router.post("/chess/challenge", requireUser, play((id, req) => challenge(prisma, id, req.body || {})));
+router.post("/chess/match/:id/accept", requireUser, play((id, req) => acceptChallenge(prisma, id, req.params.id)));
+router.post("/chess/match/:id/decline", requireUser, play((id, req) => declineChallenge(prisma, id, req.params.id)));
+// { move: "e2e4", n: how many moves the page had seen }
+router.post("/chess/match/:id/move", requireUser, play((id, req) => makeMove(prisma, id, req.params.id, req.body?.move, req.body?.n)));
+router.post("/chess/match/:id/resign", requireUser, play((id, req) => resign(prisma, id, req.params.id)));
+// { take: false } turns an offered draw down
+router.post("/chess/match/:id/draw", requireUser, play((id, req) => draw(prisma, id, req.params.id, req.body?.take !== false)));
 
 // POST /api/games/:game/guess { day, id } -> that puzzle after the guess
 router.post("/:game/guess", requireUser, play((id, req) => {

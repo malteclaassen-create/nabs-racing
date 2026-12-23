@@ -413,7 +413,8 @@ function request(path, opts = {}) {
     const ut = localStorage.getItem(USER_TOKEN_KEY);
     if (ut) headers["Authorization"] = `Bearer ${ut}`;
   }
-  const key = method === "GET" ? cacheKey(path, headers.Authorization) : null;
+  // `fresh`: something that changes by the second is not worth remembering.
+  const key = method === "GET" && !opts.fresh ? cacheKey(path, headers.Authorization) : null;
   if (PEEKING) {
     // A promise that never settles: whatever the read function chains onto it
     // simply never runs, and only a bare call keeps the `cached` field.
@@ -435,12 +436,13 @@ function request(path, opts = {}) {
   });
 }
 
-async function send(path, { method = "GET", body, auth = false, userAuth = false, form = false } = {}, headers) {
+async function send(path, { method = "GET", body, auth = false, userAuth = false, form = false, signal } = {}, headers) {
   let res;
   try {
     res = await fetch(`${BASE}/api${path}`, {
       method,
       headers,
+      signal,
       body: form ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -1140,6 +1142,17 @@ export const api = {
   drawHandIn: (day, points) => request("/games/draw/hand-in", { method: "POST", body: { day, points }, userAuth: true }),
   billionNext: (day) => request("/games/billion/next", { method: "POST", body: { day }, userAuth: true }),
   billionAnswer: (day, id) => request("/games/billion/answer", { method: "POST", body: { day, id }, userAuth: true }),
+  chessPuzzleMove: (day, move) => request("/games/chess/puzzle", { method: "POST", body: { day, move }, userAuth: true }),
+  chessLobby: () => request("/games/chess", { userAuth: true }),
+  chessOpponents: () => request("/games/chess/opponents", { userAuth: true }),
+  chessChallenge: (to, clock) => request("/games/chess/challenge", { method: "POST", body: { to, clock }, userAuth: true }),
+  // With the version `v` the answer waits until there is a newer one.
+  chessMatch: (id, v = null, signal) => request(`/games/chess/match/${encodeURIComponent(id)}${v ? `?v=${v}` : ""}`, { userAuth: true, fresh: true, signal }),
+  chessAccept: (id) => request(`/games/chess/match/${id}/accept`, { method: "POST", userAuth: true }),
+  chessDecline: (id) => request(`/games/chess/match/${id}/decline`, { method: "POST", userAuth: true }),
+  chessMove: (id, move, n) => request(`/games/chess/match/${id}/move`, { method: "POST", body: { move, n }, userAuth: true }),
+  chessResign: (id) => request(`/games/chess/match/${id}/resign`, { method: "POST", userAuth: true }),
+  chessDraw: (id, take) => request(`/games/chess/match/${id}/draw`, { method: "POST", body: { take }, userAuth: true }),
   gameGuess: (game, day, id) => request(`/games/${game}/guess`, { method: "POST", body: { day, id }, userAuth: true }),
   newsArticle: (slug) => request(`/news/article/${encodeURIComponent(slug)}`),
   newsDeskAccess: () => request("/news/desk/access", { auth: true }),

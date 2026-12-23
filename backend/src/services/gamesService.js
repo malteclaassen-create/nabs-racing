@@ -32,6 +32,7 @@ import {
 import {
   QUESTIONS, ANSWER_MS, LATE_MS, WRONG_MAX, rarityOf, tierName, billionPoints, buildQuestions, drawQuestions,
 } from "../lib/billion.js";
+import { puzzleAfter, legalInPuzzle } from "../lib/chess.js";
 import { getPrivateSeasonIds } from "./seasonService.js";
 import { getCardRatings } from "./cardRatingService.js";
 import { withClassifiedPositions } from "./penalisedResults.js";
@@ -50,6 +51,11 @@ import { getBannedSet } from "../lib/members.js";
 // line and runs the racing direction.
 const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
 
+// The chess puzzles (scripts/build-chess-puzzles.mjs), from Lichess.
+const CHESS = JSON.parse(readFileSync(new URL("../data/chessPuzzles.json", import.meta.url), "utf8"));
+const CHESS_BY_ID = new Map(CHESS.map((p) => [p.id, p]));
+const CHESS_POOL = { pool: CHESS, find: (id) => CHESS_BY_ID.get(id) };
+
 // A driver can be guessed from 5 starts on. To be the answer they need 15, a
 // flag and a rating, and a race within the last year or so.
 const GUESS_STARTS = 5;
@@ -59,7 +65,7 @@ const ANSWER_RECENT_MS = 400 * 86_400_000;
 // circuit whose start line is not known.
 const OVALS = new Set(["Daytona", "Talladega"]);
 // How long an answer is not drawn again.
-const REPEAT_DAYS = { driver: 30, track: 20, draw: 20 };
+const REPEAT_DAYS = { driver: 30, track: 20, draw: 20, chess: 365 };
 
 export async function ensureGameTables(prisma) {
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "GamePuzzle" (
@@ -333,6 +339,7 @@ function billionPool({ people, names, identities, results, driverById, raceById,
 function answersOf(game, pool, now) {
   // Without a known start line there is no arrow to follow, so not as the answer.
   if (game === "track") return pool.filter((t) => OUTLINES[t.id].start);
+  if (game === "chess") return pool;
   if (game === "draw") return pool.filter((t) => !OVALS.has(t.id) && OUTLINES[t.id].start);
   return pool.filter(
     (d) => d.starts >= ANSWER_STARTS && d.country && d.rating != null && now - d.last < ANSWER_RECENT_MS
@@ -488,6 +495,10 @@ export async function getToday(prisma, discordId) {
       out.games[game] = lightsView(play);
       continue;
     }
+    if (game === "chess") {
+      out.games[game] = chessView(await todaysAnswer(prisma, { chess: CHESS_POOL }, game, day), play);
+      continue;
+    }
     const answer = await todaysAnswer(prisma, pools, game, day);
     if (!answer) out.games[game] = null;
     else out.games[game] = game === "draw" ? drawView(answer, play) : gameView(game, pools, answer, play);
@@ -573,6 +584,32 @@ export async function handInDrawing(prisma, discordId, day, raw) {
   });
   if (!saved) throw fail(409, "You have already handed one in today.");
   return drawView(answer, { guesses: [own] });
+}
+
+// --- the chess puzzle ------------------------------------------------------------------
+
+function chessView(puzzle, play) {
+  const state = puzzleAfter(puzzle, play?.guesses || []);
+  // Where it is from says how it goes on, so only once it is over.
+  return { ...state, tried: play?.guesses.length || 0, id: state.done ? puzzle.id : null, rating: state.done ? puzzle.rating : null };
+}
+
+export async function playChessPuzzle(prisma, discordId, day, move) {
+  if (day !== dayOf()) throw fail(409, "A new puzzle is out. Reload the page to play it.");
+  const puzzle = await todaysAnswer(prisma, { chess: CHESS_POOL }, "chess", day);
+  const play = await readPlay(prisma, discordId, "chess", day);
+  const before = play?.guesses || [];
+  const state = puzzleAfter(puzzle, before);
+  if (state.done) throw fail(409, "You have already played this one today.");
+  if (!legalInPuzzle(state, move)) throw fail(400, "That move is not allowed.");
+  if (state.wrong.some((w) => w.move === move)) throw fail(400, "You already tried that one.");
+  const guesses = [...before, move];
+  const next = puzzleAfter(puzzle, guesses);
+  const saved = await savePlay(prisma, discordId, "chess", day, play, {
+    guesses, solved: next.solved, points: next.points, tries: guesses.length, finished: next.done,
+  });
+  if (!saved) throw fail(409, "That was two moves at once. Try again.");
+  return chessView(puzzle, { guesses });
 }
 
 // --- One in a Nabsillion ---------------------------------------------------------------------
@@ -702,7 +739,7 @@ export async function answerBillion(prisma, discordId, rawDay, id) {
 // --- the leaderboard ------------------------------------------------------------------
 
 // The name and picture a member goes by here: their driver's, else Discord's.
-async function membersByDiscord(prisma, ids) {
+export async function membersByDiscord(prisma, ids) {
   const [rows, accounts, names, identities] = await Promise.all([
     prisma.driver.findMany({ where: { discordUserId: { in: ids } } }),
     prisma.memberAccount.findMany({ where: { discordId: { in: ids } } }),

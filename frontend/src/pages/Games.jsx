@@ -12,12 +12,13 @@ import Flag from "../components/Flag.jsx";
 import { DrawGame, LightsGame, StartMark, TodayBest } from "./GamesSkill.jsx";
 import { COVERS } from "./GamesCovers.jsx";
 import BillionGame from "./GamesBillion.jsx";
+import ChessGame from "./GamesChess.jsx";
 import GuessForm from "./GamesGuessForm.jsx";
 import { shareText, timeLeft, withDeadline } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
 // /games: two puzzles, two games of skill (GamesSkill.jsx) and a quiz
-// (GamesBillion.jsx) a day, the same
+// (GamesBillion.jsx) a day, and chess (GamesChess.jsx), the same
 // for everybody, and a table for the week. The page itself is one card per
 // game, /games?play=lights is the game.
 //
@@ -61,6 +62,7 @@ const GAMES = {
   lights: { title: "Lights Out", summary: "Five red lights, five starts. How fast are you when they go out?", Skill: LightsGame, unit: " ms", points: "Your best start counts. Under 200 ms is 10 points, under 240 ms is 6, under 310 ms is 3." },
   draw: { title: "Draw the Track", summary: "Draw a circuit from memory and see how much of it you got right.", Skill: DrawGame, unit: "%", points: "The closer your lap, the more points: 85% or better is 10, 65% is 6, 35% is 3." },
   billion: { title: "One in a Nabsillion", summary: "Seven questions with many right answers. The rarer yours is, the deeper you dive.", Skill: BillionGame, unit: "", points: "Every 70 in the game is a point here, so a perfect 700 is 10." },
+  chess: { title: "Chess", summary: "A new puzzle every day, and games against other members: over days or live with a clock.", Skill: ChessGame, unit: "", points: "The daily puzzle without a wrong move is 10 points, with one 6, with two 3. Games against members are only for the chess table." },
 };
 
 export default function Games() {
@@ -98,7 +100,7 @@ export default function Games() {
   // when the table may be read again: not while its car is still on the way down.
   const onSkill = (next) => {
     setPlayed((p) => ({ ...p, [game]: next }));
-    if (game !== "billion") board.reload();
+    if (game !== "billion" && (game !== "chess" || next.done)) board.reload();
   };
 
   return (
@@ -115,17 +117,17 @@ export default function Games() {
         <PageHeader
           eyebrow="Daily games"
           title="Games"
-          subtitle="Five small games, new every day and the same for everybody. Each one is worth up to 10 points."
+          subtitle="Six games, new every day and the same for everybody. Each one is worth up to 10 points."
           right={data && <NextPuzzle at={data.nextAt} onDue={today.reload} />}
         />
       )}
       {today.error && !data ? (
         <ErrorBox message={today.error} onRetry={today.reload} />
       ) : !game ? (
-        // The table is the sixth card.
+        // The table goes below the six cards, over the whole width.
         <div className="cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Object.keys(GAMES).map((key, i) => (
-            <CoverCard key={key} game={key} state={stateOf(key)} i={i} />
+            <CoverCard key={key} game={key} state={stateOf(key)} waiting={key === "chess" ? data?.chessWaiting : 0} i={i} />
           ))}
           <Leaderboard board={board} i={Object.keys(GAMES).length} />
         </div>
@@ -150,10 +152,10 @@ export default function Games() {
 }
 
 // One game on the overview, built like a card on /news.
-function CoverCard({ game, state, i }) {
+function CoverCard({ game, state, waiting, i }) {
   const { title, summary } = GAMES[game];
   const Cover = COVERS[game];
-  const begun = !!(state?.guesses?.length || state?.attempts?.length || state?.rounds?.length || state?.current);
+  const begun = !!(state?.guesses?.length || state?.attempts?.length || state?.rounds?.length || state?.current || state?.tried);
   return (
     <Link
       to={`/games?play=${game}`}
@@ -169,7 +171,9 @@ function CoverCard({ game, state, i }) {
         <h2 className="font-display text-lg font-extrabold leading-tight tracking-tight text-dark">{title}</h2>
         <p className="mt-2 text-sm leading-relaxed text-light">{summary}</p>
         <div className="mt-auto flex min-h-[2rem] items-center gap-1.5 pt-3 text-xs font-semibold text-medium">
-          {state?.done ? (
+          {waiting > 0 ? (
+            <span className="text-accent">{waiting === 1 ? "A chess game is waiting for you" : `${waiting} chess games are waiting for you`}</span>
+          ) : state?.done ? (
             <>
               <Check className="h-3.5 w-3.5 text-ok" strokeWidth={3} aria-hidden="true" />
               Played today, {state.points || 0} {state.points === 1 ? "point" : "points"}
@@ -432,7 +436,7 @@ function Leaderboard({ board, game, i = 0 }) {
   const top = rows?.slice(0, show) || [];
   const mine = rows?.slice(show).find((r) => r.me);
   return (
-    <section className="card flex flex-col" style={{ "--i": i }}>
+    <section className={`card flex flex-col ${game ? "" : "sm:col-span-2 lg:col-span-3"}`} style={{ "--i": i }}>
       <CardBar title="Leaderboard" />
       <div className="px-5 pt-4 sm:px-6">
         <SlidingTabs
@@ -468,7 +472,7 @@ function Leaderboard({ board, game, i = 0 }) {
               </p>
             )}
             <p>
-              All five games add up, so 50 points a day is the most.{" "}
+              All six games add up, so 60 points a day is the most.{" "}
               {view === "week" ? "This week starts again from zero every Monday." : "All time counts every day ever played."}
             </p>
           </div>

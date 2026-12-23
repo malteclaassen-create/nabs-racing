@@ -247,6 +247,11 @@ export default function Privacy() {
             your name, picture, points, your best time, percentage and quiz score of the day, and how many days in
             a row you have played. Your drawing is only shown to you. Deleted with your account.
           </Item>
+          <Item term="Chess:">
+            your moves in the daily puzzle, and your challenges and games against other members. Everybody can see
+            who plays whom, the moves and the result. If you delete your account, finished games stay for the other
+            player without your name.
+          </Item>
         </List>
       </Section>
 

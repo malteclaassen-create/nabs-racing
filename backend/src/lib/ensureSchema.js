@@ -9,6 +9,7 @@
 // ---------------------------------------------------------------------------
 
 import { ensureGameTables } from "../services/gamesService.js";
+import { ensureChessTable } from "../services/chessService.js";
 import { getActiveSeries } from "./series.js";
 import { adoptBareIngestKey } from "./telemetryKeys.js";
 import { adoptRootLaps } from "./telemetryLaps.js";
@@ -988,6 +989,8 @@ export async function ensureAppSchema(prisma) {
   await ensureTeamSignupTable(prisma);
   // The daily games (services/gamesService.js, migration daily_games).
   await ensureGameTables(prisma);
+  // Chess between members (services/chessService.js, migration chess).
+  await ensureChessTable(prisma);
 
   await migrateLiveLinksToSeries(prisma);
   await resetReferralsOnce(prisma);

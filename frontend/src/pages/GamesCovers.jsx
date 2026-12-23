@@ -1,3 +1,4 @@
+import { ChessKing, ChessKnight, ChessPawn, ChessQueen, ChessRook } from "../components/icons/filled.jsx";
 import { CIRCUITS } from "../data/circuits.js";
 
 // ---------------------------------------------------------------------------
@@ -191,4 +192,29 @@ function BillionCover() {
   );
 }
 
-export const COVERS = { driver: DriverCover, track: TrackCover, lights: LightsCover, draw: DrawCover, billion: BillionCover };
+// A knight that gives mate: h6 to f7, with the king shut in by his own pieces.
+const SQ = 45;
+function ChessCover() {
+  const piece = (Icon, x, y, white) => (
+    <Icon x={x * SQ + 5} y={y * SQ + 5} width={35} height={35} style={{ color: white ? "#ffffff" : "#1a2233", stroke: white ? "#1a2233" : "#f4f6fb", strokeWidth: 1.4, strokeLinejoin: "round", paintOrder: "stroke", overflow: "visible" }} />
+  );
+  return (
+    <Frame back="#dde3ee">
+      <g transform="translate(-40 0)">
+        {Array.from({ length: 32 }, (_, i) => [i % 8, Math.floor(i / 8)]).map(([x, y]) => (x + y) % 2 === 1 && <rect key={`${x}-${y}`} x={x * SQ} y={y * SQ} width={SQ} height={SQ} fill="#6f7fa3" />)}
+        <rect x={5 * SQ} y={SQ} width={SQ} height={SQ} fill={CAR} opacity="0" className="cv cv-mate" />
+        <rect x={7 * SQ} y="0" width={SQ} height={SQ} fill="#e0263a" opacity="0" className="cv cv-mate" />
+        {piece(ChessKing, 7, 0)}
+        {piece(ChessRook, 6, 0)}
+        {piece(ChessPawn, 6, 1)}
+        {piece(ChessPawn, 7, 1)}
+        {piece(ChessPawn, 2, 1)}
+        {piece(ChessQueen, 2, 3, true)}
+        {piece(ChessPawn, 4, 3, true)}
+        <g className="cv cv-knight">{piece(ChessKnight, 7, 2, true)}</g>
+      </g>
+    </Frame>
+  );
+}
+
+export const COVERS = { chess: ChessCover, driver: DriverCover, track: TrackCover, lights: LightsCover, draw: DrawCover, billion: BillionCover };

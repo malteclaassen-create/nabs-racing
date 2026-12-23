@@ -45,6 +45,7 @@ import contentCheckRoutes from "./routes/contentCheck.js";
 import changelogRoutes from "./routes/changelog.js";
 import newsRoutes from "./routes/news.js";
 import gamesRoutes from "./routes/games.js";
+import { sweepChess } from "./services/chessService.js";
 import tokensRoutes, { adminRouter as adminTokensRoutes } from "./routes/tokens.js";
 import adminRoutes from "./routes/admin.js";
 import { initLiveTiming, getBoard, getTrackMapPng, getTrackIds, publicDriverId } from "./services/liveTiming.js";
@@ -1004,6 +1005,9 @@ const sweepReports = () =>
   sweepReportFiles(prisma).catch((e) => console.error("[reports]", e?.message || e));
 setTimeout(sweepReports, 20_000).unref();
 setInterval(sweepReports, REPORT_SWEEP_MS).unref();
+
+// Chess games whose time ran out with nobody looking (services/chessService.js).
+setInterval(() => sweepChess(prisma).catch((e) => console.error("[chess]", e?.message || e)), 60_000).unref();
 
 // Database snapshots older than the newest few are kept gzipped
 // (services/backupService.js). Each new snapshot packs the ones behind it; this

@@ -56,6 +56,12 @@ export function billionText({ state, day, url }) {
   return [`NABS One in a Nabsillion, ${shortDate(day)}: ${state.score} of 700`, rounds, url].join("\n");
 }
 
+// The chess puzzle as a Discord message: how it went, not which moves.
+export function chessText({ state, day, url }) {
+  const marks = SQUARE.miss.repeat(state.wrong.length) + (state.solved ? SQUARE.hit : "");
+  return [`NABS Chess puzzle, ${shortDate(day)}: ${state.solved ? "solved" : "not solved"}`, marks, url].join("\n");
+}
+
 // The line under a drawing that is shared as a picture.
 export const drawText = ({ day }) => `NABS Draw the Track, ${shortDate(day)}`;
 

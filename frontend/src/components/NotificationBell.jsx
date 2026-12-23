@@ -7,7 +7,7 @@ import { useVisiblePoll } from "../hooks/useVisiblePoll.js";
 import { useTour } from "./Tour.jsx";
 import { motionOff } from "../hooks/motion.js";
 import { GearIcon } from "./SettingsPanel.jsx";
-import { ArrowLeftRight, Bell, Camera, ChatBubble, Clock, FlagCheckered, Inbox, Medal, Megaphone, Newspaper, RatingCard, UserPlus } from "./icons/filled.jsx";
+import { ArrowLeftRight, Bell, Camera, ChatBubble, Clock, FlagCheckered, Inbox, Medal, Megaphone, Newspaper, RatingCard, UserPlus, ChessKnight } from "./icons/filled.jsx";
 
 // The bell in the nav bar. Logged-in members see league notifications
 // (results, race day, downloads, driver market); the unread count polls once
@@ -45,6 +45,7 @@ const TYPE_ICONS = {
   REPLY: ChatBubble, // somebody answered your comment under a news article
   ADMIN: UserPlus, // a login waiting to be given a driver
   SIGNUP: UserPlus, // older team sign-up notes; new sign-ups no longer ring the bell
+  CHESS: ChessKnight, // a challenge, or your move (backend services/chessService.js)
   AWARD: Medal, // achievement unlocks (Cockpit)
 };
 function TypeIcon({ type }) {

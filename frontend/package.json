@@ -10,6 +10,7 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "chess.js": "^1.4.0",
     "emoji-picker-react": "4.22.3",
     "lucide-react": "^1.47.0",
     "react": "^18.3.1",

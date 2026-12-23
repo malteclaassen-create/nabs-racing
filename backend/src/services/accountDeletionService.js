@@ -35,6 +35,7 @@
 // The uploaded image FILES are removed after it commits: a failed unlink must
 // not roll back a deletion the member has already been told about, and a
 // leftover file nothing points at is harmless.
+import { forgetChessMember } from "./chessService.js";
 import { rmSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { getLinkedDriverIds } from "../lib/persons.js";
@@ -221,6 +222,7 @@ export async function deleteMemberAccount(prisma, discordId) {
   // Their daily games (services/gamesService.js), off the leaderboard with them.
   try {
     await prisma.$executeRawUnsafe(`DELETE FROM "GamePlay" WHERE "discordId" = ?`, discordId);
+    await forgetChessMember(prisma, discordId);
   } catch {
     /* no games table on this database */
   }

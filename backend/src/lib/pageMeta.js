@@ -500,7 +500,7 @@ export async function buildPageMeta(prisma, pathname, query = {}) {
     if (parts.length === 1 && parts[0] === "games") {
       return {
         title: `Daily games · ${SITE}`,
-        description: "Guess the NABS driver, guess the track, beat the start lights, draw a circuit from memory and find the rarest answer: five small games every day, with a weekly leaderboard.",
+        description: "Guess the NABS driver, guess the track, beat the start lights, draw a circuit from memory, find the rarest answer and solve the chess puzzle: six games every day, with a weekly leaderboard.",
       };
     }
     // /career/<handle>: a person, not a season.

@@ -1525,7 +1525,7 @@ export default function NavBar() {
                   }
                 />
                 {!isEvent && <SheetTile to="/news" Icon={Newspaper} label="News" hint="Race reports & stories" />}
-                <SheetTile to="/games" Icon={GameController} label="Games" hint="Two puzzles a day" />
+                <SheetTile to="/games" Icon={GameController} label="Games" hint="Daily puzzles and chess" />
                 <SheetTile to="/downloads" Icon={FileText} label="Race Info" hint="Rules & downloads" />
                 <SheetTile to="/help" Icon={CircleHelp} label="Help" hint="Checksums, kicks, sign-up" />
                 {/* The phone's way to the feedback panel: the floating button in
