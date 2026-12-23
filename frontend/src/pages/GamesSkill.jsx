@@ -84,25 +84,28 @@ function Chequers({ width, square }) {
   );
 }
 
+// How wide the road and the player's line are, in shares of the pad. The same
+// before and after handing in.
+const ROAD = 0.022;
+const LINE = 0.01;
+
 // The start on the empty pad: a short piece of the road with the start line
-// across it and an arrow on it, and words, since there is no circuit around it
+// across it and the arrow beside it, as on the result, and words, since there is no circuit around it
 // to explain it.
 function PadStart({ start, hint }) {
   const { x, y, dx, dy, out } = start;
   const turn = (Math.atan2(dy, dx) * 180) / Math.PI;
   // Beside the road, on the side away from the circuit, and inside the pad.
-  const side = { x: x - dy * out * 72, y: y + dx * out * 72 };
+  const off = out * 112; // past the arrow
+  const side = { x: x - dy * off, y: y + dx * off };
   const right = side.x >= x;
   const room = right ? SIZE - side.x : side.x;
   const flip = room < 260;
-  const label = flip ? { x: x + dy * out * 72, y: y - dx * out * 72, right: !right } : { ...side, right };
+  const label = flip ? { x: x + (dy * off) / 2, y: y - (dx * off) / 2, right: !right } : { ...side, right };
   return (
     <g>
-      <g transform={`translate(${x} ${y}) rotate(${turn})`} fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M-60,0 H170" stroke="currentColor" strokeWidth={56} opacity={0.16} />
-        <Chequers width={56} square={14} />
-        <path d="M50,0 H150 m-30,-18 l30,18 l-30,18" className="stroke-accent" strokeWidth={10} />
-      </g>
+      <path d="M-60,0 H170" transform={`translate(${x} ${y}) rotate(${turn})`} stroke="currentColor" strokeWidth={ROAD * SIZE} strokeLinecap="round" opacity={0.25} />
+      <StartMark start={start} size={SIZE * 0.74} />
       {/* Gone with the first stroke, or it would sit under the drawing. */}
       {hint && (
         <text textAnchor={label.right ? "start" : "end"} className="fill-current stroke-surface2 text-dark" strokeWidth={22} strokeLinejoin="round" paintOrder="stroke" fontSize={38} fontWeight={700}>
@@ -406,7 +409,7 @@ function DrawPad({ state, day, canPlay, onState }) {
           {enough && (
             <path d={`M${pts.at(-1).join(",")} L${pts[0].join(",")}`} stroke="currentColor" strokeWidth={6} strokeDasharray="14 18" opacity={0.35} />
           )}
-          <path d={pathOf(pts)} stroke="currentColor" strokeWidth={14} strokeLinejoin="round" strokeLinecap="round" />
+          <path d={pathOf(pts)} stroke="currentColor" strokeWidth={LINE * SIZE} strokeLinejoin="round" strokeLinecap="round" />
         </svg>
         {canPlay && (
           <div className="mt-3 flex gap-2">
@@ -452,9 +455,9 @@ function DrawResult({ state, day }) {
       <div className="mx-auto max-w-md">
         <svg viewBox={box.join(" ")} className="block aspect-square w-full rounded-xl border border-border bg-surface2 text-dark" fill="none" role="img" aria-label="Your drawing over the real circuit">
           <Outer frame={outline.outer} width={box[2] * 0.004} dash={`${box[2] * 0.018} ${box[2] * 0.016}`} />
-          <path d={outline.path} stroke="currentColor" strokeWidth={10} opacity={0.25} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <path d={outline.path} stroke="currentColor" strokeWidth={ROAD * box[2]} opacity={0.25} strokeLinejoin="round" />
           {outline.start && <StartMark start={outline.start} size={Math.max(w, h)} className="stroke-current" />}
-          <path d={drawing} className="stroke-accent" strokeWidth={3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <path d={drawing} className="stroke-accent" strokeWidth={LINE * box[2]} strokeLinejoin="round" />
         </svg>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
