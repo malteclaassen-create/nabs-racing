@@ -58,7 +58,8 @@ const SURFACES = ".card, .bottom-nav, .bg-card.border";
 
 // A phone has far fewer flakes falling (see flakeCount), so each one that
 // lands leaves more snow, and the dusting builds up sooner.
-const onPhone = () => window.innerWidth < 640;
+// (The page's own width: innerWidth shrinks while an iPhone is zoomed in.)
+const onPhone = () => document.documentElement.clientWidth < 640;
 
 // How long it has been snowing in this tab, so the dusting can grow with it.
 const STARTED_KEY = "nabs_snow_since";
@@ -107,6 +108,17 @@ export function createPiles(look, getDpr) {
   const onScreen = layer("fixed"); // the tab bar: fixed like it
   let surfaces = [];
   let chunks = [];
+
+  // Where the page's top left corner is on the screen right now. Taken from the
+  // layer the snow lies on, not from window.scrollY: zoomed in with two fingers
+  // an iPhone counts the scroll from the zoomed part and the cards' places from
+  // the whole screen, and snow placed with both lands beside its card.
+  let page = { x: 0, y: 0 };
+  function locate() {
+    const r = onPage.getBoundingClientRect();
+    page = { x: r.left, y: r.top };
+    return page;
+  }
 
   function place(s) {
     let c = pictures.get(s.el);
@@ -211,14 +223,16 @@ export function createPiles(look, getDpr) {
     ctx.stroke();
   }
 
+  // Sticking out past the side of the page.
+  const offSide = (r, vw) => r.left - page.x < -1 || r.right - page.x > vw + 1;
+
   // Which cards are on or near the screen, and where on the page. Twice a
   // second and when the page changes size: cards don't move on the page while
   // it scrolls, only when something above them grows or a new page opens.
   function measure() {
-    const vh = window.innerHeight;
-    const scrollY = window.scrollY;
-    const scrollX = window.scrollX;
-    const vw = document.documentElement.clientWidth;
+    const { clientWidth: vw, clientHeight: vh } = document.documentElement;
+    locate();
+    const screen = onScreen.getBoundingClientRect();
     // A light dusting from the start, up to 3 px after a few minutes (sooner
     // on a phone).
     const dusting = Math.min(3, 1 + snowingFor() / (onPhone() ? 60 : 150));
@@ -236,7 +250,7 @@ export function createPiles(look, getDpr) {
       const fixed = el.classList.contains("bottom-nav");
       // Not on boxes that don't fit on the screen side to side (in a row that
       // scrolls sideways): their snow would stick out past the edge.
-      if (!fixed && (r.left < -1 || r.right > vw + 1)) continue;
+      if (!fixed && offSide(r, vw)) continue;
       // Not on pop-ups, tooltips or bars that stay put while the page scrolls.
       if (!fixed && /fixed|sticky|absolute/.test(getComputedStyle(el).position)) continue;
       // Off the rounded corners (the tab bar is a pill: well in from its ends).
@@ -266,8 +280,8 @@ export function createPiles(look, getDpr) {
         el,
         fixed,
         // Page position for cards, screen position for the tab bar.
-        top: fixed ? r.top : r.top + scrollY,
-        left: fixed ? r.left + inset : r.left + scrollX + inset,
+        top: r.top - (fixed ? screen.top : page.y),
+        left: r.left - (fixed ? screen.left : page.x) + inset,
         width,
         n,
         h,
@@ -292,24 +306,23 @@ export function createPiles(look, getDpr) {
   // in the same frame, and fades in with it. Reading their places first and
   // moving the snow after keeps it to one layout per frame. A card's place on
   // the page doesn't change while the page scrolls, so this costs nothing then.
-  function track(scrollY, vh) {
-    const scrollX = window.scrollX;
+  function track(vh) {
     const vw = document.documentElement.clientWidth;
     const seen = [];
     for (const s of surfaces) {
       if (s.fixed || !s.canvas) continue;
-      const y0 = s.top - scrollY;
+      const y0 = s.top + page.y;
       if (y0 < -60 || y0 > vh + 60) continue;
       const r = s.el.getBoundingClientRect();
       // Scrolled sideways off the screen since the last measure: hide its
       // snow until then.
-      if (r.left < -1 || r.right > vw + 1) {
+      if (offSide(r, vw)) {
         s.canvas.style.display = "none";
         continue;
       }
       if (s.canvas.style.display) s.canvas.style.display = "";
       const fade = s.moving ? Number(getComputedStyle(s.moving).opacity) : 1;
-      seen.push([s, r.top + scrollY, r.left + scrollX + s.inset, fade]);
+      seen.push([s, r.top - page.y, r.left - page.x + s.inset, fade]);
     }
     for (const [s, top, left, fade] of seen) {
       if (Math.abs(top - s.top) > 0.1 || Math.abs(left - s.left) > 0.1) {
@@ -325,15 +338,15 @@ export function createPiles(look, getDpr) {
   }
 
   // Where a card's top edge is on the screen right now.
-  const edgeY = (s, scrollY) => (s.fixed ? s.top : s.top - scrollY);
-  const edgeX = (s) => (s.fixed ? s.left : s.left - window.scrollX);
+  const edgeY = (s) => (s.fixed ? s.top : s.top + page.y);
+  const edgeX = (s) => (s.fixed ? s.left : s.left + page.x);
 
   // A flake moved from prevY to y this frame. Did it come down on a card?
-  function land(f, prevY, scrollY, navH) {
+  function land(f, prevY, navH) {
     for (const s of surfaces) {
       const x = f.x - edgeX(s);
       if (x < 0 || x >= s.width) continue;
-      const y0 = edgeY(s, scrollY);
+      const y0 = edgeY(s);
       if (y0 < navH) continue; // under the menu bar: out of sight
       const i = Math.min(s.n - 1, Math.floor(x / COL));
       const top = y0 - s.h[i];
@@ -387,9 +400,9 @@ export function createPiles(look, getDpr) {
   }
 
   // A finger or the mouse at (x, y) on the screen, moving by (vx, vy) px/s.
-  function sweep(x, y, vx, vy, scrollY) {
+  function sweep(x, y, vx, vy) {
     for (const s of surfaces) {
-      const y0 = edgeY(s, scrollY);
+      const y0 = edgeY(s);
       if (y < y0 - MAX - 22 || y > y0 + 16) continue;
       const left = edgeX(s);
       const from = Math.max(0, Math.floor((x - REACH - left) / COL));
@@ -439,5 +452,5 @@ export function createPiles(look, getDpr) {
     onScreen.remove();
   }
 
-  return { measure, track, land, settle, sweep, drawChunks, destroy };
+  return { locate, measure, track, land, settle, sweep, drawChunks, destroy };
 }

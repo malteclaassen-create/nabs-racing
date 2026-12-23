@@ -158,13 +158,8 @@ export default function Snowfall() {
       return gust.peak * (ramp * ramp * (3 - 2 * ramp)); // smoothstep: no jolts
     };
 
-    // Scrolling: how far the page moved since the last frame.
-    let scrollY = window.scrollY;
-    let scrolled = 0;
-    const onScroll = () => {
-      scrolled += window.scrollY - scrollY;
-      scrollY = window.scrollY;
-    };
+    // Scrolling: where the page was at the last frame.
+    let pageY = piles.locate().y;
 
     // The mouse, on screens that have one. Off-screen until it moves.
     const mouse = { x: -9999, y: -9999, t: 0 };
@@ -175,14 +170,15 @@ export default function Snowfall() {
       const now = performance.now();
       const dt = Math.max(0.008, (now - mouse.t) / 1000);
       const fresh = now - mouse.t < 150;
-      piles.sweep(x, y, fresh ? (x - mouse.x) / dt : 0, fresh ? (y - mouse.y) / dt : 0, window.scrollY);
+      piles.sweep(x, y, fresh ? (x - mouse.x) / dt : 0, fresh ? (y - mouse.y) / dt : 0);
       mouse.x = x;
       mouse.y = y;
       mouse.t = now;
     };
     const onMove = (e) => sweepTo(e.clientX, e.clientY);
     const onTouch = (e) => {
-      const t = e.touches[0];
+      // Two fingers are zooming, not wiping.
+      const t = e.touches.length === 1 && e.touches[0];
       if (t) sweepTo(t.clientX, t.clientY);
     };
     const onLeave = () => {
@@ -193,8 +189,9 @@ export default function Snowfall() {
 
     const size = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
+      // The canvas's own size, which stays when an iPhone is zoomed in.
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -212,13 +209,13 @@ export default function Snowfall() {
       wind = windAt(clock);
       // Never more than a screen's worth in one frame (a jump to the top of a
       // long page), so the snow doesn't all vanish at once.
-      const shift = Math.max(-height, Math.min(height, scrolled));
-      scrolled = 0;
+      const top = piles.locate().y;
+      const shift = Math.max(-height, Math.min(height, pageY - top));
+      pageY = top;
       const damp = Math.exp(-3 * dt);
 
       ctx.clearRect(0, 0, width, height);
-      const scrollNow = window.scrollY;
-      piles.track(scrollNow, height);
+      piles.track(height);
       piles.settle();
       piles.drawChunks(ctx, dt, height, stamp);
       for (const f of flakes) {
@@ -247,7 +244,7 @@ export default function Snowfall() {
         // The flakes about as far off as the page come down on the cards (the
         // far specks fall behind them, the blurred ones in front). Not while
         // the page scrolls: that would sweep up every flake it passes.
-        if (f.kind !== "bokeh" && f.depth >= 0.3 && !shift && piles.land(f, prevY, scrollNow, navBottom)) {
+        if (f.kind !== "bokeh" && f.depth >= 0.3 && !shift && piles.land(f, prevY, navBottom)) {
           Object.assign(f, makeFlake(width, height, false));
           continue;
         }
@@ -293,7 +290,6 @@ export default function Snowfall() {
     const resized = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     resized?.observe(document.body);
     window.addEventListener("resize", size);
-    window.addEventListener("scroll", onScroll, { passive: true });
     if (fine) {
       window.addEventListener("pointermove", onMove, { passive: true });
       document.documentElement.addEventListener("pointerleave", onLeave);
@@ -309,7 +305,6 @@ export default function Snowfall() {
       window.removeEventListener("touchstart", onTouch);
       window.removeEventListener("touchmove", onTouch);
       window.removeEventListener("resize", size);
-      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       document.removeEventListener("visibilitychange", visibility);
