@@ -4,7 +4,7 @@ import { Copy, Eraser, Undo2 } from "lucide-react";
 import { api } from "../api/client.js";
 import { DriverAvatar, Notice } from "../components/ui.jsx";
 import Flag from "../components/Flag.jsx";
-import { drawText, lightsText, thinned } from "./gamesPage.mjs";
+import { drawText, lightsText, roadInFrame, thinned } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
 // The two games of skill on /games: Lights Out and Draw the Track. The page
@@ -92,8 +92,9 @@ const LINE = 0.01;
 // The start on the empty pad: a short piece of the road with the start line
 // across it and the arrow beside it, as on the result, and words, since there is no circuit around it
 // to explain it.
-function PadStart({ start, hint }) {
+function PadStart({ start, frame, hint }) {
   const { x, y, dx, dy, out } = start;
+  const [back, ahead] = roadInFrame(start, frame);
   const turn = (Math.atan2(dy, dx) * 180) / Math.PI;
   // Beside the road, on the side away from the circuit, and inside the pad.
   const off = out * 112; // past the arrow
@@ -104,7 +105,7 @@ function PadStart({ start, hint }) {
   const label = flip ? { x: x + (dy * off) / 2, y: y - (dx * off) / 2, right: !right } : { ...side, right };
   return (
     <g>
-      <path d="M-60,0 H170" transform={`translate(${x} ${y}) rotate(${turn})`} stroke="currentColor" strokeWidth={ROAD * SIZE} strokeLinecap="round" opacity={0.25} />
+      <path d={`M${-back},0 H${ahead}`} transform={`translate(${x} ${y}) rotate(${turn})`} stroke="currentColor" strokeWidth={ROAD * SIZE} strokeLinecap="round" opacity={0.25} />
       <StartMark start={start} size={SIZE * 0.74} />
       {/* Gone with the first stroke, or it would sit under the drawing. */}
       {hint && (
@@ -405,7 +406,7 @@ function DrawPad({ state, day, canPlay, onState }) {
           onPointerCancel={up}
         >
           <Outer frame={state.frame} width={4} dash="18 16" />
-          {state.start && <PadStart start={state.start} hint={canPlay && pts.length === 0} />}
+          {state.start && <PadStart start={state.start} frame={state.frame} hint={canPlay && pts.length === 0} />}
           {enough && (
             <path d={`M${pts.at(-1).join(",")} L${pts[0].join(",")}`} stroke="currentColor" strokeWidth={6} strokeDasharray="14 18" opacity={0.35} />
           )}

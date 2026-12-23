@@ -72,3 +72,11 @@ export function shareText({ title, columns, state, day, url }) {
   const lines = state.guesses.map((g) => columns.map((c) => (g.correct ? SQUARE.hit : SQUARE[g.marks[c].state])).join(""));
   return [`NABS ${title}, ${shortDate(day)}: ${score}`, ...lines, url].join("\n");
 }
+
+// How far the piece of road on the empty pad reaches behind the start line and
+// ahead of it: no further than the frame, the circuit never leaves that.
+export function roadInFrame({ x, y, dx, dy }, [fx, fy, w, h]) {
+  const room = (sx, sy) =>
+    Math.min(sx > 0 ? (fx + w - x) / sx : sx < 0 ? (fx - x) / sx : Infinity, sy > 0 ? (fy + h - y) / sy : sy < 0 ? (fy - y) / sy : Infinity);
+  return [Math.max(0, Math.min(60, room(-dx, -dy))), Math.max(0, Math.min(170, room(dx, dy)))].map(Math.round);
+}

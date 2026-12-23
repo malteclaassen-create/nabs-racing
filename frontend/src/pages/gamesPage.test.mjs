@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { billionText, lightsText, matchNames, shareText, thinned, timeLeft, withDeadline } from "./gamesPage.mjs";
+import { billionText, lightsText, matchNames, roadInFrame, shareText, thinned, timeLeft, withDeadline } from "./gamesPage.mjs";
 
 const names = (list) => list.map((o) => o.name);
 
@@ -52,4 +52,11 @@ test("a question keeps running from the moment it arrived", () => {
   assert.equal(withDeadline({ current: { leftMs: 9000 } }, 1000).current.endsAt, 10000);
   assert.deepEqual(withDeadline({ current: null }), { current: null });
   assert.equal(withDeadline(null), null);
+});
+
+test("the road on the empty pad stops at the frame", () => {
+  const frame = [100, 100, 800, 400];
+  assert.deepEqual(roadInFrame({ x: 500, y: 300, dx: 1, dy: 0 }, frame), [60, 170]);
+  assert.deepEqual(roadInFrame({ x: 850, y: 300, dx: 1, dy: 0 }, frame), [60, 50]);
+  assert.deepEqual(roadInFrame({ x: 500, y: 120, dx: 0, dy: 1 }, frame), [20, 170]);
 });
