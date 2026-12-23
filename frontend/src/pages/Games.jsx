@@ -156,7 +156,7 @@ function CoverCard({ game, state, i }) {
   return (
     <Link
       to={`/games?play=${game}`}
-      className="card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-brand/50"
+      className="cover-card card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-brand/50"
       style={{ "--i": i }}
     >
       <div className="relative aspect-[16/9] overflow-hidden bg-surface2">

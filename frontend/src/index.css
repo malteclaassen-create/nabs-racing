@@ -3515,3 +3515,80 @@ html.winter:not(.dark) .nav-frost::after {
   from { opacity: 0; transform: perspective(400px) rotateX(-80deg); }
 }
 .fx-lite .game-cell-in { animation: none; }
+/* The pictures on the game cards (pages/GamesCovers.jsx). They play while the
+   mouse is on the card, or all the time where there is no mouse. */
+.cv-dive { transform: translate(48px, 43px); }
+.cv-nod { --cv: cv-nod 4.8s ease-in-out infinite; }
+.cv-helmet { --cv: cv-helmet 4.8s linear infinite; }
+.cv-lap { --cv: cv-lap 3.8s linear infinite; }
+.cv-pen { --cv: cv-pen 4.4s linear infinite; stroke-dasharray: 100 100; }
+.cv-press { --cv: cv-press 5s linear infinite; }
+.cv-go { --cv: cv-go 5s linear infinite; }
+.cv-light-1 { --cv: cv-light-1 5s linear infinite; }
+.cv-light-2 { --cv: cv-light-2 5s linear infinite; }
+.cv-light-3 { --cv: cv-light-3 5s linear infinite; }
+.cv-light-4 { --cv: cv-light-4 5s linear infinite; }
+.cv-light-5 { --cv: cv-light-5 5s linear infinite; }
+.cv-dive { --cv: cv-dive 4.6s linear infinite; }
+.cv-splash { --cv: cv-splash 4.6s linear infinite; }
+.cv-bubbles { --cv: cv-bubbles 4.6s linear infinite; }
+.cv-line { --cv: cv-line 4.6s linear infinite; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.fx-lite) .cover-card:is(:hover, :focus-visible) .cv { animation: var(--cv); }
+  @media (hover: none) {
+    html:not(.fx-lite) .cover-card .cv { animation: var(--cv); }
+  }
+}
+/* Who is it? The head turns and somebody else's helmet is on. */
+@keyframes cv-nod {
+  0%, 18% { transform: none; }
+  25% { transform: translateX(7px) rotate(5deg); }
+  32%, 43% { transform: none; }
+  50% { transform: translateX(-7px) rotate(-5deg); }
+  57%, 68% { transform: none; }
+  75% { transform: translateX(7px) rotate(5deg); }
+  82%, 93% { transform: none; }
+  100% { transform: none; }
+}
+@keyframes cv-helmet {
+  0%, 24% { fill: #ec5f98; }
+  26%, 49% { fill: #d92b36; }
+  51%, 74% { fill: #2f6fdb; }
+  76%, 96% { fill: #ef8a26; }
+  100% { fill: #ec5f98; }
+}
+/* The white piece goes round the lap, from where it stands. */
+@keyframes cv-lap { to { stroke-dashoffset: -100; } }
+@keyframes cv-pen {
+  0% { stroke-dashoffset: 100; opacity: 1; }
+  72% { stroke-dashoffset: 0; }
+  94% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes cv-light-1 { 0%, 6% { opacity: 0; } 7%, 78% { opacity: 1; } 79%, 100% { opacity: 0; } }
+@keyframes cv-light-2 { 0%, 19% { opacity: 0; } 20%, 78% { opacity: 1; } 79%, 100% { opacity: 0; } }
+@keyframes cv-light-3 { 0%, 32% { opacity: 0; } 33%, 78% { opacity: 1; } 79%, 100% { opacity: 0; } }
+@keyframes cv-light-4 { 0%, 45% { opacity: 0; } 46%, 78% { opacity: 1; } 79%, 100% { opacity: 0; } }
+@keyframes cv-light-5 { 0%, 58% { opacity: 0; } 59%, 78% { opacity: 1; } 79%, 100% { opacity: 0; } }
+@keyframes cv-press { 0%, 5% { opacity: 1; } 6%, 98% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes cv-go { 0%, 78% { opacity: 0; } 79%, 96% { opacity: 1; } 98%, 100% { opacity: 0; } }
+/* Off the quay, into the harbour, down to the line, and back up unseen. */
+@keyframes cv-dive {
+  0%, 6% { transform: translate(48px, 43px); opacity: 1; }
+  14% { transform: translate(92px, 32px) rotate(-6deg); }
+  20% { transform: translate(124px, 38px) rotate(12deg); }
+  26% { transform: translate(148px, 60px) rotate(30deg); }
+  31% { transform: translate(162px, 84px) rotate(32deg); animation-timing-function: ease-out; }
+  68% { transform: translate(200px, 139px) rotate(0deg); }
+  91% { transform: translate(200px, 139px) rotate(0deg); opacity: 1; }
+  95% { transform: translate(200px, 139px) rotate(0deg); opacity: 0; }
+  95.1% { transform: translate(48px, 43px) rotate(0deg); opacity: 0; }
+  100% { transform: translate(48px, 43px) rotate(0deg); opacity: 1; }
+}
+@keyframes cv-splash {
+  0%, 26% { transform: translate(158px, 78px) scale(0.3); opacity: 0; }
+  28% { opacity: 1; }
+  40%, 100% { transform: translate(158px, 72px) scale(1.7); opacity: 0; }
+}
+@keyframes cv-bubbles { 0%, 32% { opacity: 0; } 40%, 90% { opacity: 0.8; } 95%, 100% { opacity: 0; } }
+@keyframes cv-line { 0%, 62% { opacity: 0.55; stroke-width: 2.5; } 68%, 90% { opacity: 1; stroke-width: 4; } 100% { opacity: 0.55; stroke-width: 2.5; } }
