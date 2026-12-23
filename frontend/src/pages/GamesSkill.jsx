@@ -64,8 +64,56 @@ export function StartMark({ start, size, className = "stroke-accent" }) {
   return (
     <g transform={`translate(${x} ${y}) rotate(${turn}) scale(${u})`} className={className} strokeLinecap="round" strokeLinejoin="round" fill="none">
       <title>Start line and direction</title>
-      <path d="M0,-5 V5" strokeWidth={2.4} />
+      <Chequers width={10} square={1.7} />
       <path d={`M-1,${out * 8.5} h10 m-3.4,-3 l3.4,3 l-3.4,3`} strokeWidth={1.6} />
+    </g>
+  );
+}
+
+// A chequered line across the road, at 0,0 and square to the way the lap goes.
+function Chequers({ width, square }) {
+  const n = Math.round(width / square);
+  const top = (-n * square) / 2;
+  return (
+    <g stroke="none">
+      <rect x={-square} y={top} width={square * 2} height={n * square} fill="#ffffff" />
+      {Array.from({ length: n }, (_, i) => (
+        <rect key={i} x={i % 2 ? 0 : -square} y={top + i * square} width={square} height={square} fill="#0b0f18" />
+      ))}
+    </g>
+  );
+}
+
+// The start on the empty pad: a short piece of the road with the start line
+// across it and an arrow on it, and words, since there is no circuit around it
+// to explain it.
+function PadStart({ start, hint }) {
+  const { x, y, dx, dy, out } = start;
+  const turn = (Math.atan2(dy, dx) * 180) / Math.PI;
+  // Beside the road, on the side away from the circuit, and inside the pad.
+  const side = { x: x - dy * out * 72, y: y + dx * out * 72 };
+  const right = side.x >= x;
+  const room = right ? SIZE - side.x : side.x;
+  const flip = room < 260;
+  const label = flip ? { x: x + dy * out * 72, y: y - dx * out * 72, right: !right } : { ...side, right };
+  return (
+    <g>
+      <g transform={`translate(${x} ${y}) rotate(${turn})`} fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M-60,0 H170" stroke="currentColor" strokeWidth={56} opacity={0.16} />
+        <Chequers width={56} square={14} />
+        <path d="M50,0 H150 m-30,-18 l30,18 l-30,18" className="stroke-accent" strokeWidth={10} />
+      </g>
+      <text textAnchor={label.right ? "start" : "end"} className="fill-current text-dark" fontSize={38} fontWeight={700}>
+        {/* Two lines hang down from here, so above a level road they start higher. */}
+        <tspan x={label.x} y={label.y + (label.y < y ? -34 * Math.abs(dx) : 20 * Math.abs(dx))}>
+          Start / Finish
+        </tspan>
+        {hint && (
+          <tspan x={label.x} dy={42} className="fill-current text-light" fontSize={32} fontWeight={400}>
+            Draw from here
+          </tspan>
+        )}
+      </text>
     </g>
   );
 }
@@ -332,7 +380,7 @@ function DrawPad({ state, day, canPlay, onState }) {
   const enough = pts.length >= 12;
   return (
     <>
-      <p className="text-sm text-medium">Draw this circuit from memory. Begin at the start line and follow the arrow. You can hand in one drawing a day.</p>
+      <p className="text-sm text-medium">Draw this circuit from memory. The start line is already there: begin on it, follow the arrow and draw one whole lap. You can hand in one drawing a day.</p>
       <TrackName track={state.track} />
       <div className="mx-auto max-w-md">
         <svg
@@ -346,12 +394,7 @@ function DrawPad({ state, day, canPlay, onState }) {
           onPointerUp={up}
           onPointerCancel={up}
         >
-          {pts.length === 0 && canPlay && (
-            <text x={SIZE / 2} y={SIZE / 2} textAnchor="middle" className="fill-current text-light" fontSize={44}>
-              Draw here
-            </text>
-          )}
-          {state.start && <StartMark start={state.start} size={SIZE * 0.76} />}
+          {state.start && <PadStart start={state.start} hint={canPlay && pts.length === 0} />}
           {enough && (
             <path d={`M${pts.at(-1).join(",")} L${pts[0].join(",")}`} stroke="currentColor" strokeWidth={6} strokeDasharray="14 18" opacity={0.35} />
           )}
