@@ -53,7 +53,7 @@ export function withDeadline(game, now = Date.now()) {
 // what was asked or said.
 export function billionText({ state, day, url }) {
   const rounds = state.rounds.map((r) => r.points || "0").join(" · ");
-  return [`NABS One in a Billion, ${shortDate(day)}: ${state.score} of 700`, rounds, url].join("\n");
+  return [`NABS One in a Billion, ${shortDate(day)}: ${state.score} of 700, ${state.score * 10} m deep`, rounds, url].join("\n");
 }
 
 // The line under a drawing that is shared as a picture.

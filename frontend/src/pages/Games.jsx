@@ -81,10 +81,11 @@ export default function Games() {
     setPlayed((p) => ({ ...p, [game]: next }));
     if (next.done) board.reload();
   };
-  // Every start and every drawing counts at once.
+  // Every start and every drawing counts at once. One in a Billion says itself
+  // when the table may be read again: not while its car is still on the way down.
   const onSkill = (next) => {
     setPlayed((p) => ({ ...p, [game]: next }));
-    board.reload();
+    if (game !== "billion") board.reload();
   };
 
   return (
@@ -118,7 +119,7 @@ export default function Games() {
             {!data ? (
               <Skeleton className="h-96 w-full rounded-xl" />
             ) : state && GAMES[game].Skill ? (
-              <SkillCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onState={onSkill} best={board.data?.today?.[game]} />
+              <SkillCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onState={onSkill} onScored={board.reload} best={board.data?.today?.[game]} />
             ) : state ? (
               <GameCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onGuess={onGuess} />
             ) : (
@@ -198,7 +199,7 @@ function GameCard({ game, state, data, canPlay, onGuess }) {
   );
 }
 
-function SkillCard({ game, state, data, canPlay, onState, best }) {
+function SkillCard({ game, state, data, canPlay, onState, onScored, best }) {
   const { title, Skill, unit } = GAMES[game];
   return (
     <section className="card">
@@ -213,7 +214,7 @@ function SkillCard({ game, state, data, canPlay, onState, best }) {
         }
       />
       <div className="space-y-5 p-4 sm:p-6">
-        <Skill state={state} day={data.day} data={data} canPlay={canPlay} onState={onState} />
+        <Skill state={state} day={data.day} data={data} canPlay={canPlay} onState={onState} onScored={onScored} />
         {!canPlay && <SignIn />}
         <TodayBest rows={best} unit={unit} />
       </div>

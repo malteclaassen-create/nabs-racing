@@ -45,7 +45,7 @@ test("a long line is thinned and keeps both ends", () => {
 
 test("One in a Billion is shared without questions or answers", () => {
   const state = { score: 115, rounds: [{ points: 100, text: "Q", answer: "Secret" }, { points: 15 }, { points: 0 }] };
-  assert.equal(billionText({ state, day: "2026-12-23", url: "u" }), "NABS One in a Billion, 23 Dec: 115 of 700\n100 · 15 · 0\nu");
+  assert.equal(billionText({ state, day: "2026-12-23", url: "u" }), "NABS One in a Billion, 23 Dec: 115 of 700, 1150 m deep\n100 · 15 · 0\nu");
 });
 
 test("a question keeps running from the moment it arrived", () => {
