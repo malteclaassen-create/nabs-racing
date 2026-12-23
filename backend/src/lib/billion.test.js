@@ -12,12 +12,12 @@ const facts = Array.from({ length: 8 }, (_, d) =>
   )
 ).flat();
 
-describe("One in a Billion", () => {
+describe("One in a Nabsillion", () => {
   it("runs the answers from the best known to the rarest", () => {
     const q = buildQuestions(facts).get("won");
     expect(q.answers).toEqual(["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
     expect(rarityOf(q.answers, "p0")).toEqual({ points: 15, name: "Obvious" });
-    expect(rarityOf(q.answers, "p7")).toEqual({ points: 100, name: "One in a billion" });
+    expect(rarityOf(q.answers, "p7")).toEqual({ points: 100, name: "One in a nabsillion" });
     expect(rarityOf(q.answers, "nobody")).toBeNull();
   });
   it("asks nothing with only a few right answers", () => {

@@ -3,7 +3,7 @@ import { motionOff } from "../hooks/motion.js";
 import { BOTTOM, JUMP_MS, LINES, NOTES, depthAt, waterAt } from "./billionDive.mjs";
 
 // ---------------------------------------------------------------------------
-// The picture behind One in a Billion: a race car waits on the quay while
+// The picture behind One in a Nabsillion: a race car waits on the quay while
 // a question is open, and a right answer sends it into the harbour, the rarer
 // the deeper. Without one it stays where it is. One
 // canvas, drawn from the depth and the clock, so it can be stopped and picked

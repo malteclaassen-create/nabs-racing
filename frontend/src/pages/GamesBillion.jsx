@@ -9,7 +9,7 @@ import { JUMP_MS, depthOf, diveMs } from "./billionDive.mjs";
 import { billionText, withDeadline } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
-// One in a Billion on /games: seven questions, 25 seconds each, and the rarer
+// One in a Nabsillion on /games: seven questions, 25 seconds each, and the rarer
 // the right answer the more it is worth, and the deeper the car dives
 // (BillionScene.jsx). The questions, the clock that counts and the points are
 // on the server (backend lib/billion.js); a question only arrives here once its
@@ -96,7 +96,7 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
       {/* The last one is written out above until all seven are done. */}
       {!current && !diving && <Rounds rounds={state.done ? rounds : rounds.slice(0, -1)} />}
       <p className="text-xs leading-relaxed text-light">
-        An obvious answer is worth 15, then 35, 60, 85 and 100 for one in a billion. It goes by how often somebody did it in all NABS
+        An obvious answer is worth 15, then 35, 60, 85 and 100 for one in a nabsillion. It goes by how often somebody did it in all NABS
         seasons. Three wrong names end a question. 700 is the most you can get, and every 70 is a point on the leaderboard.
       </p>
     </>

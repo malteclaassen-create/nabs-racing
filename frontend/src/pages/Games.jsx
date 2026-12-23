@@ -60,7 +60,7 @@ const GAMES = {
   },
   lights: { title: "Lights Out", summary: "Five red lights, five starts. How fast are you when they go out?", Skill: LightsGame, unit: " ms", points: "Your best start counts. Under 200 ms is 10 points, under 240 ms is 6, under 310 ms is 3." },
   draw: { title: "Draw the Track", summary: "Draw a circuit from memory and see how much of it you got right.", Skill: DrawGame, unit: "%", points: "The closer your lap, the more points: 85% or better is 10, 65% is 6, 35% is 3." },
-  billion: { title: "One in a Billion", summary: "Seven questions with many right answers. The rarer yours is, the deeper you dive.", Skill: BillionGame, unit: "", points: "Every 70 in the game is a point here, so a perfect 700 is 10." },
+  billion: { title: "One in a Nabsillion", summary: "Seven questions with many right answers. The rarer yours is, the deeper you dive.", Skill: BillionGame, unit: "", points: "Every 70 in the game is a point here, so a perfect 700 is 10." },
 };
 
 export default function Games() {
@@ -94,7 +94,7 @@ export default function Games() {
     setPlayed((p) => ({ ...p, [game]: next }));
     if (next.done) board.reload();
   };
-  // Every start and every drawing counts at once. One in a Billion says itself
+  // Every start and every drawing counts at once. One in a Nabsillion says itself
   // when the table may be read again: not while its car is still on the way down.
   const onSkill = (next) => {
     setPlayed((p) => ({ ...p, [game]: next }));

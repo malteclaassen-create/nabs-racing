@@ -256,7 +256,7 @@ async function buildPools(prisma) {
   return { driver: { pool: driverPool, find: (id) => personOf.get(id) }, track, draw: track, billion };
 }
 
-// Everybody who ever started a race, for One in a Billion: there the ones with
+// Everybody who ever started a race, for One in a Nabsillion: there the ones with
 // a single start are the best answers. Two entries with the same name are one
 // here, whoever types it cannot tell them apart.
 const TEAM_ALSO = { brawn: "brawngp", redbullracing: "redbull" };
@@ -448,7 +448,7 @@ export async function getToday(prisma, discordId) {
     day,
     nextAt: nextPuzzleAt(now).toISOString(),
     drivers: pools.driver.pool.map((d) => ({ id: d.id, name: d.name, country: d.country, team: d.team })),
-    // One in a Billion takes everybody who ever started a race.
+    // One in a Nabsillion takes everybody who ever started a race.
     everybody: pools.billion.pool,
     tracks: pools.track.pool.map((t) => ({ id: t.id, name: t.name, country: t.country, countryName: countryNameOf(t.country) })),
     games: {},
@@ -550,7 +550,7 @@ export async function handInDrawing(prisma, discordId, day, raw) {
   return drawView(answer, { guesses: [own] });
 }
 
-// --- One in a Billion ---------------------------------------------------------------------
+// --- One in a Nabsillion ---------------------------------------------------------------------
 
 // The day's seven questions are drawn once, like an answer, and kept as a list
 // of keys. One whose question no longer exists is replaced.

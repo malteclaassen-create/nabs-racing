@@ -1,6 +1,6 @@
-// The dive of One in a Billion, without a picture: how deep, how long, and what
+// The dive of One in a Nabsillion, without a picture: how deep, how long, and what
 // is written on the way. Every question is a dive of its own from the quay, and a
-// point is ten metres: one in a billion lands on the bottom at 1,000 m.
+// point is ten metres: one in a nabsillion lands on the bottom at 1,000 m.
 
 export const BOTTOM = 1000;
 export const depthOf = (points) => points * 10;
@@ -10,7 +10,7 @@ export const TIERS = [
   { points: 35, name: "Known" },
   { points: 60, name: "Rare" },
   { points: 85, name: "Very rare" },
-  { points: 100, name: "One in a billion" },
+  { points: 100, name: "One in a nabsillion" },
 ];
 
 // The lines a dive can pass.

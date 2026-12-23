@@ -15,7 +15,7 @@ test("the car only ever goes down and stops exactly on its line", () => {
   assert.equal(depthAt(0, 0.5), 0);
 });
 
-test("one in a billion is the bottom, and no note sits on a line", () => {
+test("one in a nabsillion is the bottom, and no note sits on a line", () => {
   assert.equal(LINES.at(-1).depth, BOTTOM);
   for (const [at] of NOTES) assert.ok(at > 0 && at < BOTTOM && LINES.every((l) => Math.abs(l.depth - at) > 40), `${at}`);
 });

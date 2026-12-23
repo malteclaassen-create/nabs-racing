@@ -50,7 +50,7 @@ const PAGES = [
   { key: "news", label: "News", hint: "Race reports, transfers and league stories", icon: "book", where: "flat", path: "/news",
     words: ["news", "articles", "race report", "reports", "transfers", "stories", "nachrichten", "berichte", "artikel"] },
   { key: "games", label: "Games", hint: "Five small games, new every day", icon: "game", where: "flat", path: "/games",
-    words: ["games", "daily", "puzzle", "quiz", "wordle", "guess the driver", "guess the track", "lights out", "reaction", "draw the track", "one in a billion", "krillion", "trivia", "leaderboard", "spiele", "raetsel"] },
+    words: ["games", "daily", "puzzle", "quiz", "wordle", "guess the driver", "guess the track", "lights out", "reaction", "draw the track", "one in a nabsillion", "nabsillion", "one in a billion", "krillion", "trivia", "leaderboard", "spiele", "raetsel"] },
   { key: "changelog", label: "What's new", hint: "Everything that changed on the site", icon: "history", where: "flat", path: "/changelog",
     words: ["changelog", "whats new", "what's new", "updates", "news", "release notes", "neu", "neuigkeiten", "aenderungen"] },
   { key: "privacy", label: "Privacy", hint: "What the site stores", icon: "shield", where: "flat", path: "/privacy",

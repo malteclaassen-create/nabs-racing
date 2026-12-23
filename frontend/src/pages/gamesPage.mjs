@@ -42,18 +42,18 @@ export function lightsText({ state, day, url }) {
   return [`NABS Lights Out, ${shortDate(day)}: ${state.best == null ? "no time" : `${state.best} ms`}`, starts, url].join("\n");
 }
 
-// Notes when the open question of One in a Billion ends, the moment the server's
+// Notes when the open question of One in a Nabsillion ends, the moment the server's
 // answer is in. The question may only be looked at later (another tab of the
 // page was open, or the page was reloaded), and its time runs on meanwhile.
 export function withDeadline(game, now = Date.now()) {
   return game?.current ? { ...game, current: { ...game.current, endsAt: now + game.current.leftMs } } : game;
 }
 
-// One in a Billion as a Discord message: the points of every question, but not
+// One in a Nabsillion as a Discord message: the points of every question, but not
 // what was asked or said.
 export function billionText({ state, day, url }) {
   const rounds = state.rounds.map((r) => r.points || "0").join(" · ");
-  return [`NABS One in a Billion, ${shortDate(day)}: ${state.score} of 700`, rounds, url].join("\n");
+  return [`NABS One in a Nabsillion, ${shortDate(day)}: ${state.score} of 700`, rounds, url].join("\n");
 }
 
 // The line under a drawing that is shared as a picture.

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// One in a Billion (/games): seven questions a day with many right answers
+// One in a Nabsillion (/games): seven questions a day with many right answers
 // each, and the fewer people would think of yours, the more it is worth.
 //
 // The questions are made from the league's own results. How well known an
@@ -21,7 +21,7 @@ const MAX_PER_KIND = 2;
 const TRACK_QUESTIONS = 2;
 
 const TIERS = [
-  { from: 0.95, points: 100, name: "One in a billion" },
+  { from: 0.95, points: 100, name: "One in a nabsillion" },
   { from: 0.75, points: 85, name: "Very rare" },
   { from: 0.5, points: 60, name: "Rare" },
   { from: 0.25, points: 35, name: "Known" },
