@@ -105,7 +105,7 @@ function PadStart({ start, hint }) {
       </g>
       {/* Gone with the first stroke, or it would sit under the drawing. */}
       {hint && (
-        <text textAnchor={label.right ? "start" : "end"} className="fill-current text-dark" fontSize={38} fontWeight={700}>
+        <text textAnchor={label.right ? "start" : "end"} className="fill-current stroke-surface2 text-dark" strokeWidth={22} strokeLinejoin="round" paintOrder="stroke" fontSize={38} fontWeight={700}>
           {/* Two lines hang down from here, so above a level road they start higher. */}
           <tspan x={label.x} y={label.y + (label.y < y ? -34 * Math.abs(dx) : 20 * Math.abs(dx))}>
             Start / Finish
