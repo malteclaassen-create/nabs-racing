@@ -469,7 +469,7 @@ export async function handInDrawing(prisma, discordId, day, raw) {
   const answer = await todaysAnswer(prisma, await getGamePools(prisma), "draw", day);
   if (!answer) throw fail(409, "There is no circuit to draw today.");
   if (await readPlay(prisma, discordId, "draw", day)) throw fail(409, "You have already handed one in today.");
-  const own = scoreDrawing(drawing, pathPoints(OUTLINES[answer.id].path));
+  const own = scoreDrawing(drawing, pathPoints(OUTLINES[answer.id].path), padStart(OUTLINES[answer.id]));
   const saved = await savePlay(prisma, discordId, "draw", day, null, {
     guesses: [own], points: drawPoints(own.pct), finished: true,
   });

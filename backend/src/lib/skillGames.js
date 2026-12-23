@@ -33,7 +33,7 @@ export function drawPoints(pct) {
 
 const N = 256; // points a lap is compared by
 const NEAR = 20; // how far along the lap a corner may have slipped
-const STRICT = 3.2; // how quickly being off costs percent
+const STRICT = 2.2; // how quickly being off costs percent
 
 export function pathPoints(path) {
   return [...path.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
@@ -119,21 +119,37 @@ function apart(a, b) {
 }
 
 // Lays a drawing over the circuit and says how well it fits: { pct, points },
-// the points in the circuit's own coordinates. Size, place, which way up, where
-// it starts and which way round do not matter. A mirror image does.
-export function scoreDrawing(drawing, outline) {
-  const track = centred(resample(outline));
-  const own = centred(resample(drawing));
-  const best = bestFit(own.pts, track.pts);
-  const cos = best.fit ? best.re / best.fit : 1;
-  const sin = best.fit ? best.im / best.fit : 0;
-  const laid = best.line.map(([x, y]) => [x * cos - y * sin, x * sin + y * cos]);
-  const same = laid.map((_, i) => track.pts[(i + best.shift) % N]);
-  const off = Math.max(apart(laid, same), apart(same, laid));
+// the points in the circuit's own coordinates. `from` is where the start line
+// was on the pad: it stays on the start line, so the result shows the drawing
+// where it was drawn. Only the size is evened out. It is not turned, the line
+// and its arrow were there to go by. Which way round it was drawn is forgiven.
+export function scoreDrawing(drawing, outline, from) {
+  const [sx, sy] = outline[0];
+  const lap = resample(outline);
+  const track = lap.map(([x, y]) => [x - sx, y - sy]);
+  const own = resample(drawing).map(([x, y]) => [x - from.x, y - from.y]);
+  let best = null;
+  for (const line of [own, [...own].reverse()]) {
+    for (let shift = 0; shift < N; shift++) {
+      let fit = 0;
+      for (let i = 0; i < N; i++) {
+        const q = track[(i + shift) % N];
+        fit += line[i][0] * q[0] + line[i][1] * q[1];
+      }
+      if (!best || fit > best.fit) best = { fit, line, shift };
+    }
+  }
+  // The size that fits best; never less than a dot or turned inside out.
+  const spread = own.reduce((a, p) => a + p[0] ** 2 + p[1] ** 2, 0) || 1;
+  const { size } = centred(lap);
+  const k = Math.max(best.fit / spread, (0.2 * size) / Math.sqrt(spread / N));
+  const laid = best.line.map(([x, y]) => [x * k, y * k]);
+  const same = laid.map((_, i) => track[(i + best.shift) % N]);
+  const off = Math.max(apart(laid, same), apart(same, laid)) / size;
   const r = (n) => Math.round(n * 10) / 10;
   return {
     pct: Math.round(100 * Math.exp(-STRICT * off)),
-    points: laid.map(([x, y]) => [r(x * track.size + track.mid[0]), r(y * track.size + track.mid[1])]),
+    points: laid.map(([x, y]) => [r(x + sx), r(y + sy)]),
   };
 }
 

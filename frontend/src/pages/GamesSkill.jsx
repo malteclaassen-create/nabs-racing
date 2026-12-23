@@ -103,17 +103,18 @@ function PadStart({ start, hint }) {
         <Chequers width={56} square={14} />
         <path d="M50,0 H150 m-30,-18 l30,18 l-30,18" className="stroke-accent" strokeWidth={10} />
       </g>
-      <text textAnchor={label.right ? "start" : "end"} className="fill-current text-dark" fontSize={38} fontWeight={700}>
-        {/* Two lines hang down from here, so above a level road they start higher. */}
-        <tspan x={label.x} y={label.y + (label.y < y ? -34 * Math.abs(dx) : 20 * Math.abs(dx))}>
-          Start / Finish
-        </tspan>
-        {hint && (
+      {/* Gone with the first stroke, or it would sit under the drawing. */}
+      {hint && (
+        <text textAnchor={label.right ? "start" : "end"} className="fill-current text-dark" fontSize={38} fontWeight={700}>
+          {/* Two lines hang down from here, so above a level road they start higher. */}
+          <tspan x={label.x} y={label.y + (label.y < y ? -34 * Math.abs(dx) : 20 * Math.abs(dx))}>
+            Start / Finish
+          </tspan>
           <tspan x={label.x} dy={42} className="fill-current text-light" fontSize={32} fontWeight={400}>
             Draw from here
           </tspan>
-        )}
-      </text>
+        </text>
+      )}
     </g>
   );
 }

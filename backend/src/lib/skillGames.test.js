@@ -16,27 +16,33 @@ describe("Lights Out", () => {
 });
 
 describe("Draw the Track", () => {
-  it("gives full marks for the right shape at any size, angle, start and direction", () => {
-    for (const key of ["Zandvoort", "Melbourne", "Spa"].filter((k) => OUTLINES[k])) {
+  const at = ([x, y]) => ({ x, y });
+  it("gives full marks for the right shape at any size and either way round", () => {
+    for (const key of ["Zandvoort", "Melbourne", "Spa"]) {
       const pts = lap(key);
-      const cut = Math.floor(pts.length / 3);
-      const turned = [...pts.slice(cut), ...pts.slice(0, cut)].reverse().map(([x, y]) => [5 * (x * 0.6 - y * 0.8) + 40, 5 * (x * 0.8 + y * 0.6) - 7]);
-      expect(scoreDrawing(turned, pts).pct, key).toBeGreaterThanOrEqual(97);
+      const big = pts.map(([x, y]) => [5 * x + 40, 5 * y - 7]);
+      expect(scoreDrawing(big, pts, at(big[0])).pct, key).toBeGreaterThanOrEqual(98);
+      expect(scoreDrawing([...big].reverse(), pts, at(big[0])).pct, key).toBeGreaterThanOrEqual(98);
     }
   });
-  it("gives little for a circle and next to nothing for a scribble", () => {
+  it("gives little for a circle, a scribble or another circuit", () => {
+    const pts = lap("Zandvoort");
     const circle = Array.from({ length: 40 }, (_, i) => [Math.cos(i * 0.157), Math.sin(i * 0.157)]);
     const scribble = Array.from({ length: 200 }, (_, i) => [(i * 37) % 101, (i * 61) % 97]);
-    expect(scoreDrawing(circle, lap("Zandvoort")).pct).toBeLessThan(50);
-    expect(scoreDrawing(scribble, lap("Zandvoort")).pct).toBeLessThan(20);
+    expect(scoreDrawing(circle, pts, at(circle[0])).pct).toBeLessThan(60);
+    expect(scoreDrawing(scribble, pts, at(scribble[0])).pct).toBeLessThan(40);
+    expect(scoreDrawing(lap("Monza"), pts, at(lap("Monza")[0])).pct).toBeLessThan(50);
   });
-  it("lays the drawing over the circuit", () => {
+  it("leaves the drawing where it was to the start line", () => {
     const pts = lap("Zandvoort");
-    const { points } = scoreDrawing(pts.map(([x, y]) => [x * 9 + 100, y * 9]), pts);
-    const mid = (list, i) => list.reduce((a, p) => a + p[i], 0) / list.length;
-    const [, , w, h] = OUTLINES.Zandvoort.box.split(" ").map(Number);
-    for (const [x, y] of points) expect(x > -5 && y > -5 && x < w + 5 && y < h + 5).toBe(true);
-    expect(mid(points, 0)).toBeGreaterThan(0);
+    // Drawn past the line at a distance, and a good deal too long.
+    const own = pts.map(([x, y]) => [x * 8 + 60, y * 9]);
+    const line = { x: pts[0][0] * 8 + 20, y: pts[0][1] * 9 + 10 };
+    const { points } = scoreDrawing(own, pts, line);
+    const k = (points[0][0] - pts[0][0]) / (own[0][0] - line.x);
+    expect(k).toBeGreaterThan(0);
+    expect(points[0][0]).toBeCloseTo(pts[0][0] + k * 40, 0);
+    expect(points[0][1]).toBeCloseTo(pts[0][1] - k * 10, 0);
   });
   it("turns down what is not a drawing", () => {
     expect(cleanDrawing("x")).toBe(null);
