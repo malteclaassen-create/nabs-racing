@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { bestStart, startPoints, drawPoints, cleanDrawing, pathPoints, scoreDrawing, fitLap, startMark, padStart } from "./skillGames.js";
+import { bestStart, startPoints, drawPoints, cleanDrawing, pathPoints, scoreDrawing, fitLap, startMark, padOf } from "./skillGames.js";
 
 const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
 const lap = (key) => pathPoints(OUTLINES[key].path);
@@ -80,7 +80,26 @@ describe("the start line", () => {
     expect(startMark(square)).toEqual({ x: 0, y: 0, dx: 1, dy: 0, out: -1 });
   });
   it("sits on the pad as if the circuit lay in its middle", () => {
-    expect(padStart({ box: "0 0 10 10", path: square })).toMatchObject({ x: 120, y: 120, dx: 1 });
+    const pad = padOf({ path: square });
+    expect(pad.start).toMatchObject({ x: 130, y: 130, dx: 1 });
+    expect(pad.frame).toEqual([130, 130, 740, 740]);
+  });
+  it("frames the circuit and gives a drawing back where and as big as it was drawn", () => {
+    for (const key of ["Spa", "Suzuka", "Barcelona"]) {
+      const { k, start, frame, view } = padOf(OUTLINES[key]);
+      const pts = lap(key);
+      const onPad = pts.map(([x, y]) => [(x - view[0]) * k, (y - view[1]) * k]);
+      for (const i of [0, 1]) {
+        expect(Math.min(...onPad.map((p) => p[i]))).toBeCloseTo(frame[i], -0.5);
+        expect(Math.max(...onPad.map((p) => p[i]))).toBeCloseTo(frame[i] + frame[i + 2], -0.5);
+      }
+      const sized = (f) => scoreDrawing(onPad.map(([x, y]) => [start.x + (x - start.x) * f, start.y + (y - start.y) * f]), pts, { ...start, k });
+      const width = (own) => Math.max(...own.points.map((p) => p[0])) - Math.min(...own.points.map((p) => p[0]));
+      expect(sized(1).pct, key).toBeGreaterThanOrEqual(98);
+      expect(sized(1.12).pct, key).toBeGreaterThanOrEqual(98);
+      expect(sized(0.5).pct, key).toBeLessThan(75);
+      expect(width(sized(0.5)) / width(sized(1))).toBeCloseTo(0.5, 1);
+    }
   });
   it("runs the way the circuits are raced", () => {
     // Signed area on a screen (y down): positive is clockwise.

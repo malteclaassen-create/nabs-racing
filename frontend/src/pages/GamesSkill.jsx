@@ -332,6 +332,12 @@ function TrackName({ track }) {
   );
 }
 
+// As wide and as tall as the circuit, the same on the pad and on the result.
+function Outer({ frame, width, dash }) {
+  const [x, y, w, h] = frame;
+  return <rect x={x} y={y} width={w} height={h} stroke="currentColor" strokeWidth={width} strokeDasharray={dash} opacity={0.35} />;
+}
+
 function DrawPad({ state, day, canPlay, onState }) {
   const [strokes, setStrokes] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -381,7 +387,7 @@ function DrawPad({ state, day, canPlay, onState }) {
   const enough = pts.length >= 12;
   return (
     <>
-      <p className="text-sm text-medium">Draw this circuit from memory. The start line is already there: begin on it, follow the arrow and draw one whole lap. You can hand in one drawing a day.</p>
+      <p className="text-sm text-medium">Draw this circuit from memory. The start line is already there: begin on it, follow the arrow and draw one whole lap. The dashed frame is as wide and as tall as the circuit, so your lap should touch all four sides. You can hand in one drawing a day.</p>
       <TrackName track={state.track} />
       <div className="mx-auto max-w-md">
         <svg
@@ -395,6 +401,7 @@ function DrawPad({ state, day, canPlay, onState }) {
           onPointerUp={up}
           onPointerCancel={up}
         >
+          <Outer frame={state.frame} width={4} dash="18 16" />
           {state.start && <PadStart start={state.start} hint={canPlay && pts.length === 0} />}
           {enough && (
             <path d={`M${pts.at(-1).join(",")} L${pts[0].join(",")}`} stroke="currentColor" strokeWidth={6} strokeDasharray="14 18" opacity={0.35} />
@@ -419,7 +426,7 @@ function DrawPad({ state, day, canPlay, onState }) {
       </div>
       {error && <Notice kind="error">{error}</Notice>}
       <p className="text-xs leading-relaxed text-light">
-        Lift the pen and the next line carries on from where you stopped. The dashed line closes the lap for you. Only the shape counts, so it does not have to be the right size.
+        Lift the pen and the next line carries on from where you stopped. The last gap is closed for you. A little too big or too small is fine.
       </p>
     </>
   );
@@ -427,14 +434,9 @@ function DrawPad({ state, day, canPlay, onState }) {
 
 function DrawResult({ state, day }) {
   const { outline, drawing, track, pct, points } = state;
-  const [bx, by, w, h] = outline.box.split(" ").map(Number);
-  // A drawing can reach past the circuit it is laid over.
-  const all = [...drawing.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-  const x0 = Math.min(bx, ...all.map((p) => p[0])) - 8;
-  const y0 = Math.min(by, ...all.map((p) => p[1])) - 8;
-  const x1 = Math.max(bx + w, ...all.map((p) => p[0])) + 8;
-  const y1 = Math.max(by + h, ...all.map((p) => p[1])) + 8;
-  const box = [x0, y0, x1 - x0, y1 - y0];
+  // The pad again, so everything is where it was while drawing.
+  const box = outline.view;
+  const [, , w, h] = outline.outer;
   const copy = useCallback(() => copyPicture({ box, drawing, track, pct, day }), [drawing, track, pct, day]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
@@ -447,8 +449,9 @@ function DrawResult({ state, day }) {
           </div>
         </div>
       </div>
-      <div className="flex justify-center rounded-xl bg-surface2 p-5">
-        <svg viewBox={box.join(" ")} className="h-64 w-full max-w-md text-dark sm:h-80" fill="none" role="img" aria-label="Your drawing over the real circuit">
+      <div className="mx-auto max-w-md">
+        <svg viewBox={box.join(" ")} className="block aspect-square w-full rounded-xl border border-border bg-surface2 text-dark" fill="none" role="img" aria-label="Your drawing over the real circuit">
+          <Outer frame={outline.outer} width={box[2] * 0.004} dash={`${box[2] * 0.018} ${box[2] * 0.016}`} />
           <path d={outline.path} stroke="currentColor" strokeWidth={10} opacity={0.25} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           {outline.start && <StartMark start={outline.start} size={Math.max(w, h)} className="stroke-current" />}
           <path d={drawing} className="stroke-accent" strokeWidth={3} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />

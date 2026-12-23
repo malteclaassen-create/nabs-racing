@@ -27,7 +27,7 @@ import {
 } from "../lib/games.js";
 import {
   LIGHTS_MS, HOLD_MS, JUMP_MS, bestStart, startPoints, drawPoints, pathPoints, cleanDrawing, scoreDrawing,
-  startMark, padStart,
+  startMark, padOf,
 } from "../lib/skillGames.js";
 import {
   QUESTIONS, ANSWER_MS, LATE_MS, WRONG_MAX, rarityOf, tierName, billionPoints, buildQuestions, drawQuestions,
@@ -423,6 +423,7 @@ function lightsView(play) {
 // The name is the task; the shape only comes with the score.
 function drawView(answer, play) {
   const own = play?.guesses[0];
+  const pad = padOf(OUTLINES[answer.id]);
   return {
     tries: GAMES.draw.tries,
     done: !!own,
@@ -430,8 +431,9 @@ function drawView(answer, play) {
     pct: own?.pct ?? null,
     points: own ? drawPoints(own.pct) : 0,
     drawing: own ? `M${own.points.map((p) => p.join(",")).join(" L")} Z` : null,
-    start: OUTLINES[answer.id].start ? padStart(OUTLINES[answer.id]) : null,
-    outline: own ? { ...OUTLINES[answer.id], start: startOf(answer.id) } : null,
+    start: OUTLINES[answer.id].start ? pad.start : null,
+    frame: pad.frame,
+    outline: own ? { ...OUTLINES[answer.id], start: startOf(answer.id), view: pad.view, outer: pad.outer } : null,
   };
 }
 
@@ -538,7 +540,8 @@ export async function handInDrawing(prisma, discordId, day, raw) {
   const answer = await todaysAnswer(prisma, await getGamePools(prisma), "draw", day);
   if (!answer) throw fail(409, "There is no circuit to draw today.");
   if (await readPlay(prisma, discordId, "draw", day)) throw fail(409, "You have already handed one in today.");
-  const own = scoreDrawing(drawing, pathPoints(OUTLINES[answer.id].path), padStart(OUTLINES[answer.id]));
+  const { start, k } = padOf(OUTLINES[answer.id]);
+  const own = scoreDrawing(drawing, pathPoints(OUTLINES[answer.id].path), { ...start, k });
   const saved = await savePlay(prisma, discordId, "draw", day, null, {
     guesses: [own], points: drawPoints(own.pct), finished: true,
   });

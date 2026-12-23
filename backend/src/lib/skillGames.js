@@ -34,6 +34,7 @@ export function drawPoints(pct) {
 const N = 256; // points a lap is compared by
 const NEAR = 20; // how far along the lap a corner may have slipped
 const STRICT = 2.2; // how quickly being off costs percent
+const SIZE_OFF = 1.15; // drawn this much too big or too small still counts as the right size
 
 export function pathPoints(path) {
   return [...path.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
@@ -121,8 +122,12 @@ function apart(a, b) {
 // Lays a drawing over the circuit and says how well it fits: { pct, points },
 // the points in the circuit's own coordinates. `from` is where the start line
 // was on the pad: it stays on the start line, so the result shows the drawing
-// where it was drawn. Only the size is evened out. It is not turned, the line
-// and its arrow were there to go by. Which way round it was drawn is forgiven.
+// where it was drawn. It is not turned, the line and its arrow were there to go
+// by. Which way round it was drawn is forgiven.
+//
+// `from.k` is the pad's scale. The pad has a frame of the circuit's real size,
+// so the drawing comes back at the size it was drawn, and only a little too big
+// or too small is evened out for the percent. Without it any size will do.
 export function scoreDrawing(drawing, outline, from) {
   const [sx, sy] = outline[0];
   const lap = resample(outline);
@@ -143,13 +148,15 @@ export function scoreDrawing(drawing, outline, from) {
   const spread = own.reduce((a, p) => a + p[0] ** 2 + p[1] ** 2, 0) || 1;
   const { size } = centred(lap);
   const k = Math.max(best.fit / spread, (0.2 * size) / Math.sqrt(spread / N));
-  const laid = best.line.map(([x, y]) => [x * k, y * k]);
+  const drawn = from.k ? 1 / from.k : k;
+  const even = Math.min(Math.max(k, drawn / SIZE_OFF), drawn * SIZE_OFF);
+  const laid = best.line.map(([x, y]) => [x * even, y * even]);
   const same = laid.map((_, i) => track[(i + best.shift) % N]);
   const off = Math.max(apart(laid, same), apart(same, laid)) / size;
   const r = (n) => Math.round(n * 10) / 10;
   return {
     pct: Math.round(100 * Math.exp(-STRICT * off)),
-    points: laid.map(([x, y]) => [r(x + sx), r(y + sy)]),
+    points: best.line.map(([x, y]) => [r(x * drawn + sx), r(y * drawn + sy)]),
   };
 }
 
@@ -168,12 +175,26 @@ export function startMark(path) {
   return { x, y, dx, dy, out: (x - mid[0]) * -dy + (y - mid[1]) * dx >= 0 ? 1 : -1 };
 }
 
-// The same mark on the square pad (0 to 1000), as if the circuit lay in its
-// middle: enough to know where the lap begins, without its shape.
+// --- the pad ---------------------------------------------------------------------------
+
+// The square pad (0 to 1000) with the circuit in its middle: its scale `k`,
+// where the lap begins, and the frame the circuit just fits into. `view` and
+// `outer` are the pad and the frame again in the circuit's own coordinates.
 const PAD = 1000;
-export function padStart({ box, path }) {
-  const [bx, by, w, h] = box.split(" ").map(Number);
-  const k = (PAD * 0.76) / Math.max(w, h);
+export function padOf({ path }) {
+  const pts = pathPoints(path);
+  const [x0, y0] = [0, 1].map((i) => Math.min(...pts.map((p) => p[i])));
+  const [x1, y1] = [0, 1].map((i) => Math.max(...pts.map((p) => p[i])));
+  const [w, h] = [x1 - x0, y1 - y0];
+  const k = (PAD * 0.74) / Math.max(w, h);
+  const at = (v, from, size) => Math.round(PAD / 2 + (v - from - size / 2) * k);
   const s = startMark(path);
-  return { ...s, x: Math.round(PAD / 2 + (s.x - bx - w / 2) * k), y: Math.round(PAD / 2 + (s.y - by - h / 2) * k) };
+  const r = (n) => Math.round(n * 100) / 100;
+  return {
+    k,
+    start: { ...s, x: at(s.x, x0, w), y: at(s.y, y0, h) },
+    frame: [at(x0, x0, w), at(y0, y0, h), Math.round(w * k), Math.round(h * k)],
+    view: [x0 + w / 2 - PAD / 2 / k, y0 + h / 2 - PAD / 2 / k, PAD / k, PAD / k].map(r),
+    outer: [x0, y0, w, h].map(r),
+  };
 }
