@@ -1,21 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOTTOM, NOTES, depthAt, depthOf, diveMs, tierLines, waterAt } from "./billionDive.mjs";
+import { BOTTOM, LINES, NOTES, depthAt, diveMs, waterAt } from "./billionDive.mjs";
 
 test("the car only ever goes down and stops exactly on its line", () => {
-  let before = 300;
-  for (let t = 0; t <= 1.0001; t += 0.01) {
-    const d = depthAt(300, 1300, t);
-    assert.ok(d >= before && d <= 1300, `${t}`);
-    before = d;
+  for (const line of LINES) {
+    let before = 0;
+    for (let t = 0; t <= 1.0001; t += 0.01) {
+      const d = depthAt(line.depth, t);
+      assert.ok(d >= before && d <= line.depth, `${line.name} ${t}`);
+      before = d;
+    }
+    assert.equal(depthAt(line.depth, 1), line.depth);
   }
-  assert.equal(depthAt(300, 1300, 1), tierLines(300).at(-1).depth);
-  assert.equal(depthAt(300, 300, 0.5), 300);
+  assert.equal(depthAt(0, 0.5), 0);
 });
 
-test("seven answers at their rarest reach the bottom", () => {
-  assert.equal(depthOf(700), BOTTOM);
-  assert.ok(NOTES.every(([at]) => at > 0 && at < BOTTOM));
+test("one in a billion is the bottom, and no note sits on a line", () => {
+  assert.equal(LINES.at(-1).depth, BOTTOM);
+  for (const [at] of NOTES) assert.ok(at > 0 && at < BOTTOM && LINES.every((l) => Math.abs(l.depth - at) > 40), `${at}`);
 });
 
 test("a dive takes between a moment and four seconds", () => {
@@ -24,7 +26,7 @@ test("a dive takes between a moment and four seconds", () => {
 
 test("the water gets darker all the way down", () => {
   const light = (d) => waterAt(d).match(/\d+/g).reduce((a, b) => a + Number(b), 0);
-  for (let d = 0; d < BOTTOM; d += 100) assert.ok(light(d + 100) <= light(d), `${d}`);
+  for (let d = 0; d < BOTTOM; d += 20) assert.ok(light(d + 20) <= light(d), `${d}`);
   assert.equal(waterAt(-50), waterAt(0));
   assert.equal(waterAt(BOTTOM + 500), waterAt(BOTTOM));
 });

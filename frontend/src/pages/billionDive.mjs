@@ -1,9 +1,9 @@
 // The dive of One in a Billion, without a picture: how deep, how long, and what
-// is written on the way. A point is ten metres, so all seven questions at their
-// rarest reach the bottom at 7,000 m.
+// is written on the way. Every question is a dive of its own from the quay, and a
+// point is ten metres: one in a billion lands on the bottom at 1,000 m.
 
-export const BOTTOM = 7000;
-export const depthOf = (score) => score * 10;
+export const BOTTOM = 1000;
+export const depthOf = (points) => points * 10;
 
 export const TIERS = [
   { points: 15, name: "Obvious" },
@@ -13,8 +13,8 @@ export const TIERS = [
   { points: 100, name: "One in a billion" },
 ];
 
-// The lines one question's dive can pass, counted from where it began.
-export const tierLines = (from) => TIERS.map((t) => ({ ...t, depth: from + depthOf(t.points) }));
+// The lines a dive can pass.
+export const LINES = TIERS.map((t) => ({ ...t, depth: depthOf(t.points) }));
 
 // How long it takes to get down there: longer for a rarer one, but never so
 // long that it is a wait. Without points the car only shudders.
@@ -22,35 +22,29 @@ export const diveMs = (metres) => (metres > 0 ? 1300 + metres * 2.3 : 700);
 
 // Where the car is after `t` of the dive (0 to 1): off quickly, and slower and
 // slower towards the end, so that every line could be the last.
-export function depthAt(from, to, t) {
-  if (t <= 0) return from;
+export function depthAt(to, t) {
+  if (t <= 0) return 0;
   if (t >= 1) return to;
-  return from + (to - from) * (1 - (1 - t ** 1.3) ** 1.9);
+  return to * (1 - (1 - t ** 1.3) ** 1.9);
 }
 
 export const NOTES = [
-  [110, "Ascari went in here in 1955"],
-  [270, "Last chance for a pit stop"],
-  [520, "Track limits no longer apply"],
-  [790, "The stewards cannot see you here"],
-  [1120, "Engine temperature: very low"],
-  [1480, "DRS enabled, no effect"],
-  [1950, "No radio from here on"],
-  [2440, "Blue flag, from a whale"],
-  [3130, "Still quicker than the safety car"],
-  [3800, "The Titanic lies this deep"],
-  [4460, "Tyres: full wets"],
-  [5180, "Somebody lost a wheel nut here"],
-  [5920, "Nobody has ever set a lap down here"],
-  [6560, "Scrutineering will have questions"],
+  [75, "Ascari went in here in 1955"],
+  [205, "Last chance for a pit stop"],
+  [290, "Track limits no longer apply"],
+  [420, "DRS enabled, no effect"],
+  [500, "The stewards cannot see you here"],
+  [680, "No radio from here on"],
+  [765, "Tyres: full wets"],
+  [920, "Nobody has ever set a lap down here"],
 ];
 
 const WATER = [
   [0, [38, 128, 178]],
-  [300, [20, 84, 134]],
-  [1000, [11, 48, 90]],
-  [2500, [7, 26, 56]],
-  [4500, [4, 13, 32]],
+  [150, [20, 84, 134]],
+  [350, [11, 48, 90]],
+  [600, [7, 26, 56]],
+  [850, [4, 13, 32]],
   [BOTTOM, [2, 6, 16]],
 ];
 // The colour of the water at that depth, as "rgb(r,g,b)".

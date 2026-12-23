@@ -1,17 +1,18 @@
 import { useEffect, useRef } from "react";
 import { motionOff } from "../hooks/motion.js";
-import { BOTTOM, NOTES, depthAt, depthOf, tierLines, waterAt } from "./billionDive.mjs";
+import { BOTTOM, LINES, NOTES, depthAt, waterAt } from "./billionDive.mjs";
 
 // ---------------------------------------------------------------------------
 // The picture behind One in a Billion: a race car goes off the quay into the
-// harbour, and every answer takes it further down, the rarer the deeper. One
+// harbour at every question, and the rarer the answer the deeper it goes. One
 // canvas, drawn from the depth and the clock, so it can be stopped and picked
 // up anywhere: it rests while it is off the screen, and with motion turned off
 // it only draws the still picture.
 //
-// phase: "quay" before the first question, "ask" while one is open, "dive" on
+// phase: "quay" before the first question, "ask" while one is open (the jump is
+// at its beginning), "dive" on
 // the way down, "rest" with the result on top.
-// `dive`: a ref with { from, to, points, label, at, ms }, times as
+// `dive`: a ref with { to, base, points, label, at, ms }, `base` the score before it, times as
 // performance.now(). `hud`: refs of the two numbers that count along.
 // ---------------------------------------------------------------------------
 
@@ -35,7 +36,7 @@ export default function BillionScene({ phase, score, dive, hud }) {
     const ctx = el.getContext("2d");
     const font = getComputedStyle(el).fontFamily;
     const quiet = motionOff();
-    const s = { carY: null, jumpAt: null, quay: now.current.phase === "quay", raf: 0, last: 0, seen: true };
+    const s = { carY: null, jumpAt: null, before: now.current.phase, cutAt: -1e9, raf: 0, last: 0, seen: true };
 
     const draw = (t) => {
       const w = el.clientWidth;
@@ -50,11 +51,18 @@ export default function BillionScene({ phase, score, dive, hud }) {
 
       const { phase: ph, score: sc } = now.current;
       const d = dive.current;
+      // A new question: back up on the quay, and in it goes.
+      if (ph === "ask" && s.before !== "ask" && !quiet) {
+        s.jumpAt = t + 250;
+        if (s.before === "rest") s.cutAt = t;
+        s.carY = h - 74;
+      }
+      s.before = ph;
       const under = ph === "dive" || ph === "rest";
       const p = ph === "dive" && d && !quiet ? clamp((t - d.at) / d.ms) : 1;
-      const depth = ph === "dive" && d ? depthAt(d.from, d.to, p) : depthOf(sc);
+      const depth = !under || !d ? 0 : ph === "dive" ? depthAt(d.to, p) : d.to;
       if (hud.depth.current) hud.depth.current.textContent = `${Math.round(depth).toLocaleString("en-GB")} m`;
-      if (hud.score.current) hud.score.current.textContent = String(Math.round(depth / 10));
+      if (hud.score.current) hud.score.current.textContent = String(ph === "dive" && d ? d.base + Math.round(depth / 10) : sc);
 
       // While a question is open the car waits low, below the words.
       const wanted = under ? h * 0.36 : h - 74;
@@ -69,10 +77,10 @@ export default function BillionScene({ phase, score, dive, hud }) {
       for (let i = 0; i <= 4; i++) g.addColorStop(i / 4, waterAt(depth + ((h * i) / 4 - s.carY) / M));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
-      if (depth < 700) rays(ctx, w, h, surface, t, 1 - depth / 700);
+      if (depth < 400) rays(ctx, w, h, surface, t, 1 - depth / 400);
       life(ctx, w, h, depth, yOf, t);
       if (surface > -60) harbour(ctx, w, surface, t);
-      if (yOf(BOTTOM) < h + 40) seabed(ctx, w, h, yOf(BOTTOM) + 26);
+      if (yOf(BOTTOM) < h + 40) seabed(ctx, w, h, yOf(BOTTOM) + 17, w * (w < 520 ? 0.34 : 0.5));
 
       // --- the lines and notes of this dive
       if (under && d) {
@@ -86,7 +94,7 @@ export default function BillionScene({ phase, score, dive, hud }) {
           ctx.fillStyle = `rgba(255,255,255,${0.42 * fade})`;
           ctx.fillText(text, 16, y);
         }
-        for (const line of tierLines(d.from)) {
+        for (const line of LINES) {
           const y = yOf(line.depth);
           if (y < -20 || y > h + 20) continue;
           const passed = d.points > 0 && depth >= line.depth - 4;
@@ -110,10 +118,6 @@ export default function BillionScene({ phase, score, dive, hud }) {
       }
 
       // --- the car
-      if (s.quay && ph !== "quay") {
-        s.quay = false;
-        if (!quiet) s.jumpAt = t;
-      }
       const jump = s.jumpAt === null ? 1 : clamp((t - s.jumpAt) / 1100);
       const bob = quiet ? 0 : Math.sin(t / 700) * 3;
       // Left of the middle on a phone, clear of the names of the lines. Not while
@@ -136,12 +140,12 @@ export default function BillionScene({ phase, score, dive, hud }) {
         x = s.x;
       }
       if (ph === "dive" && d && !quiet) {
-        const speed = d.to > d.from ? Math.sin(Math.PI * Math.min(1, p * 1.15 + 0.06)) : 0;
+        const speed = d.to > 0 ? Math.sin(Math.PI * Math.min(1, p * 1.15 + 0.06)) : 0;
         tilt += Math.max(0, speed) * 0.42;
         if (!d.points) x += Math.sin(t / 28) * 5 * (1 - p);
         trail(ctx, x, y, t, Math.max(0.15, speed), d.points ? 1 : 1 - p);
       } else if (ph !== "quay" && jump === 1 && !quiet) trail(ctx, x, y, t, 0.12, 0.6);
-      if (depth > 500) glow(ctx, x, y, clamp(depth / 2500));
+      if (depth > 200) glow(ctx, x, y, clamp((depth - 200) / 600));
       car(ctx, x, y, tilt, t, depth);
 
       if (under && d) {
@@ -152,6 +156,12 @@ export default function BillionScene({ phase, score, dive, hud }) {
           ctx.fillStyle = `rgba(190,20,40,${0.35 * (1 - p)})`;
           ctx.fillRect(0, 0, w, h);
         }
+      }
+      // From the bottom back to daylight without a hard cut.
+      const cut = clamp((t - s.cutAt) / 450);
+      if (cut < 1) {
+        ctx.fillStyle = `rgba(3,9,22,${1 - cut})`;
+        ctx.fillRect(0, 0, w, h);
       }
     };
     still.current = quiet ? () => draw(performance.now()) : null;
@@ -204,17 +214,17 @@ function rays(ctx, w, h, surface, t, strength) {
   }
 }
 
-// Something every 90 metres: fish, further down jellyfish, then only lights.
+// Something every 45 metres: fish, further down jellyfish, then only lights.
 function life(ctx, w, h, depth, yOf, t) {
-  const first = Math.max(1, Math.floor((depth - 500) / 90));
-  for (let i = first; i * 90 < Math.min(depth + 900, BOTTOM - 60); i++) {
-    const at = i * 90 + rnd(i) * 60;
+  const first = Math.max(1, Math.floor((depth - 500) / 45));
+  for (let i = first; i * 45 < Math.min(depth + 900, BOTTOM - 40); i++) {
+    const at = i * 45 + rnd(i) * 30;
     const y = yOf(at) + Math.sin(t / 1300 + i) * 5;
     if (y < -30 || y > h + 30) continue;
     const dir = rnd(i + 0.5) > 0.5 ? 1 : -1;
     const span = w + 80;
     const x = ((((rnd(i + 0.3) * span + dir * t * (0.008 + rnd(i + 0.7) * 0.02)) % span) + span) % span) - 40;
-    if (at < 1700) {
+    if (at < 400) {
       const k = 0.7 + rnd(i + 0.9) * 0.9;
       ctx.fillStyle = "rgba(4,18,38,0.5)";
       for (let n = 0; n < 1 + Math.floor(rnd(i + 0.2) * 3); n++) {
@@ -227,7 +237,7 @@ function life(ctx, w, h, depth, yOf, t) {
         ctx.lineTo(fx - dir * 14 * k, fy + 4.5 * k);
         ctx.fill();
       }
-    } else if (at < 4200) {
+    } else if (at < 740) {
       const pulse = 1 + Math.sin(t / 600 + i) * 0.12;
       ctx.fillStyle = "rgba(150,205,255,0.2)";
       ctx.strokeStyle = "rgba(150,205,255,0.22)";
@@ -308,7 +318,7 @@ function harbour(ctx, w, surface, t) {
   }
 }
 
-function seabed(ctx, w, h, y) {
+function seabed(ctx, w, h, y, mid) {
   ctx.fillStyle = "#1b2436";
   ctx.beginPath();
   ctx.moveTo(0, h);
@@ -320,7 +330,7 @@ function seabed(ctx, w, h, y) {
   for (let i = 0; i < 12; i++) {
     for (let k = 0; k < 2; k++) {
       ctx.fillStyle = (i + k) % 2 ? "#f4f6fa" : "#0b0f18";
-      ctx.fillRect(w / 2 - 72 + i * 12, y + 12 + k * 12, 12, 12);
+      ctx.fillRect(mid - 72 + i * 12, y + 12 + k * 12, 12, 12);
     }
   }
 }

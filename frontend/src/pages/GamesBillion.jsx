@@ -33,10 +33,9 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
 
   useLayoutEffect(() => {
     if (!last) return undefined;
-    const to = depthOf(state.score);
-    const from = to - depthOf(last.points);
-    const ms = diving && !motionOff() ? diveMs(to - from) : 0;
-    dive.current = { from, to, points: last.points, label: last.answer || "No answer", at: performance.now() - (ms ? 0 : 60_000), ms };
+    const to = depthOf(last.points);
+    const ms = diving && !motionOff() ? diveMs(to) : 0;
+    dive.current = { to, base: state.score - last.points, points: last.points, label: last.answer || "No answer", at: performance.now() - (ms ? 0 : 60_000), ms };
     if (!diving) return undefined;
     const t = setTimeout(() => {
       setLanded(rounds.length);
@@ -62,7 +61,7 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
   const phase = current ? "ask" : diving ? "dive" : rounds.length ? "rest" : "quay";
   return (
     <>
-      <div className="relative isolate -mx-1 flex min-h-[31rem] flex-col rounded-xl bg-[#0b305a] text-white sm:mx-0">
+      <div className="relative isolate -mx-1 flex min-h-[35rem] flex-col rounded-xl bg-[#0b305a] text-white sm:mx-0 sm:min-h-[31rem]">
         <BillionScene phase={phase} score={state.score} dive={dive} hud={hud} />
         <div className="relative flex items-center justify-between gap-3 p-3">
           <Meter label="Depth" value={depth} />
@@ -235,9 +234,9 @@ function Total({ state, day, last }) {
         <div className="text-sm text-white/75">
           Last question: {last.tier || "no answer"}, {last.points}
         </div>
-        <div className="font-display text-3xl font-extrabold tabular-nums tracking-tight">{depthOf(state.score).toLocaleString("en-GB")} m deep</div>
+        <div className="font-display text-3xl font-extrabold tabular-nums tracking-tight">{state.score} of 700</div>
         <div className="text-sm text-white/75">
-          {state.score} of 700, {state.points} {state.points === 1 ? "point" : "points"} on the leaderboard
+          {state.points} {state.points === 1 ? "point" : "points"} on the leaderboard
         </div>
       </div>
       <CopyButton label="Copy result" onCopy={() => navigator.clipboard.writeText(billionText({ state, day, url: gamesUrl() }))} />
