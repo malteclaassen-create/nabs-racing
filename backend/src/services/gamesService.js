@@ -118,7 +118,7 @@ async function buildPools(prisma) {
     getPrivateSeasonIds(prisma),
     seasonSeriesMap(prisma),
     dbListSeries(prisma),
-    prisma.season.findMany({ select: { id: true, name: true } }),
+    prisma.season.findMany({ select: { id: true, name: true, number: true } }),
   ]);
   const shownSeries = new Set(series.map((s) => s.id));
   const seasonIds = seasons
@@ -157,13 +157,17 @@ async function buildPools(prisma) {
   };
 
   // --- drivers
+  // Team and rating go by the main series, the one the site opens with.
+  const main = (series.find((s) => s.isActive) || series[0])?.id;
+  const seasonNumber = new Map(seasons.map((s) => [s.id, Number(s.number) || 0]));
+  const notMain = (row) => (bySeries.size && bySeries.get(row.seasonId) !== main ? 1 : 0);
   const people = new Map();
   for (const r of results) {
     if (r.status === "DNS") continue;
     const row = driverById.get(r.driverId);
     if (!row) continue;
     const key = groups.byDriver.get(row.id) || row.id;
-    const p = people.get(key) || { rows: new Set(), teamKeys: new Set(), starts: 0, wins: 0, last: -1, row: null, teamLast: -1, team: null };
+    const p = people.get(key) || { rows: new Set(), teamKeys: new Set(), starts: 0, wins: 0, last: -1, row: null, teamLast: -1, teamMain: false, team: null };
     people.set(key, p);
     p.rows.add(row.id);
     p.starts += 1;
@@ -177,25 +181,46 @@ async function buildPools(prisma) {
     // their own, if they ever had one.
     if (row.team && row.team.tier !== 0) {
       p.teamKeys.add(normTeam(row.team.name));
-      if (t > p.teamLast) {
+      const inMain = !notMain(row);
+      if (inMain === p.teamMain ? t > p.teamLast : inMain) {
         p.teamLast = t;
+        p.teamMain = inMain;
         p.team = row.team;
       }
     }
   }
-  const ratingBySeason = new Map();
-  for (const id of new Set([...people.values()].filter((p) => p.starts >= GUESS_STARTS).map((p) => p.row.seasonId))) {
-    const { rows } = await getCardRatings(prisma, id);
-    ratingBySeason.set(id, new Map(rows.map((x) => [x.driverId, x.ratings?.overall ?? null])));
+  // The rating is the one on the card people know: the main series, newest
+  // season first. Another series rates its own field, so the same person has
+  // another number there; that one only counts for who never had a main card.
+  const rowsOf = new Map();
+  for (const d of drivers) {
+    const key = groups.byDriver.get(d.id) || d.id;
+    if (!rowsOf.has(key)) rowsOf.set(key, []);
+    rowsOf.get(key).push(d);
   }
+  const ratingBySeason = new Map();
+  const cardOf = async (key) => {
+    const rows = [...(rowsOf.get(key) || [])].sort(
+      (a, b) => notMain(a) - notMain(b) || seasonNumber.get(b.seasonId) - seasonNumber.get(a.seasonId)
+    );
+    for (const row of rows) {
+      if (!ratingBySeason.has(row.seasonId)) {
+        const { rows: cards } = await getCardRatings(prisma, row.seasonId);
+        ratingBySeason.set(row.seasonId, new Map(cards.map((x) => [x.driverId, x.ratings?.overall ?? null])));
+      }
+      const rating = ratingBySeason.get(row.seasonId).get(row.id);
+      if (rating != null) return rating;
+    }
+    return null;
+  };
   const driverPool = [];
   const personOf = new Map(); // any row id -> the entry
-  for (const p of people.values()) {
+  for (const [key, p] of people) {
     if (p.starts < GUESS_STARTS) continue;
     const { row } = p;
     const idov = identities.get(row.id);
     const name = names.get(row.id)?.displayName || row.name;
-    const rating = ratingBySeason.get(row.seasonId)?.get(row.id);
+    const rating = await cardOf(key);
     const entry = {
       id: row.id,
       name,

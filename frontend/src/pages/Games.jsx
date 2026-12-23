@@ -42,7 +42,7 @@ const GAMES = {
       { key: "wins", label: "Wins" },
     ],
     points: GUESS_POINTS,
-    legend: "Yellow means close: a team they used to drive for, a rating within 3, starts within 5 or wins within 2. The arrow points to the answer.",
+    legend: "Rating is the big number on the F1 Friday driver card. Yellow means close: a team they used to drive for, a rating within 3, starts within 5 or wins within 2. The arrow points to the answer.",
   },
   track: {
     title: "Guess the Track",
