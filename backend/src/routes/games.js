@@ -3,12 +3,12 @@
 import { Router } from "express";
 import prisma from "../lib/prisma.js";
 import { optionalUser, requireUser } from "../middleware/auth.js";
-import { isGame } from "../lib/games.js";
-import { getToday, makeGuess, getLeaderboard } from "../services/gamesService.js";
+import { isPuzzle } from "../lib/games.js";
+import { getToday, makeGuess, startLights, finishLights, handInDrawing, getLeaderboard } from "../services/gamesService.js";
 
 const router = Router();
 
-// GET /api/games/today -> both puzzles as they stand for this member
+// GET /api/games/today -> all four games as they stand for this member
 router.get("/today", optionalUser, async (req, res, next) => {
   try {
     res.json(await getToday(prisma, req.user?.discordId || null));
@@ -26,16 +26,31 @@ router.get("/leaderboard", optionalUser, async (req, res, next) => {
   }
 });
 
-// POST /api/games/:game/guess { day, id } -> that game after the guess
-router.post("/:game/guess", requireUser, async (req, res, next) => {
+// A move in a game: `move(discordId, req)` says how the game stands after it.
+const play = (move) => async (req, res, next) => {
   try {
-    if (!isGame(req.params.game)) return res.status(404).json({ error: "No such game" });
     if (!req.user.discordId) return res.status(401).json({ error: "Sign in with Discord first" });
-    res.json(await makeGuess(prisma, req.user.discordId, req.params.game, req.body?.day, req.body?.id));
+    res.json(await move(req.user.discordId, req));
   } catch (e) {
     if (e.status) return res.status(e.status).json({ error: e.message });
     next(e);
   }
-});
+};
+
+// POST /api/games/lights/start { day } -> { n, hold }: which start this is and
+// how long the five lights stay on
+router.post("/lights/start", requireUser, play((id, req) => startLights(prisma, id, req.body?.day)));
+
+// POST /api/games/lights/finish { day, ms } -> the game; ms null = jump start
+router.post("/lights/finish", requireUser, play((id, req) => finishLights(prisma, id, req.body?.day, req.body?.ms)));
+
+// POST /api/games/draw/hand-in { day, points: [[x, y], ...] } -> the game
+router.post("/draw/hand-in", requireUser, play((id, req) => handInDrawing(prisma, id, req.body?.day, req.body?.points)));
+
+// POST /api/games/:game/guess { day, id } -> that puzzle after the guess
+router.post("/:game/guess", requireUser, play((id, req) => {
+  if (!isPuzzle(req.params.game)) throw Object.assign(new Error("No such game"), { status: 404 });
+  return makeGuess(prisma, id, req.params.game, req.body?.day, req.body?.id);
+}));
 
 export default router;

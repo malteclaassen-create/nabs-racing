@@ -1166,6 +1166,8 @@ model GamePlay {
   day        String
   guesses    String
   solved     Int       @default(0)
+  points     Int       @default(0)
+  tries      Int       @default(0)
   finishedAt DateTime?
 
   @@id([discordId, game, day])

@@ -2,15 +2,19 @@
 // The daily games (/games): the rules, without a database.
 //
 // Two puzzles a day, the same for everybody: guess the driver and guess the
-// circuit. A day is a day in the league's time zone and a week runs Monday to
+// circuit. And two games of skill, whose own rules are in lib/skillGames.js:
+// Lights Out and Draw the Track. A day is a day in the league's time zone and a week runs Monday to
 // Sunday. Reading the pools and storing the plays is services/gamesService.js.
 // ---------------------------------------------------------------------------
 
 export const GAMES = {
   driver: { tries: 8 },
   track: { tries: 6 },
+  lights: { tries: 5 },
+  draw: { tries: 1 },
 };
-export const isGame = (g) => Object.hasOwn(GAMES, g);
+// The ones with an answer to guess.
+export const isPuzzle = (g) => g === "driver" || g === "track";
 
 const ZONE = "Europe/Berlin";
 const DAY_MS = 86_400_000;
@@ -130,9 +134,9 @@ export function streakOf(days, today) {
   return n;
 }
 
-// Finished plays ({ discordId, day, solved, guesses }) as a ranking from
-// `from` on (null = ever). Level on points: more solved, then fewer guesses;
-// still level is a shared place.
+// Finished plays ({ discordId, day, points, solved, guesses }) as a ranking
+// from `from` on (null = ever). Level on points: more puzzles solved, then
+// fewer guesses; still level is a shared place.
 export function rankPlays(plays, today, from = null) {
   const byMember = new Map();
   for (const p of plays) {
@@ -145,7 +149,7 @@ export function rankPlays(plays, today, from = null) {
       m.solved += 1;
       m.guesses += p.guesses;
     }
-    m.points += pointsFor(p.solved, p.guesses);
+    m.points += p.points;
   }
   const rows = [...byMember.values()].filter((m) => m.played > 0);
   const order = (a, b) => b.points - a.points || b.solved - a.solved || a.guesses - b.guesses;

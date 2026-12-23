@@ -33,11 +33,28 @@ export function timeLeft(ms) {
 
 const SQUARE = { hit: "🟩", near: "🟨", miss: "⬛" };
 
+const shortDate = (day) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+// Lights Out as a Discord message.
+export function lightsText({ state, day, url }) {
+  const starts = state.attempts.map((a) => a.ms ?? (a.jump ? "jump" : "lost")).join(" · ");
+  return [`NABS Lights Out, ${shortDate(day)}: ${state.best == null ? "no time" : `${state.best} ms`}`, starts, url].join("\n");
+}
+
+// The line under a drawing that is shared as a picture.
+export const drawText = ({ day }) => `NABS Draw the Track, ${shortDate(day)}`;
+
+// At most `max` points of a line, evenly picked, the last one always kept.
+export function thinned(pts, max) {
+  if (pts.length <= max) return pts;
+  return Array.from({ length: max }, (_, i) => pts[Math.round((i * (pts.length - 1)) / (max - 1))]);
+}
+
 // The result as a Discord message that gives nothing away: one line of
 // squares per guess.
 export function shareText({ title, columns, state, day, url }) {
-  const date = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const score = `${state.solved ? state.guesses.length : "X"}/${state.tries}`;
   const lines = state.guesses.map((g) => columns.map((c) => (g.correct ? SQUARE.hit : SQUARE[g.marks[c].state])).join(""));
-  return [`NABS ${title}, ${date}: ${score}`, ...lines, url].join("\n");
+  return [`NABS ${title}, ${shortDate(day)}: ${score}`, ...lines, url].join("\n");
 }

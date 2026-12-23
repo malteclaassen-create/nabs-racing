@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchNames, shareText, timeLeft } from "./gamesPage.mjs";
+import { lightsText, matchNames, shareText, thinned, timeLeft } from "./gamesPage.mjs";
 
 const names = (list) => list.map((o) => o.name);
 
@@ -27,4 +27,18 @@ test("a shared result names no name", () => {
   const text = shareText({ title: "Guess the driver", columns: ["x", "y"], state, day: "2026-12-23", url: "u" });
   assert.equal(text, "NABS Guess the driver, 23 Dec: 2/8\n⬛🟨\n🟩🟩\nu");
   assert.match(shareText({ title: "t", columns: ["x", "y"], state: { ...state, solved: false }, day: "2026-12-23", url: "u" }), /X\/8/);
+});
+
+test("Lights Out is shared with every start", () => {
+  const state = { best: 231, attempts: [{ ms: 231 }, { ms: null, jump: true }, { ms: null }] };
+  assert.equal(lightsText({ state, day: "2026-12-23", url: "u" }), "NABS Lights Out, 23 Dec: 231 ms\n231 · jump · lost\nu");
+  assert.match(lightsText({ state: { best: null, attempts: [] }, day: "2026-12-23", url: "u" }), /no time/);
+});
+
+test("a long line is thinned and keeps both ends", () => {
+  const line = Array.from({ length: 1000 }, (_, i) => [i, 0]);
+  const short = thinned(line, 100);
+  assert.equal(short.length, 100);
+  assert.deepEqual([short[0], short.at(-1)], [line[0], line.at(-1)]);
+  assert.equal(thinned(short, 400), short);
 });

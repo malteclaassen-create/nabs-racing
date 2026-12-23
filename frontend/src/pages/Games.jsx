@@ -9,10 +9,12 @@ import { useSpecificTitle } from "../utils/pageTitle.js";
 import { CardBar, DriverAvatar, ErrorBox, Notice, PageHeader, Skeleton } from "../components/ui.jsx";
 import SlidingTabs from "../components/SlidingTabs.jsx";
 import Flag from "../components/Flag.jsx";
+import { DrawGame, LightsGame, TodayBest } from "./GamesSkill.jsx";
 import { matchNames, shareText, timeLeft } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
-// /games: two puzzles a day, the same for everybody, and a table for the week.
+// /games: two puzzles and two games of skill (GamesSkill.jsx) a day, the same
+// for everybody, and a table for the week.
 //
 // The answer is not in this page. A guess goes to the server and the
 // comparison comes back (backend services/gamesService.js), so the state shown
@@ -46,6 +48,8 @@ const GAMES = {
     ],
     legend: "NABS races is how often the league has been there. Yellow means one off, and the arrow points to the answer.",
   },
+  lights: { tab: "Lights", title: "Lights Out", Skill: LightsGame, unit: " ms" },
+  draw: { tab: "Draw", title: "Draw the Track", Skill: DrawGame, unit: "%" },
 };
 
 export default function Games() {
@@ -70,13 +74,18 @@ export default function Games() {
     setPlayed((p) => ({ ...p, [game]: next }));
     if (next.done) board.reload();
   };
+  // Every start and every drawing counts at once.
+  const onSkill = (next) => {
+    setPlayed((p) => ({ ...p, [game]: next }));
+    board.reload();
+  };
 
   return (
     <div className="content-in">
       <PageHeader
         eyebrow="Daily games"
         title="Games"
-        subtitle="Two puzzles a day, the same for everybody. The fewer guesses you need, the more points you get."
+        subtitle="Four small games, new every day and the same for everybody. Each one is worth up to 10 points."
         right={data && <NextPuzzle at={data.nextAt} onDue={today.reload} />}
       />
       {today.error && !data ? (
@@ -99,10 +108,12 @@ export default function Games() {
             />
             {!data ? (
               <Skeleton className="h-96 w-full rounded-xl" />
+            ) : state && GAMES[game].Skill ? (
+              <SkillCard key={`${data.day}-${game}`} game={game} state={state} day={data.day} canPlay={isLoggedIn} onState={onSkill} best={board.data?.today?.[game]} />
             ) : state ? (
               <GameCard key={`${data.day}-${game}`} game={game} state={state} data={data} canPlay={isLoggedIn} onGuess={onGuess} />
             ) : (
-              <div className="card px-5 py-8 text-sm text-light">There is no puzzle here today.</div>
+              <div className="card px-5 py-8 text-sm text-light">There is nothing to play here today.</div>
             )}
           </div>
           <Leaderboard board={board} />
@@ -112,7 +123,7 @@ export default function Games() {
   );
 }
 
-// The countdown to the next pair of puzzles. When it runs out the page fetches
+// The countdown to the next day's games. When it runs out the page fetches
 // them itself.
 function NextPuzzle({ at, onDue }) {
   const [now, setNow] = useState(() => Date.now());
@@ -130,7 +141,7 @@ function NextPuzzle({ at, onDue }) {
   return (
     <div className="shrink-0 sm:text-right">
       <div className="font-mono text-2xl font-bold tabular-nums text-dark">{timeLeft(Date.parse(at) - now)}</div>
-      <div className="text-xs text-light">until the next puzzles</div>
+      <div className="text-xs text-light">until the next games</div>
     </div>
   );
 }
@@ -173,6 +184,29 @@ function GameCard({ game, state, data, canPlay, onGuess }) {
             <p className="mt-4 text-xs leading-relaxed text-light">{g.legend}</p>
           </div>
         )}
+      </div>
+    </section>
+  );
+}
+
+function SkillCard({ game, state, day, canPlay, onState, best }) {
+  const { title, Skill, unit } = GAMES[game];
+  return (
+    <section className="card">
+      <CardBar
+        title={title}
+        right={
+          game === "lights" && (
+            <span className="font-mono text-xs font-bold tabular-nums text-light">
+              {state.attempts.length} of {state.tries} used
+            </span>
+          )
+        }
+      />
+      <div className="space-y-5 p-4 sm:p-6">
+        <Skill state={state} day={day} canPlay={canPlay} onState={onState} />
+        {!canPlay && <SignIn />}
+        <TodayBest rows={best} unit={unit} />
       </div>
     </section>
   );
@@ -469,7 +503,7 @@ function Leaderboard({ board }) {
       ) : (
         <>
           {top.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-light">Nobody has finished a puzzle this week yet. The first spot is free.</p>
+            <p className="px-5 py-6 text-sm text-light">Nobody has played this week yet. The first spot is free.</p>
           ) : (
             <ol className="divide-y divide-border">
               {top.map((r, i) => (
@@ -480,7 +514,7 @@ function Leaderboard({ board }) {
           )}
           <p className="border-t border-border px-5 py-3 text-xs leading-relaxed text-light">
             {streak > 0 && <span className="font-bold text-dark">You have played {streak} {streak === 1 ? "day" : "days"} in a row. </span>}
-            10 points for the first guess, then 8, 6, 5, 4, 3, 2 and 1. A new week starts on Monday.
+            In the puzzles the first guess is worth 10 points, then 8, 6, 5, 4, 3, 2 and 1. A new week starts on Monday.
           </p>
         </>
       )}
@@ -504,7 +538,7 @@ function BoardRow({ row }) {
           )}
         </span>
         <span className="block truncate text-xs text-light">
-          {row.solved} of {row.played} solved
+          {row.played} {row.played === 1 ? "game" : "games"}
           {row.streak > 1 && ` · ${row.streak} days in a row`}
         </span>
       </span>

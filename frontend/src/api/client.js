@@ -1135,6 +1135,9 @@ export const api = {
   // The daily games (backend routes/games.js).
   gamesToday: () => request("/games/today", { userAuth: true }),
   gamesLeaderboard: () => request("/games/leaderboard", { userAuth: true }),
+  lightsStart: (day) => request("/games/lights/start", { method: "POST", body: { day }, userAuth: true }),
+  lightsFinish: (day, ms) => request("/games/lights/finish", { method: "POST", body: { day, ms }, userAuth: true }),
+  drawHandIn: (day, points) => request("/games/draw/hand-in", { method: "POST", body: { day, points }, userAuth: true }),
   gameGuess: (game, day, id) => request(`/games/${game}/guess`, { method: "POST", body: { day, id }, userAuth: true }),
   newsArticle: (slug) => request(`/news/article/${encodeURIComponent(slug)}`),
   newsDeskAccess: () => request("/news/desk/access", { auth: true }),

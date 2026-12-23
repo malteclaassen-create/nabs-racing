@@ -8,6 +8,13 @@
 // cannot change it. Every game a member plays is one row in "GamePlay" with
 // the guesses in order; the comparisons are worked out when it is read.
 //
+// The two games of skill keep their row the same way. Lights Out: every start
+// is written down BEFORE the lights come on, so reloading the page after a bad
+// one costs the start. The time itself is measured in the browser, it cannot be
+// anywhere else; the server only checks that enough time has passed. Draw the
+// Track: the line is sent in and measured here, and the circuit's shape comes
+// back with the score.
+//
 // Only public seasons count, for admins too: the pool is the same for all.
 // Both tables are raw-SQL managed (ensureGameTables, called from
 // ensureAppSchema) and mirrored by a migration.
@@ -18,6 +25,9 @@ import {
   GAMES, dayOf, shiftDay, weekStart, nextPuzzleAt, pointsFor, compareDrivers, compareTracks, continentOf,
   shownFraction, partialPath, rankPlays, streakOf,
 } from "../lib/games.js";
+import {
+  LIGHTS_MS, HOLD_MS, JUMP_MS, bestStart, startPoints, drawPoints, pathPoints, cleanDrawing, scoreDrawing,
+} from "../lib/skillGames.js";
 import { getPrivateSeasonIds } from "./seasonService.js";
 import { getCardRatings } from "./cardRatingService.js";
 import { withClassifiedPositions } from "./penalisedResults.js";
@@ -40,8 +50,10 @@ const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json",
 const GUESS_STARTS = 5;
 const ANSWER_STARTS = 15;
 const ANSWER_RECENT_MS = 400 * 86_400_000;
+// Nothing to remember about their shape, so nobody is asked to draw them.
+const OVALS = new Set(["Daytona", "Talladega"]);
 // How long an answer is not drawn again.
-const REPEAT_DAYS = { driver: 30, track: 20 };
+const REPEAT_DAYS = { driver: 30, track: 20, draw: 20 };
 
 export async function ensureGameTables(prisma) {
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "GamePuzzle" (
@@ -56,6 +68,8 @@ export async function ensureGameTables(prisma) {
     "day" TEXT NOT NULL,
     "guesses" TEXT NOT NULL,
     "solved" INTEGER NOT NULL DEFAULT 0,
+    "points" INTEGER NOT NULL DEFAULT 0,
+    "tries" INTEGER NOT NULL DEFAULT 0,
     "finishedAt" DATETIME,
     PRIMARY KEY ("discordId", "game", "day")
   )`);
@@ -217,19 +231,23 @@ async function buildPools(prisma) {
   }
   const trackPool = [...tracks.values()].sort((a, b) => a.name.localeCompare(b.name, "en"));
 
-  return { driver: { pool: driverPool, find: (id) => personOf.get(id) }, track: { pool: trackPool, find: (id) => tracks.get(id) } };
+  const track = { pool: trackPool, find: (id) => tracks.get(id) };
+  return { driver: { pool: driverPool, find: (id) => personOf.get(id) }, track, draw: track };
 }
 
 // --- today's answer ---------------------------------------------------------------
 
 function answersOf(game, pool, now) {
   if (game === "track") return pool;
+  if (game === "draw") return pool.filter((t) => !OVALS.has(t.id));
   return pool.filter(
     (d) => d.starts >= ANSWER_STARTS && d.country && d.rating != null && now - d.last < ANSWER_RECENT_MS
   );
 }
 
 async function todaysAnswer(prisma, pools, game, day) {
+  // Never the same circuit in both: the drawing would give the guess away.
+  const other = game === "draw" ? await todaysAnswer(prisma, pools, "track", day) : null;
   const read = async () => {
     const rows = await prisma.$queryRawUnsafe(`SELECT "answer" FROM "GamePuzzle" WHERE "day" = ? AND "game" = ?`, day, game);
     return rows[0]?.answer ?? null;
@@ -243,7 +261,7 @@ async function todaysAnswer(prisma, pools, game, day) {
   );
   const used = new Set(recent.map((r) => pools[game].find(r.answer)));
   const all = answersOf(game, pools[game].pool, Date.now());
-  const fresh = all.filter((x) => !used.has(x));
+  const fresh = all.filter((x) => !used.has(x) && x !== other);
   const from = fresh.length ? fresh : all;
   if (!from.length) return null;
   const pick = from[randomInt(from.length)].id;
@@ -266,6 +284,22 @@ async function readPlay(prisma, discordId, game, day) {
     `SELECT "guesses","solved" FROM "GamePlay" WHERE "discordId" = ? AND "game" = ? AND "day" = ?`, discordId, game, day
   );
   return rows[0] ? { raw: rows[0].guesses, guesses: JSON.parse(rows[0].guesses), solved: !!Number(rows[0].solved) } : null;
+}
+
+// Written only onto the guesses that were read before, so two taps at once
+// cannot both count or overwrite each other. False when somebody was quicker.
+async function savePlay(prisma, discordId, game, day, play, { guesses, solved = false, points = 0, tries = 0, finished }) {
+  const values = [JSON.stringify(guesses), solved ? 1 : 0, points, tries, finished ? new Date().toISOString() : null];
+  const wrote = play
+    ? await prisma.$executeRawUnsafe(
+        `UPDATE "GamePlay" SET "guesses" = ?, "solved" = ?, "points" = ?, "tries" = ?, "finishedAt" = ? WHERE "discordId" = ? AND "game" = ? AND "day" = ? AND "guesses" = ?`,
+        ...values, discordId, game, day, play.raw
+      )
+    : await prisma.$executeRawUnsafe(
+        `INSERT OR IGNORE INTO "GamePlay" ("guesses","solved","points","tries","finishedAt","discordId","game","day") VALUES (?,?,?,?,?,?,?,?)`,
+        ...values, discordId, game, day
+      );
+  return Number(wrote) > 0;
 }
 
 const driverView = ({ id, name, handle, photoUrl, country, team, teamColor, rating, starts, wins }) => ({
@@ -304,8 +338,36 @@ function gameView(game, pools, answer, play) {
   return out;
 }
 
-// Everything the page needs: the names to pick from, and the member's two
-// games as they stand. A visitor gets the untouched puzzles to look at.
+// A start is { ms }, { jump: true }, or { at, hold } while it runs. One that
+// was never finished is a lost one.
+function lightsView(play) {
+  const attempts = play?.guesses || [];
+  const best = bestStart(attempts);
+  return {
+    tries: GAMES.lights.tries,
+    done: attempts.length >= GAMES.lights.tries,
+    attempts: attempts.map((a) => ({ ms: a.ms ?? null, jump: !!a.jump })),
+    best,
+    points: startPoints(best),
+  };
+}
+
+// The name is the task; the shape only comes with the score.
+function drawView(answer, play) {
+  const own = play?.guesses[0];
+  return {
+    tries: GAMES.draw.tries,
+    done: !!own,
+    track: trackView(answer),
+    pct: own?.pct ?? null,
+    points: own ? drawPoints(own.pct) : 0,
+    drawing: own ? `M${own.points.map((p) => p.join(",")).join(" L")} Z` : null,
+    outline: own ? OUTLINES[answer.id] : null,
+  };
+}
+
+// Everything the page needs: the names to pick from, and the member's games
+// as they stand. A visitor gets the untouched puzzles to look at.
 export async function getToday(prisma, discordId) {
   const now = new Date();
   const day = dayOf(now);
@@ -318,10 +380,14 @@ export async function getToday(prisma, discordId) {
     games: {},
   };
   for (const game of Object.keys(GAMES)) {
+    const play = discordId ? await readPlay(prisma, discordId, game, day) : null;
+    if (game === "lights") {
+      out.games[game] = lightsView(play);
+      continue;
+    }
     const answer = await todaysAnswer(prisma, pools, game, day);
-    out.games[game] = answer
-      ? gameView(game, pools, answer, discordId ? await readPlay(prisma, discordId, game, day) : null)
-      : null;
+    if (!answer) out.games[game] = null;
+    else out.games[game] = game === "draw" ? drawView(answer, play) : gameView(game, pools, answer, play);
   }
   return out;
 }
@@ -343,20 +409,66 @@ export async function makeGuess(prisma, discordId, game, day, guessId) {
 
   const guesses = [...before, guess.id];
   const solved = guess === answer;
-  const finishedAt = solved || guesses.length >= GAMES[game].tries ? new Date().toISOString() : null;
-  // Written only onto the guesses that were read above, so two taps at once
-  // cannot both count or overwrite each other.
-  const wrote = play
-    ? await prisma.$executeRawUnsafe(
-        `UPDATE "GamePlay" SET "guesses" = ?, "solved" = ?, "finishedAt" = ? WHERE "discordId" = ? AND "game" = ? AND "day" = ? AND "guesses" = ?`,
-        JSON.stringify(guesses), solved ? 1 : 0, finishedAt, discordId, game, today, play.raw
-      )
-    : await prisma.$executeRawUnsafe(
-        `INSERT OR IGNORE INTO "GamePlay" ("discordId","game","day","guesses","solved","finishedAt") VALUES (?,?,?,?,?,?)`,
-        discordId, game, today, JSON.stringify(guesses), solved ? 1 : 0, finishedAt
-      );
-  if (!Number(wrote)) throw fail(409, "That was two guesses at once. Try again.");
+  const saved = await savePlay(prisma, discordId, game, today, play, {
+    guesses, solved, points: pointsFor(solved, guesses.length), tries: guesses.length,
+    finished: solved || guesses.length >= GAMES[game].tries,
+  });
+  if (!saved) throw fail(409, "That was two guesses at once. Try again.");
   return gameView(game, pools, answer, { guesses, solved });
+}
+
+// --- the games of skill -----------------------------------------------------------------
+
+// A start of Lights Out: writes it down and says how long the lights stay on.
+export async function startLights(prisma, discordId, day) {
+  if (day !== dayOf()) throw fail(409, "It is a new day. Reload the page to play.");
+  const play = await readPlay(prisma, discordId, "lights", day);
+  const before = play?.guesses || [];
+  if (before.length >= GAMES.lights.tries) throw fail(409, "You have used all your starts today.");
+  const hold = randomInt(HOLD_MS[0], HOLD_MS[1] + 1);
+  // One that is still running was abandoned: used, without a time.
+  const guesses = [...before.map((a) => (a.at ? { lost: true } : a)), { at: Date.now(), hold }];
+  const best = bestStart(before);
+  const saved = await savePlay(prisma, discordId, "lights", day, play, {
+    guesses, points: startPoints(best), finished: before.length > 0,
+  });
+  if (!saved) throw fail(409, "That was two starts at once. Try again.");
+  return { n: guesses.length, hold };
+}
+
+// ... and how it went: a time in milliseconds, or null for a jump start. `day`
+// is the day it was started on, which may have ended since.
+export async function finishLights(prisma, discordId, day, rawMs) {
+  const play = await readPlay(prisma, discordId, "lights", String(day || ""));
+  const run = play?.guesses.at(-1);
+  if (!run?.at) throw fail(409, "That start is over already.");
+  if (rawMs !== null && !(Number.isFinite(rawMs) && rawMs >= 0)) throw fail(400, "That is not a time.");
+  const ms = rawMs === null || rawMs < JUMP_MS ? null : Math.min(Math.round(rawMs), 9999);
+  if (ms !== null && Date.now() - run.at < LIGHTS_MS + run.hold + ms - 100) {
+    throw fail(400, "That was quicker than the lights.");
+  }
+  const guesses = [...play.guesses.slice(0, -1), ms === null ? { jump: true } : { ms }];
+  // It counts from the first start on, not only once all five are used.
+  const saved = await savePlay(prisma, discordId, "lights", day, play, {
+    guesses, points: startPoints(bestStart(guesses)), finished: true,
+  });
+  if (!saved) throw fail(409, "That start is over already.");
+  return lightsView({ guesses });
+}
+
+export async function handInDrawing(prisma, discordId, day, raw) {
+  if (day !== dayOf()) throw fail(409, "It is a new day. Reload the page to play.");
+  const drawing = cleanDrawing(raw);
+  if (!drawing) throw fail(400, "Draw the whole lap first.");
+  const answer = await todaysAnswer(prisma, await getGamePools(prisma), "draw", day);
+  if (!answer) throw fail(409, "There is no circuit to draw today.");
+  if (await readPlay(prisma, discordId, "draw", day)) throw fail(409, "You have already handed one in today.");
+  const own = scoreDrawing(drawing, pathPoints(OUTLINES[answer.id].path));
+  const saved = await savePlay(prisma, discordId, "draw", day, null, {
+    guesses: [own], points: drawPoints(own.pct), finished: true,
+  });
+  if (!saved) throw fail(409, "You have already handed one in today.");
+  return drawView(answer, { guesses: [own] });
 }
 
 // --- the leaderboard ------------------------------------------------------------------
@@ -384,23 +496,34 @@ async function membersByDiscord(prisma, ids) {
 
 export async function getLeaderboard(prisma, discordId) {
   const today = dayOf();
-  const [rows, banned] = await Promise.all([
-    prisma.$queryRawUnsafe(`SELECT "discordId","day","guesses","solved" FROM "GamePlay" WHERE "finishedAt" IS NOT NULL`),
+  const [rows, skill, banned] = await Promise.all([
+    prisma.$queryRawUnsafe(`SELECT "discordId","day","solved","points","tries" FROM "GamePlay" WHERE "finishedAt" IS NOT NULL`),
+    prisma.$queryRawUnsafe(
+      `SELECT "discordId","game","guesses" FROM "GamePlay" WHERE "day" = ? AND "game" IN ('lights','draw') AND "finishedAt" IS NOT NULL`, today
+    ),
     getBannedSet(prisma),
   ]);
   const plays = rows
     .filter((r) => !banned.has(r.discordId))
-    .map((r) => ({ discordId: r.discordId, day: r.day, solved: !!Number(r.solved), guesses: JSON.parse(r.guesses).length }));
+    .map((r) => ({ discordId: r.discordId, day: r.day, solved: !!Number(r.solved), points: Number(r.points), guesses: Number(r.tries) }));
   const members = await membersByDiscord(prisma, [...new Set(plays.map((p) => p.discordId))]);
   // The Discord id itself stays here; the page only needs to know which is you.
+  const person = (id) => ({ ...(members.get(id) || { name: "Member", photoUrl: null, handle: null }), me: id === discordId });
   const table = (from) =>
-    rankPlays(plays, today, from).map(({ discordId: id, ...r }) => ({
-      ...r, ...(members.get(id) || { name: "Member", photoUrl: null, handle: null }), me: id === discordId,
-    }));
+    rankPlays(plays, today, from).map(({ discordId: id, ...r }) => ({ ...r, ...person(id) }));
+  // Today's five best at a game of skill: a time counts down, a percentage up.
+  const best = (game, valueOf, sign) =>
+    skill
+      .filter((r) => r.game === game && !banned.has(r.discordId))
+      .map((r) => ({ ...person(r.discordId), value: valueOf(JSON.parse(r.guesses)) }))
+      .filter((r) => r.value != null)
+      .sort((a, b) => sign * (a.value - b.value))
+      .slice(0, 5);
   return {
     weekStart: weekStart(today),
     week: table(weekStart(today)),
     allTime: table(null),
+    today: { lights: best("lights", bestStart, 1), draw: best("draw", (g) => g[0]?.pct, -1) },
     streak: discordId ? streakOf(new Set(plays.filter((p) => p.discordId === discordId).map((p) => p.day)), today) : 0,
   };
 }

@@ -71,7 +71,7 @@ describe("the table", () => {
     expect(streakOf(days, "2026-12-24")).toBe(0);
   });
   it("ranks the week, shares level places and keeps older days for the streak", () => {
-    const p = (discordId, day, solved, guesses) => ({ discordId, day, solved, guesses });
+    const p = (discordId, day, solved, guesses) => ({ discordId, day, solved, guesses, points: pointsFor(solved, guesses) });
     const plays = [
       p("a", "2026-12-20", true, 1), p("a", "2026-12-21", true, 2),
       p("b", "2026-12-21", true, 2), p("c", "2026-12-21", false, 8), p("d", "2026-12-20", true, 1),
