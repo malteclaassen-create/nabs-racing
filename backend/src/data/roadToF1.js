@@ -60,11 +60,19 @@ export const SERIES = {
   f1: { name: "Formula 1", rounds: 24, field: 22, level: 86, teams: [] },
 };
 
+// Where the junior series go, two races a visit. Karts have a track of their own.
+export const JUNIOR_CALENDAR = {
+  f4: [["Most", "cz", "Most"], ["Mugello", "it", "Mugello"], ["Zandvoort", "nl", "Zandvoort"], ["Hockenheim", "de", "Hockenheim"], ["Spielberg", "at", "RedBullRing"], ["Imola", "it", "Imola"], ["Monza", "it", "Monza"]],
+  f3: [["Bahrain", "bh", "Bahrain"], ["Imola", "it", "Imola"], ["Monaco", "mc", "Monaco"], ["Barcelona", "es", "Barcelona"], ["Spielberg", "at", "RedBullRing"], ["Silverstone", "gb", "Silverstone"], ["Budapest", "hu", "Hungaroring"], ["Spa", "be", "Spa"], ["Monza", "it", "Monza"]],
+  f2: [["Bahrain", "bh", "Bahrain"], ["Jeddah", "sa", "Jeddah"], ["Imola", "it", "Imola"], ["Monaco", "mc", "Monaco"], ["Barcelona", "es", "Barcelona"], ["Spielberg", "at", "RedBullRing"], ["Silverstone", "gb", "Silverstone"], ["Spa", "be", "Spa"], ["Monza", "it", "Monza"], ["Baku", "az", "Baku"], ["Losail", "qa", "Losail"], ["Abu Dhabi", "ae", "YasMarina"]],
+};
+
+// The Grands Prix: name, country, and the outline in circuitOutlines.json.
 export const CALENDAR = [
-  ["Australia", "au"], ["China", "cn"], ["Japan", "jp"], ["Bahrain", "bh"], ["Saudi Arabia", "sa"], ["Miami", "us"],
-  ["Canada", "ca"], ["Monaco", "mc"], ["Barcelona", "es"], ["Austria", "at"], ["Britain", "gb"], ["Belgium", "be"],
-  ["Hungary", "hu"], ["Portugal", "pt"], ["Italy", "it"], ["Madrid", "es"], ["Azerbaijan", "az"], ["Singapore", "sg"],
-  ["Austin", "us"], ["Mexico", "mx"], ["Brazil", "br"], ["Las Vegas", "us"], ["Qatar", "qa"], ["Abu Dhabi", "ae"],
+  ["Australia", "au", "Melbourne"], ["China", "cn", "Shanghai"], ["Japan", "jp", "Suzuka"], ["Bahrain", "bh", "Bahrain"], ["Saudi Arabia", "sa", "Jeddah"], ["Miami", "us", "Miami"],
+  ["Canada", "ca", "Montreal"], ["Monaco", "mc", "Monaco"], ["Barcelona", "es", "Barcelona"], ["Austria", "at", "RedBullRing"], ["Britain", "gb", "Silverstone"], ["Belgium", "be", "Spa"],
+  ["Hungary", "hu", "Hungaroring"], ["Portugal", "pt", "Portimao"], ["Italy", "it", "Monza"], ["Madrid", "es", "Madrid"], ["Azerbaijan", "az", "Baku"], ["Singapore", "sg", "Singapore"],
+  ["Austin", "us", "COTA"], ["Mexico", "mx", "Mexico"], ["Brazil", "br", "Interlagos"], ["Las Vegas", "us", "LasVegas"], ["Qatar", "qa", "Losail"], ["Abu Dhabi", "ae", "YasMarina"],
 ];
 
 // Invented drivers: a country and surnames from there.

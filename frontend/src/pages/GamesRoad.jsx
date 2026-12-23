@@ -7,6 +7,8 @@ import { CardBar, DriverAvatar, ErrorBox, Field, Notice, Skeleton, TeamDot } fro
 import { COUNTRIES } from "../data/countries.js";
 import { CopyButton, gamesUrl } from "./GamesSkill.jsx";
 import { SignIn } from "./GamesGuess.jsx";
+import { Circuit, RaceFilm, RaceResult, SeasonSoFar, TeamCar, TitleParty } from "./RoadRace.jsx";
+import { motionOff } from "../hooks/motion.js";
 import { ordinal, roadText, trendOf } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
@@ -34,12 +36,18 @@ export default function RoadGame({ canPlay }) {
   const head = useRef(null);
   const now = step || loaded.data;
   const career = now?.career;
+  // While a season is still playing, everything around it stands as before: the
+  // list of years would give away how it ends.
+  const [before, setBefore] = useState(null);
+  const told = before && career?.phase === "recap" ? before : career;
+  const reveal = useCallback(() => setBefore(null), []);
 
   const send = async (call) => {
     setBusy(true);
     setError(null);
     try {
       const next = await call();
+      setBefore(next.career.phase === "recap" && !motionOff() ? career : null);
       setStep(next);
       setFresh(false);
       if (next.career.phase === "over") reload();
@@ -62,8 +70,8 @@ export default function RoadGame({ canPlay }) {
   if (!now) body = loaded.error ? <ErrorBox message={loaded.error} onRetry={reload} /> : <Skeleton className="h-96 w-full rounded-xl" />;
   else if (!career || fresh) body = <NewDriver last={career?.me} canPlay={canPlay} busy={busy} onBegin={(d) => send(() => api.roadBegin({ ...d, n: now.n }))} onBack={career && (() => setFresh(false))} />;
   else {
-    const Step = { offers: Offers, event: Story, outcome: Story, recap: Recap, over: TheEnd }[career.phase];
-    body = <Step key={now.n} career={career} busy={busy} onChoose={choose} onAgain={() => setFresh(true)} />;
+    const Step = { offers: Offers, event: Story, outcome: Story, raceday: RaceDay, recap: Recap, over: TheEnd }[career.phase];
+    body = <Step key={now.n} live={!!step && !motionOff()} career={career} busy={busy} onChoose={choose} onShown={reveal} onAgain={() => setFresh(true)} />;
   }
   const playing = career && !fresh;
 
@@ -72,14 +80,14 @@ export default function RoadGame({ canPlay }) {
       <div className="min-w-0 space-y-5">
         <section className="card scroll-mt-24" ref={head}>
           <CardBar title="Road to F1" right={playing && <span className="font-mono text-xs font-bold tabular-nums text-light">{career.year}</span>} />
-          {playing && <DriverStrip career={career} />}
+          {playing && <DriverStrip career={told} />}
           <div className="space-y-5 p-4 sm:p-6">
             {body}
             {error && <Notice kind="error">{error}</Notice>}
             {now && !canPlay && <SignIn />}
           </div>
         </section>
-        {playing && career.phase !== "over" && career.history.length > 0 && <History career={career} />}
+        {playing && career.phase !== "over" && told.history.length > 0 && <History career={told} />}
         {playing && career.phase !== "over" && (
           <button type="button" className="text-xs font-semibold text-light underline-offset-2 hover:text-dark hover:underline" onClick={() => setFresh(true)}>
             Start a new career
@@ -87,7 +95,7 @@ export default function RoadGame({ canPlay }) {
         )}
       </div>
       <div className="min-w-0 space-y-5">
-        {playing && <Records career={career} />}
+        {playing && <Records career={told} />}
         <BestCareers data={loaded.data} />
       </div>
     </>
@@ -153,9 +161,9 @@ function NewDriver({ last, canPlay, busy, onBegin, onBack }) {
 function DriverStrip({ career }) {
   const { me, totals } = career;
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-border px-4 py-3 sm:px-6">
+    <div className="flex flex-wrap overflow-hidden items-center gap-x-6 gap-y-3 border-b border-border px-4 py-3 sm:px-6">
       <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
-        <span className="font-display text-3xl font-extrabold leading-none tabular-nums text-dark">{me.number}</span>
+        <span key={me.team} className="road-drive-in"><TeamCar color={me.color} team={me.team} number={me.number} kart={me.kart} className="h-11 w-28" /></span>
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-sm font-bold text-dark">
             <Flag code={me.country} w={18} h={13} />
@@ -221,7 +229,8 @@ function Offer({ o }) {
   return (
     <>
       <span className="flex items-start justify-between gap-3">
-        <span className="min-w-0">
+        <TeamCar color={o.color} team={o.team} kart={o.kart} className="hidden h-9 w-24 shrink-0 min-[400px]:block" />
+        <span className="min-w-0 flex-1">
           <span className="block text-base font-bold leading-tight text-dark">{o.team}</span>
           <span className="mt-0.5 block text-xs text-light">
             {o.series}
@@ -320,7 +329,7 @@ function Story({ career, busy, onChoose }) {
               ))}
             </ul>
           </div>
-          <button type="button" className="btn-primary h-11 w-full px-6 sm:w-auto" disabled={busy} onClick={() => onChoose(0)}>Race the season</button>
+          <button type="button" className="btn-primary h-11 w-full px-6 sm:w-auto" disabled={busy} onClick={() => onChoose(0)}>Start the season</button>
         </>
       )}
     </>
@@ -329,14 +338,86 @@ function Story({ career, busy, onChoose }) {
 
 // --- the season
 
-const placeTone = (p) => (p === 1 ? "bg-[#EAB308] text-[#1a1300]" : p && p <= 3 ? "bg-accent/25 text-dark" : p && p <= 10 ? "bg-ok/15 text-dark" : p ? "bg-surface2 text-medium" : "bg-bad/15 text-bad");
+// First the race that was just decided, then the rounds up to now, then the rest.
+// On a page that was reloaded it is all there at once.
+function useShow(career, live, rounds) {
+  const { film } = career;
+  const [filming, setFilming] = useState(!!film && live);
+  const [counting, setCounting] = useState(live && rounds.length > 0);
+  return {
+    filming,
+    open: !filming && !counting,
+    top: filming ? (
+      <RaceFilm film={film} number={career.me.number} onDone={() => setFilming(false)} />
+    ) : film ? (
+      <RaceResult film={film} />
+    ) : null,
+    from: live && (filming || counting) ? (film ? film.round - 1 : 0) : rounds.length,
+    counted: () => setCounting(false),
+  };
+}
 
-function Recap({ career, busy, onChoose }) {
-  const s = career.season;
-  const [table, setTable] = useState("drivers");
-  const reserve = !s.position;
+// A big race: where you stand, and how you want to drive it.
+function RaceDay({ career, live, busy, onChoose }) {
+  const { day } = career;
+  const show = useShow(career, live, day.rounds);
   return (
     <>
+      {show.top}
+      {!show.filming && day.rounds.length > 0 && (
+        <SeasonSoFar rounds={day.rounds} total={day.total} field={career.field} from={show.from} onDone={show.counted} />
+      )}
+      {show.open && (
+        <div className={`space-y-4 ${live ? "content-in" : ""}`}>
+          <div className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
+            <div>
+              <p className="flex items-center gap-2 text-xs font-semibold text-light">
+                {day.country && <Flag code={day.country} w={18} h={13} />}
+                {day.last ? "The last race of the season" : `Round ${day.round} of ${day.total}`}
+              </p>
+              <h3 className="mt-1 font-display text-2xl font-extrabold leading-tight tracking-tight text-dark sm:text-3xl">{day.country ? day.name : `${day.seriesName}, ${day.name}`}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-medium">{day.stake}</p>
+              <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                <Stat label="On the grid" value={ordinal(day.grid)} />
+                <Stat label="Championship" value={ordinal(day.position)} />
+                <Stat label="Points" value={day.points} />
+                <Stat label="Track" value={day.wet ? "Wet" : "Dry"} />
+              </dl>
+            </div>
+            <div className="rounded-xl bg-[#0b1220] p-2">
+              <Circuit outline={day.outline} className="h-32 w-full" label={`The circuit: ${day.name}`} />
+            </div>
+          </div>
+          <p className="text-sm font-bold text-dark">How do you drive it?</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {day.options.map((o, i) => (
+              <button key={i} type="button" className={OPTION} disabled={busy} onClick={() => onChoose(i)}>
+                <span className="block text-sm font-bold text-dark">{o.label}</span>
+                <span className="mt-1 block text-xs text-light">{o.gamble && "A gamble. "}{o.note}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Recap({ career, live, busy, onChoose, onShown }) {
+  const s = career.season;
+  const rounds = s.rounds || [];
+  const show = useShow(career, live, rounds);
+  useEffect(() => {
+    if (show.open) onShown();
+  }, [show.open, onShown]);
+  const [table, setTable] = useState("drivers");
+  const reserve = !s.position;
+  const season = rounds.length > 0 && !show.filming && <SeasonSoFar rounds={rounds} total={rounds.length} field={s.table.length} from={show.from} onDone={show.counted} />;
+  if (!show.open) return <>{show.top}{season}</>;
+  return (
+    <>
+      {show.top}
+      {s.title && <TitleParty text={s.series === "f1" ? "World champion" : `${s.seriesName} champion`} />}
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-light">{s.seriesName} {s.year}, {s.team}</p>
@@ -358,14 +439,7 @@ function Recap({ career, busy, onChoose }) {
             <Stat label="Poles" value={s.poles} />
             <Stat label="Not finished" value={s.out} />
           </dl>
-          <ol className="grid grid-cols-6 gap-1.5 sm:grid-cols-8" aria-label="Race by race">
-            {s.rounds.map((r, i) => (
-              <li key={i} className={`flex flex-col items-center rounded-md px-1 py-1.5 ${placeTone(r.place)}`} title={`${r.name}${r.wet ? " (wet)" : ""}: started ${ordinal(r.grid)}, won by ${r.winner}`}>
-                {r.country ? <Flag code={r.country} title={r.name} w={16} h={11} /> : <span className="font-mono text-[10px] leading-[11px]">{i + 1}</span>}
-                <span className="mt-1 font-mono text-xs font-bold tabular-nums">{r.place ? `P${r.place}` : "Out"}</span>
-              </li>
-            ))}
-          </ol>
+          {season}
         </>
       )}
       <p className="text-sm text-medium">

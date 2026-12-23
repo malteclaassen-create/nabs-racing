@@ -83,6 +83,7 @@ export default function Games() {
   const wanted = params.get("play") || "";
   const game = wanted === "road" || Object.hasOwn(GAMES, wanted) ? wanted : null;
   const endless = !!game && params.get("view") === "endless";
+  const pack = params.get("pack") || undefined;
   const from = useRef(game);
   useEffect(() => {
     if (from.current !== game) window.scrollTo(0, 0);
@@ -143,7 +144,7 @@ export default function Games() {
         </div>
       ) : endless && data ? (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <EndlessGame key={`${game}-${who}`} game={game} title={GAMES[game].title} guess={GAMES[game].columns && GAMES[game]} data={data} canPlay={isLoggedIn} />
+          <EndlessGame pack={pack} key={`${game}-${who}`} game={game} title={GAMES[game].title} guess={GAMES[game].columns && GAMES[game]} data={data} canPlay={isLoggedIn} />
         </div>
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">

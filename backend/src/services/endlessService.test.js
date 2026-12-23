@@ -106,4 +106,15 @@ describe("endless mode", () => {
     const both = await Promise.allSettled([1, 2].map(() => e.playEndless(prisma, "ann", "track", { n, giveUp: true })));
     expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
   });
+
+  it("has packs for two games only, each with a best of its own", async () => {
+    expect(["driver-f1", "driver-mixed", "billion-f1", "billion-mixed", "chess"].every(e.isEndless)).toBe(true);
+    expect(["track-f1", "driver-nabs", "driver-f1-x", "driver-", "constructor", "toString-f1"].some(e.isEndless)).toBe(false);
+    const { n, state } = await e.nextEndless(prisma, "ann", "driver-f1");
+    expect(state).toMatchObject({ done: false, answer: null });
+    const id = answerOf("ann", "driver-f1");
+    expect(await e.playEndless(prisma, "ann", "driver-f1", { n, id })).toMatchObject({ best: 1, state: { solved: true, answer: { league: "F1" } } });
+    expect((await e.getEndless(prisma, "ann", "driver-f1")).options.drivers.some((d) => d.id === id)).toBe(true);
+    expect((await e.getEndless(prisma, "ann", "billion-f1")).best).toBeNull();
+  });
 });

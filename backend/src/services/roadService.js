@@ -7,6 +7,7 @@
 // it was shown on, so two taps at once count once.
 // ---------------------------------------------------------------------------
 import { randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { STYLES, begin, choose, viewOf } from "../lib/roadToF1.js";
 import { getBannedSet } from "../lib/members.js";
 import { membersByDiscord } from "./gamesService.js";
@@ -30,6 +31,15 @@ export async function ensureRoadTables(prisma) {
   )`);
 }
 
+// The circuit a race is on, for its picture; a kart track has none here.
+const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
+const outlineOf = (id) => (OUTLINES[id] ? { box: OUTLINES[id].box, path: OUTLINES[id].path } : null);
+function pageOf(career) {
+  const v = viewOf(career);
+  for (const x of [v.day, v.film]) if (x) x.outline = outlineOf(x.circuit);
+  return v;
+}
+
 async function read(prisma, discordId) {
   const rows = discordId ? await prisma.$queryRawUnsafe(`SELECT "n","state" FROM "GameRoad" WHERE "discordId" = ?`, discordId) : [];
   return rows[0] ? { n: Number(rows[0].n), career: JSON.parse(rows[0].state) } : { n: 0, career: null };
@@ -41,7 +51,7 @@ async function save(prisma, discordId, n, career) {
     ? await prisma.$executeRawUnsafe(`UPDATE "GameRoad" SET "n" = ?, "state" = ? WHERE "discordId" = ? AND "n" = ?`, n + 1, state, discordId, n)
     : await prisma.$executeRawUnsafe(`INSERT OR IGNORE INTO "GameRoad" ("n","state","discordId") VALUES (?,?,?)`, 1, state, discordId);
   if (!Number(wrote)) throw fail(409, "Your career has moved on. Reload the page.");
-  return { n: n + 1, career: viewOf(career) };
+  return { n: n + 1, career: pageOf(career) };
 }
 
 export async function getRoad(prisma, discordId) {
@@ -56,7 +66,7 @@ export async function getRoad(prisma, discordId) {
   const own = rows.find((r) => r.discordId === discordId);
   return {
     n: now.n,
-    career: now.career && viewOf(now.career),
+    career: now.career && pageOf(now.career),
     best: own ? Number(own.score) : null,
     top: shown.map((r) => ({
       ...(members.get(r.discordId) || { name: "Member", photoUrl: null, handle: null }), ...JSON.parse(r.summary), score: Number(r.score), me: r.discordId === discordId,

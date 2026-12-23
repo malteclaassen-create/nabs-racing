@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client.js";
 import { useApi } from "../hooks/useApi.js";
 import { CardBar, DriverAvatar, ErrorBox, Notice, Skeleton } from "../components/ui.jsx";
 import { DrawGame, LightsGame } from "./GamesSkill.jsx";
 import { Puzzle } from "./GamesChess.jsx";
 import BillionGame from "./GamesBillion.jsx";
-import GamesTabs from "./GamesTabs.jsx";
+import GamesTabs, { PACKS, PackTabs } from "./GamesTabs.jsx";
 import { GuessGame, SignIn } from "./GamesGuess.jsx";
 import { withDeadline } from "./gamesPage.mjs";
 
@@ -25,8 +25,34 @@ const TEXT = {
   lights: { best: "Your best", top: "Quickest starts", unit: " ms" },
 };
 
-export default function EndlessGame({ game, title, guess, data, canPlay }) {
-  const t = TEXT[game];
+// Guess the Driver with real Formula 1, or with both (backend lib/f1Pack.js).
+const COLUMN = Object.fromEntries(
+  [["league", "Series"], ["team", "Team"], ["country", "Country"], ["lastSeason", "Last year"], ["starts", "Starts"], ["wins", "Wins"], ["titles", "Titles"]].map(([key, label]) => [key, { key, label }])
+);
+const DRIVER_PACK = {
+  f1: {
+    how: "A Formula 1 driver who raced in 2000 or later. Every guess shows how close you are.",
+    columns: ["team", "country", "lastSeason", "starts", "wins", "titles"].map((k) => COLUMN[k]),
+    legend: "Team is the last one they raced for, last year the last season they started a race in. Yellow means close: a team they used to drive for, within 3 years, 20 starts, 3 wins or 1 title. The arrow points to the answer.",
+  },
+  mixed: {
+    how: "It can be a NABS driver or one from Formula 1, 2000 or later. The first guess tells you which.",
+    columns: ["league", "team", "country", "starts", "wins"].map((k) => COLUMN[k]),
+    legend: "Team is the last one they raced for. Yellow means close: a team they used to drive for, starts within 15 or wins within 3. The arrow points to the answer.",
+  },
+};
+
+// A pack is a game of its own to the server: "driver-f1".
+export default function EndlessGame({ game: base, pack = "nabs", title, guess: daily, data: page, canPlay }) {
+  const packs = base === "driver" || base === "billion";
+  const which = packs && PACKS.some((p) => p.key === pack) ? pack : "nabs";
+  return <Endless key={which} base={base} pack={which} packs={packs} title={title} daily={daily} page={page} canPlay={canPlay} />;
+}
+
+function Endless({ base, pack, packs, title, daily, page, canPlay }) {
+  const game = pack === "nabs" ? base : `${base}-${pack}`;
+  const guess = pack === "nabs" ? daily : daily && { ...daily, ...DRIVER_PACK[pack], title: `${title} (${pack === "f1" ? "F1" : "NABS and F1"})` };
+  const t = TEXT[base];
   const loaded = useApi(useCallback(async () => {
     const d = await api.endless(game);
     return { ...d, state: withDeadline(d.state) };
@@ -37,6 +63,12 @@ export default function EndlessGame({ game, title, guess, data, canPlay }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const cur = round || loaded.data;
+  // The names of a pack come with its first answer.
+  const options = loaded.data?.options;
+  const data = useMemo(() => {
+    if (!options || base === "driver") return { ...page, ...options };
+    return pack === "f1" ? { ...page, ...options } : { ...page, f1: options };
+  }, [page, options, base, pack]);
   const n = useRef(0);
   useEffect(() => {
     if (cur) n.current = cur.n;
@@ -47,9 +79,9 @@ export default function EndlessGame({ game, title, guess, data, canPlay }) {
     n.current = r.n;
     setRound(r);
     // One in a Nabsillion tells when its car has landed.
-    if (game !== "billion") {
+    if (base !== "billion") {
       setShown(r);
-      if (r.state?.done || game === "lights") reload();
+      if (r.state?.done || base === "lights") reload();
     }
     return r;
   };
@@ -85,7 +117,7 @@ export default function EndlessGame({ game, title, guess, data, canPlay }) {
 
   let body;
   if (!cur) body = loaded.error ? <ErrorBox message={loaded.error} onRetry={reload} /> : <Skeleton className="h-72 w-full rounded-xl" />;
-  else if (game === "lights") {
+  else if (base === "lights") {
     const calls = {
       start: async () => {
         const run = await api.endlessNext(game);
@@ -95,7 +127,7 @@ export default function EndlessGame({ game, title, guess, data, canPlay }) {
       finish: async (ms) => (await play({ ms })).state,
     };
     body = <LightsGame state={state} day="endless" canPlay={canPlay} onState={() => {}} calls={calls} />;
-  } else if (game === "billion") {
+  } else if (base === "billion") {
     const calls = {
       next: async () => void take(await api.endlessNext(game)),
       answer: async (id) => void (await play({ id })),
@@ -105,7 +137,7 @@ export default function EndlessGame({ game, title, guess, data, canPlay }) {
       reload();
     };
     // A new run is a new game: the car, the score and the list start again.
-    body = <BillionGame key={cur.run} state={state} day="endless" data={data} canPlay={canPlay} onState={() => {}} onScored={landed} calls={calls} />;
+    body = <BillionGame key={cur.run} pack={pack} state={state} day="endless" data={data} canPlay={canPlay} onState={() => {}} onScored={landed} calls={calls} />;
   } else if (!state) {
     body = (
       <>
@@ -118,11 +150,11 @@ export default function EndlessGame({ game, title, guess, data, canPlay }) {
       </>
     );
   } else if (guess) {
-    body = <GuessGame key={cur.n} game={game} g={guess} state={state} data={data} day="endless" canPlay={canPlay} onGuess={(id) => play({ id })} after={buttons} />;
+    body = <GuessGame key={cur.n} game={base} g={guess} state={state} data={data} day="endless" canPlay={canPlay} onGuess={(id) => play({ id })} after={buttons} />;
   } else {
     body = (
       <>
-        {game === "chess" ? (
+        {base === "chess" ? (
           <Puzzle key={cur.n} state={state} day="endless" canPlay={canPlay} onState={() => {}} send={async (move) => (await play({ move })).state} />
         ) : (
           <DrawGame key={cur.n} state={state} day="endless" canPlay={canPlay} onState={() => {}} send={async (points) => (await play({ points })).state} />
@@ -139,7 +171,8 @@ export default function EndlessGame({ game, title, guess, data, canPlay }) {
           <CardBar title={title} />
           <div className="space-y-5 p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <GamesTabs game={game} value="endless" />
+              <GamesTabs game={base} value="endless" />
+              {packs && <PackTabs game={base} value={pack} />}
               {canPlay && numbers && (
                 <dl className="flex gap-6">
                   {t.now && <Number label={t.now} value={numbers.streak} />}
@@ -174,6 +207,13 @@ export default function EndlessGame({ game, title, guess, data, canPlay }) {
         )}
         <p className="border-t border-border px-5 py-4 text-xs leading-relaxed text-light sm:px-6">
           Endless is for fun and gives no points on the leaderboard. Today's answers never come up here.
+          {pack !== "nabs" && (
+            <>
+              {" "}Formula 1 results from{" "}
+              <a href="https://github.com/f1db/f1db" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-dark">F1DB</a>
+              {" "}(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-dark">CC BY 4.0</a>), shortened for this game, up to the end of 2026.
+            </>
+          )}
         </p>
       </section>
     </>

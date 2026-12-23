@@ -10,7 +10,7 @@ function live(seed, pick, look = () => {}) {
   for (let i = 0; c.phase !== "over"; i++) {
     if (i > 300) throw new Error("this career never ends");
     look(c, viewOf(c));
-    const n = c.phase === "offers" ? c.offers.length : c.phase === "event" ? c.event.options.length : 1;
+    const n = c.phase === "offers" ? c.offers.length : c.phase === "event" ? c.event.options.length : c.phase === "raceday" ? c.day.plans.length : 1;
     c = choose(c, pick(n, i));
   }
   look(c, viewOf(c));
@@ -67,5 +67,27 @@ describe("Road to F1", () => {
     expect(rankOf({ ...none, races: 300, wins: 50, podiums: 90 })).toBe("The best without a title");
     expect(scoreOf({ ...none, titles: 1 })).toBeGreaterThan(scoreOf({ ...none, wins: 9 }));
     expect([1, 2, 3, 11, 12, 21].map(ordinal)).toEqual(["1st", "2nd", "3rd", "11th", "12th", "21st"]);
+  });
+
+  it("stops for the big races, and the film shows the result that counted", () => {
+    let days = 0;
+    let before = null;
+    live(11, (n, i) => (i * 5) % n, (c, v) => {
+      if (v.film) {
+        const round = (v.day || v.season).rounds[v.film.round - 1];
+        const at = v.film.cars.findIndex((x) => x.me);
+        expect(before.day.grid).toBe(at + 1);
+        expect(round).toMatchObject({ grid: at + 1, place: v.film.cars[at].out ? null : v.film.cars[at].end, big: true });
+        expect(v.film.cars.map((x) => x.end).sort((a, b) => a - b)).toEqual(v.film.cars.map((_, k) => k + 1));
+      }
+      if (v.day) {
+        days += 1;
+        expect(v.day.rounds).toHaveLength(v.day.round - 1);
+        expect(v.day.options).toHaveLength(4);
+      }
+      if (v.season?.rounds) expect(v.season.rounds.at(-1).pos).toBe(v.season.position);
+      before = v;
+    });
+    expect(days).toBeGreaterThan(15);
   });
 });

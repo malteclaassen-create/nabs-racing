@@ -403,8 +403,8 @@ async function savePlay(prisma, discordId, game, day, play, { guesses, solved = 
   return Number(wrote) > 0;
 }
 
-const driverView = ({ id, name, handle, photoUrl, country, team, teamColor, rating, starts, wins }) => ({
-  id, name, handle, photoUrl, country, countryName: country ? countryNameOf(country) : null, team, teamColor, rating, starts, wins,
+const driverView = ({ id, name, handle, photoUrl, country, team, teamColor, rating, starts, wins, titles, lastSeason, league }) => ({
+  titles, lastSeason, league, id, name, handle, photoUrl, country, countryName: country ? countryNameOf(country) : null, team, teamColor, rating, starts, wins,
 });
 const trackView = ({ id, name, country, races }) => ({
   id, name, country, countryName: country ? countryNameOf(country) : null, continent: continentOf(country), races,
@@ -416,7 +416,7 @@ export function gameView(game, pools, answer, play) {
   const solved = !!play?.solved;
   const done = solved || !!play?.over || guesses.length >= tries;
   const view = game === "driver" ? driverView : trackView;
-  const compare = game === "driver" ? compareDrivers : compareTracks;
+  const compare = pools[game].compare || (game === "driver" ? compareDrivers : compareTracks);
   const out = {
     tries,
     done,
@@ -676,6 +676,7 @@ export function billionView(pool, play) {
           n: rounds.length + 1,
           text: pool.bank.get(open.key).text,
           type: pool.bank.get(open.key).type,
+          league: pool.bank.get(open.key).league,
           leftMs: Math.max(0, open.at + ANSWER_MS - Date.now()),
           wrong: open.wrong,
           wrongMax: WRONG_MAX,
@@ -685,6 +686,7 @@ export function billionView(pool, play) {
       const q = pool.bank.get(r.key);
       return {
         text: q?.text ?? "A question that is gone",
+        league: q?.league,
         answer: q && r.id ? nameOf(q, r.id) : null,
         points: r.points || 0,
         tier: r.points ? tierName(r.points) : null,

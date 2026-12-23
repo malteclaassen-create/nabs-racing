@@ -3616,3 +3616,16 @@ html.winter:not(.dark) .nav-frost::after {
 @keyframes chess-slide { from { transform: translate(var(--dx), var(--dy)); } }
 @keyframes cv-bubbles { 0%, 32% { opacity: 0; } 40%, 90% { opacity: 0.8; } 95%, 100% { opacity: 0; } }
 @keyframes cv-line { 0%, 62% { opacity: 0.55; stroke-width: 2.5; } 68%, 90% { opacity: 1; stroke-width: 4; } 100% { opacity: 0.55; stroke-width: 2.5; } }
+
+/* Road to F1: a result that comes in, the car at the start of a contract, and
+   the paper when a title is won. */
+.road-cell { animation: road-cell 260ms ease-out; }
+@keyframes road-cell { from { opacity: 0; transform: scale(0.6); } }
+.road-drive-in { display: inline-block; animation: road-drive-in 700ms cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes road-drive-in { from { opacity: 0; transform: translateX(-70px); } }
+.road-paper { opacity: 0; animation: road-paper 2400ms linear both; }
+@keyframes road-paper { 0% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(190px) rotate(560deg); } }
+.road-trophy { position: relative; animation: road-trophy 700ms cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes road-trophy { from { transform: scale(0.2) rotate(-25deg); } }
+.fx-lite :is(.road-cell, .road-drive-in, .road-paper, .road-trophy) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .road-cell, .road-drive-in, .road-paper, .road-trophy { animation: none; } }

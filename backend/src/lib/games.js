@@ -58,7 +58,7 @@ export function pointsFor(solved, guesses) {
 // --- comparing a guess with the answer ----------------------------------------
 
 // A number: hit, close by or not, and which way the answer lies.
-function compareNumber(guess, answer, near) {
+export function compareNumber(guess, answer, near) {
   if (guess == null || answer == null) return { state: guess === answer ? "hit" : "miss", dir: null };
   if (guess === answer) return { state: "hit", dir: null };
   return { state: Math.abs(guess - answer) <= near ? "near" : "miss", dir: answer > guess ? "up" : "down" };

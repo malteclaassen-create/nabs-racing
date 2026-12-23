@@ -20,7 +20,9 @@ import { billionText, withDeadline } from "./gamesPage.mjs";
 
 // `calls`: the endless mode's own next and answer. There one question follows
 // the other until one is missed (`state.lost`), and `tries` is null.
-export default function BillionGame({ state, day, data, canPlay, onState, onScored, calls }) {
+// `pack`: what the questions are about (GamesEndless.jsx).
+const ABOUT = { nabs: "NABS", f1: "Formula 1", mixed: "NABS and Formula 1" };
+export default function BillionGame({ pack = "nabs", state, day, data, canPlay, onState, onScored, calls }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const { current, rounds } = state;
@@ -81,7 +83,7 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
         ) : phase === "quay" ? (
           <div className="relative mx-3 space-y-4 rounded-xl bg-[#060e1e]/85 p-4">
             <p className="text-sm text-white/85">
-              {calls ? "One question about NABS after another, with many right answers each, until you miss one." : "Seven questions about NABS with many right answers each."} Find one nobody else would think of: the rarer it is, the
+              {calls ? `One question about ${ABOUT[pack]} after another, with many right answers each, until you miss one.` : "Seven questions about NABS with many right answers each."} Find one nobody else would think of: the rarer it is, the
               deeper you dive. You have {state.seconds} seconds per question, and they start when you press the button.
             </p>
             {canPlay && <NextButton onClick={next} disabled={busy} label="Start" />}
@@ -106,8 +108,7 @@ export default function BillionGame({ state, day, data, canPlay, onState, onScor
       {/* The last one is written out above until all seven are done. */}
       {!current && !diving && <Rounds rounds={state.done ? rounds : rounds.slice(0, -1)} />}
       <p className="text-xs leading-relaxed text-light">
-        An obvious answer is worth 15, then 35, 60, 85 and 100 for one in a nabsillion. It goes by how often somebody did it in all NABS
-        seasons. Three wrong names end a question{calls ? " and the run." : ". 700 is the most you can get, and every 70 is a point on the leaderboard."}
+        An obvious answer is worth 15, then 35, 60, 85 and 100 for one in a nabsillion. It goes by how often somebody did it in {pack === "f1" ? "Formula 1 since 1950" : pack === "mixed" ? "all NABS seasons or in Formula 1 since 1950" : "all NABS seasons"}. Three wrong names end a question{calls ? " and the run." : ". 700 is the most you can get, and every 70 is a point on the leaderboard."}
       </p>
     </>
   );
@@ -176,6 +177,8 @@ function Question({ current, state, data, answer }) {
     return () => clearInterval(t);
   }, [endsAt]);
 
+  // In a mixed run the question says which of the two it is about.
+  const from = current.league === "F1" && data.f1 ? data.f1 : data;
   const seconds = Math.ceil(left / 1000);
   const hurry = seconds <= 5;
   return (
@@ -183,7 +186,7 @@ function Question({ current, state, data, answer }) {
       <div>
         <div className="flex items-baseline justify-between gap-4">
           <span className="font-mono text-xs font-bold uppercase tracking-wide text-white/60">
-            Question {current.n}{state.tries && ` of ${state.tries}`}
+            Question {current.n}{state.tries && ` of ${state.tries}`}{current.league && data.f1 && `, ${LEAGUE[current.league]}`}
           </span>
           <span className={`font-mono text-2xl font-bold tabular-nums ${hurry ? "text-[#ff8c98]" : "text-white"}`} aria-label={`${seconds} seconds left`}>
             {seconds}
@@ -198,7 +201,7 @@ function Question({ current, state, data, answer }) {
         // Sent as soon as a name is picked, there is no time for a second tap.
         <GuessForm
           quick
-          options={current.type === "driver" ? data.everybody : data.tracks}
+          options={current.type === "driver" ? from.everybody : from.tracks}
           guessed={NONE}
           placeholder={current.type === "driver" ? "Type a driver's name" : "Type a circuit or a country"}
           onGuess={answer}
@@ -220,6 +223,7 @@ function Question({ current, state, data, answer }) {
   );
 }
 const NONE = new Set();
+const LEAGUE = { NABS: "NABS", F1: "Formula 1" };
 
 // How the question that just ended went.
 function Verdict({ round }) {
@@ -266,7 +270,7 @@ function Rounds({ rounds }) {
         <li key={i} className="flex items-start gap-3 py-2.5 text-sm">
           <span className="w-4 shrink-0 text-right font-mono text-xs font-bold leading-5 tabular-nums text-light">{i + 1}</span>
           <span className="min-w-0 flex-1">
-            <span className="block break-words text-medium">{r.text}</span>
+            <span className="block break-words text-medium">{r.text}{r.league === "NABS" && " (NABS)"}</span>
             <span className="block break-words font-bold text-dark">
               {r.answer || "No answer"}
               {r.tier && <span className="font-normal text-light"> · {r.tier}</span>}

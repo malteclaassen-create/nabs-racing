@@ -59,7 +59,7 @@ function GuessRow({ row, columns, fresh }) {
         <span className="min-w-0 truncate">{row.name}</span>
         {row.correct && <Check className="h-4 w-4 shrink-0 text-ok" strokeWidth={3} aria-label="correct" />}
       </div>
-      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
+      <div className={`grid gap-1.5 ${columns.length > 5 ? "grid-cols-3 sm:grid-cols-6" : ""}`} style={columns.length > 5 ? undefined : { gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
         {columns.map((c, i) => {
           const { state, dir } = row.marks[c.key];
           const mark = MARK[state];
@@ -164,7 +164,7 @@ function Result({ game, g, state, day }) {
     }
     setTimeout(() => setCopied(null), 2000);
   };
-  const detail = game === "driver" ? [answer.team, `${answer.starts} starts`, `${answer.wins} wins`] : [answer.countryName, `${answer.races} NABS ${answer.races === 1 ? "race" : "races"}`];
+  const detail = game === "driver" ? [answer.league === "F1" && "Formula 1", answer.team, `${answer.starts} starts`, `${answer.wins} wins`, answer.titles > 0 && `${answer.titles} ${answer.titles === 1 ? "title" : "titles"}`].filter(Boolean) : [answer.countryName, `${answer.races} NABS ${answer.races === 1 ? "race" : "races"}`];
   return (
     <div className="flex flex-col gap-4 rounded-xl bg-surface2 p-4 sm:flex-row sm:items-center sm:p-5" role="status">
       {game === "driver" ? (
@@ -177,7 +177,7 @@ function Result({ game, g, state, day }) {
           {state.solved ? `Got it in ${n} ${n === 1 ? "guess" : "guesses"}${day === "endless" ? "" : `, ${state.points} ${state.points === 1 ? "point" : "points"}`}. It was` : "Not this time. It was"}
         </div>
         <div className="break-words font-display text-2xl font-extrabold uppercase tracking-tight text-dark">
-          {game === "driver" ? (
+          {game === "driver" && answer.handle ? (
             <Link to={`/career/${answer.handle}`} className="hover:underline">
               {answer.name}
             </Link>

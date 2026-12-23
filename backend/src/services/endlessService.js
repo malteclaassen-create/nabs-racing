@@ -9,6 +9,10 @@
 //   draw                   the best percentage
 //   lights                 the quickest start
 //
+// Two of them come in packs (lib/f1Pack.js): "driver" is about the league,
+// "driver-f1" about real Formula 1 and "driver-mixed" about both. Each is a game
+// of its own here, with its own round, best and table.
+//
 // One row per member and game in "GameEndless" with the round that is on. Today's
 // answers are never drawn here, they would be given away.
 // ---------------------------------------------------------------------------
@@ -16,6 +20,8 @@ import { randomInt } from "node:crypto";
 import { GAMES, dayOf } from "../lib/games.js";
 import { HOLD_MS, bestStart } from "../lib/skillGames.js";
 import { puzzleAfter, legalInPuzzle } from "../lib/chess.js";
+import { PACKS, PACK_GAMES, f1Pools, mixedPools } from "../lib/f1Pack.js";
+import { countryNameOf } from "../lib/raceCountries.js";
 import { getBannedSet } from "../lib/members.js";
 import {
   CHESS_POOL, answersOf, getGamePools, gameView, drawView, chessView, lightsView, billionView, membersByDiscord,
@@ -65,7 +71,35 @@ async function saveRow(prisma, discordId, game, row, next) {
   return next;
 }
 
-const poolsFor = async (prisma, game) => (game === "chess" ? { chess: CHESS_POOL } : game === "lights" ? {} : getGamePools(prisma));
+// "driver-f1" -> ["driver", "f1"]
+const split = (id) => {
+  const [game, pack = "nabs"] = id.split("-");
+  return [game, pack];
+};
+
+let mixed = null; // { of, pools }: kept for as long as the league's pools are
+async function poolsFor(prisma, id) {
+  const [game, pack] = split(id);
+  if (game === "chess") return { chess: CHESS_POOL };
+  if (game === "lights") return {};
+  if (pack === "f1") return f1Pools();
+  const nabs = await getGamePools(prisma);
+  if (pack === "nabs") return nabs;
+  if (mixed?.of !== nabs) mixed = { of: nabs, pools: mixedPools(nabs, answersOf("driver", nabs.driver.pool, Date.now())) };
+  return mixed.pools;
+}
+
+// The names to pick from. Those of the league are on the page already.
+function optionsOf(id, pools) {
+  const [game, pack] = split(id);
+  if (pack === "nabs") return undefined;
+  if (game === "driver") return { drivers: pools.driver.pool.map((d) => ({ id: d.id, name: d.name, country: d.country, team: d.team })) };
+  const { billion } = f1Pools();
+  return {
+    everybody: billion.pool.map((d) => ({ id: d.id, name: d.name, country: d.country })),
+    tracks: billion.tracks.map((t) => ({ ...t, countryName: countryNameOf(t.country) })),
+  };
+}
 
 // What today's games are about. The two circuits are kept out of both games.
 async function todaysKeys(prisma, game) {
@@ -75,19 +109,31 @@ async function todaysKeys(prisma, game) {
 }
 
 // One that was not on for a while: two thirds of the pool come before a repeat.
-async function drawNext(prisma, pools, game, recent) {
+async function drawNext(prisma, pools, id, recent) {
+  const [game, pack] = split(id);
   const today = new Set(await todaysKeys(prisma, game));
-  const all = game === "billion"
+  let all = game === "billion"
     ? [...pools.billion.bank.keys()].filter((k) => !today.has(k))
-    : answersOf(game, pools[game].pool, Date.now()).map((x) => x.id).filter((id) => !today.has(id));
+    : (pools[game].answers || answersOf(game, pools[game].pool, Date.now())).map((x) => x.id).filter((x) => !today.has(x));
+  if (pack === "mixed") {
+    // As often one as the other, however many there are of each. Questions take
+    // turns; who the driver could be stays a surprise.
+    const f1 = game === "billion" && recent.length ? !recent.at(-1).startsWith("f1:") : randomInt(2) === 1;
+    const side = all.filter((x) => x.startsWith("f1:") === f1);
+    if (side.length) all = side;
+  }
   if (!all.length) throw fail(409, "There is nothing to play here right now.");
-  const kept = recent.slice(-Math.floor((all.length * 2) / 3));
-  const fresh = all.filter((id) => !kept.includes(id));
-  const id = fresh[randomInt(fresh.length)];
-  return { id, recent: [...kept, id] };
+  // A mixed game remembers both sides, but only this one's count here.
+  const own = new Set(all);
+  const kept = recent.filter((x) => own.has(x)).slice(-Math.floor((all.length * 2) / 3));
+  const others = recent.filter((x) => !own.has(x));
+  const fresh = all.filter((x) => !kept.includes(x));
+  const next = fresh[randomInt(fresh.length)];
+  return { id: next, recent: [...others, ...kept, next] };
 }
 
-function viewOf(game, pools, { state, streak, best }) {
+function viewOf(id, pools, { state, streak, best }) {
+  const [game] = split(id);
   let view = null;
   if (game === "lights") view = { ...lightsView(state), tries: null, done: false };
   else if (game === "billion") {
@@ -102,7 +148,11 @@ function viewOf(game, pools, { state, streak, best }) {
   return { n: state.n, run: state.run ?? 0, state: view, streak, best };
 }
 
-export const isEndless = (game) => Object.hasOwn(GAMES, game);
+export function isEndless(id) {
+  const [game, pack] = split(id);
+  if (!Object.hasOwn(GAMES, game)) return false;
+  return id === game || (PACK_GAMES.includes(game) && pack !== "nabs" && PACKS.includes(pack) && id === `${game}-${pack}`);
+}
 
 export async function getEndless(prisma, discordId, game) {
   const [pools, row, rows, banned] = await Promise.all([
@@ -118,46 +168,48 @@ export async function getEndless(prisma, discordId, game) {
   const top = shown.map((r) => ({
     ...(members.get(r.discordId) || { name: "Member", photoUrl: null, handle: null }), value: Number(r.best), me: r.discordId === discordId,
   }));
-  return { ...viewOf(game, pools, row), top };
+  return { ...viewOf(game, pools, row), top, options: optionsOf(game, pools) };
 }
 
 // The next round. One that is still open stays, except a circuit to draw: that
 // can be swapped for another. For Lights Out it is a start: { n, hold }.
-export async function nextEndless(prisma, discordId, game) {
-  const [pools, row] = await Promise.all([poolsFor(prisma, game), readRow(prisma, discordId, game)]);
+export async function nextEndless(prisma, discordId, id) {
+  const [pools, row] = await Promise.all([poolsFor(prisma, id), readRow(prisma, discordId, id)]);
+  const [game] = split(id);
   const { state } = row;
   const n = state.n + 1;
   if (game === "lights") {
     const hold = randomInt(HOLD_MS[0], HOLD_MS[1] + 1);
     const before = state.guesses.map((a) => (a.at ? { lost: true } : a)).slice(-(STARTS_KEPT - 1));
-    await saveRow(prisma, discordId, game, row, { ...row, state: { ...state, n, guesses: [...before, { at: Date.now(), hold }] } });
+    await saveRow(prisma, discordId, id, row, { ...row, state: { ...state, n, guesses: [...before, { at: Date.now(), hold }] } });
     return { n, hold };
   }
   if (game === "billion") {
     const last = state.guesses.at(-1);
-    if (isOpen(last) && inTime(last) && pools.billion.bank.has(last.key)) return viewOf(game, pools, row);
+    if (isOpen(last) && inTime(last) && pools.billion.bank.has(last.key)) return viewOf(id, pools, row);
     const before = closed(state.guesses);
     const again = !before.length || before.at(-1).missed;
-    const { id, recent } = await drawNext(prisma, pools, game, state.recent);
-    const guesses = [...(again ? [] : before), { key: id, at: Date.now(), wrong: [] }];
-    return viewOf(game, pools, await saveRow(prisma, discordId, game, row, {
+    const { id: drawn, recent } = await drawNext(prisma, pools, id, state.recent);
+    const guesses = [...(again ? [] : before), { key: drawn, at: Date.now(), wrong: [] }];
+    return viewOf(id, pools, await saveRow(prisma, discordId, id, row, {
       ...row, streak: again ? 0 : row.streak, state: { n, run: again ? n : state.run, guesses, recent },
     }));
   }
-  const open = viewOf(game, pools, row).state;
-  if (open && !open.done && game !== "draw") return viewOf(game, pools, row);
-  const { id, recent } = await drawNext(prisma, pools, game, state.recent);
-  return viewOf(game, pools, await saveRow(prisma, discordId, game, row, { ...row, state: { n, answer: id, guesses: [], recent } }));
+  const open = viewOf(id, pools, row).state;
+  if (open && !open.done && game !== "draw") return viewOf(id, pools, row);
+  const { id: drawn, recent } = await drawNext(prisma, pools, id, state.recent);
+  return viewOf(id, pools, await saveRow(prisma, discordId, id, row, { ...row, state: { n, answer: drawn, guesses: [], recent } }));
 }
 
 // A move in round `n`: { id } for a name (null gives a question up), { move },
 // { points }, { ms }, or { giveUp: true }.
-export async function playEndless(prisma, discordId, game, body) {
-  const [pools, row] = await Promise.all([poolsFor(prisma, game), readRow(prisma, discordId, game)]);
+export async function playEndless(prisma, discordId, round, body) {
+  const [pools, row] = await Promise.all([poolsFor(prisma, round), readRow(prisma, discordId, round)]);
+  const [game] = split(round);
   const { state } = row;
   if (body.n !== state.n) throw fail(409, "That round is over. Reload the page to go on.");
   const save = async (next, streak, result) =>
-    viewOf(game, pools, await saveRow(prisma, discordId, game, row, { state: { ...state, ...next }, streak, best: better(game, result, row.best) }));
+    viewOf(round, pools, await saveRow(prisma, discordId, round, row, { state: { ...state, ...next }, streak, best: better(game, result, row.best) }));
 
   if (game === "lights") {
     const guesses = settleStart(state.guesses, body.ms);
@@ -170,7 +222,7 @@ export async function playEndless(prisma, discordId, game, body) {
   }
 
   const answer = state.answer && pools[game].find(state.answer);
-  const now = viewOf(game, pools, row).state;
+  const now = viewOf(round, pools, row).state;
   if (!answer || now.done) throw fail(409, "That round is over. Go on to the next one.");
   if (game === "draw") {
     const own = markDrawing(answer, body.points);

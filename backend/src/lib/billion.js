@@ -47,8 +47,9 @@ const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st
 // facts: one per start, { person, name, track, trackName, continent, team,
 // teamName, season, seasonName, position }. `team` is null for a reserve
 // without a seat, `track` null for a circuit without a name of its own, and
-// `position` only set when the race was finished.
-export function buildQuestions(facts) {
+// `position` only set when the race was finished. `race` and `track` are how a
+// question names them, `keep` can turn one down.
+export function buildQuestions(facts, { race = "a NABS race", track = "A NABS track", keep = () => true } = {}) {
   const starts = new Map();
   const visits = new Map(); // circuit -> the races held there
   const teamNames = new Map();
@@ -78,7 +79,7 @@ export function buildQuestions(facts) {
     const podium = f.position >= 1 && f.position <= 3;
     count("season", f.season, "driver", `A driver who raced in ${f.seasonName}`, d);
     if (won) {
-      count("won", null, "driver", "A driver who has won a NABS race", d);
+      count("won", null, "driver", `A driver who has won ${race}`, d);
       count("wonSeason", f.season, "driver", `A driver who won a race in ${f.seasonName}`, d);
     }
     if (podium) count("podiumSeason", f.season, "driver", `A driver who finished on the podium in ${f.seasonName}`, d);
@@ -102,7 +103,7 @@ export function buildQuestions(facts) {
       }
       count("tracksSeason", f.season, "track", `A track that was raced in ${f.seasonName}`, f.track);
       // Not Asia: Istanbul Park is on that side of the city, and counts as Europe here.
-      if (f.continent && f.continent !== "Asia") count("continent", f.continent, "track", `A NABS track in ${f.continent}`, f.track);
+      if (f.continent && f.continent !== "Asia") count("continent", f.continent, "track", `${track} in ${f.continent}`, f.track);
     }
   }
   for (const crew of crews.values()) {
@@ -114,6 +115,7 @@ export function buildQuestions(facts) {
   const out = new Map();
   for (const { hits, ...q } of found.values()) {
     if (hits.size < MIN_ANSWERS) continue;
+    if (!keep(q)) continue;
     // Asking about somebody nobody remembers would be a question of luck.
     if (q.kind === "mate" && starts.get(q.about) < 40) continue;
     // A season's circuits were raced once each: what counts there is how
