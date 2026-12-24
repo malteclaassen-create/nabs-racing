@@ -426,6 +426,17 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onC
       a.set(o.x + Math.cos(turn) * 8.5, 2.5, o.z + Math.sin(turn) * 8.5);
       b.set(o.x, 0.7, o.z);
       soft = 2.2;
+    } else if (clip?.duel && mode === "chase") {
+      // Close to the two of them: from behind for the one who attacks, and for
+      // the other one looking back at what is coming.
+      const { by, on } = clip.duel;
+      const mine = me === by, x = poses[by], y = poses[on];
+      const mean = (x.d + y.d) / 2, side = (x.side + y.side) / 2;
+      const from = mine ? Math.min(x.d, y.d) - 9.5 : Math.max(x.d, y.d) + 13.5;
+      chasePoint(from, side * 0.5 + (mine ? 0 : side > 0 ? -1.5 : 1.5), 0, mine ? 3.5 : 3.2, a);
+      chasePoint(mean, side * 0.8, mine ? -5 : 2, 0.7, b);
+      fov = 54;
+      soft = 13;
     } else if (mode === "heli") {
       chasePoint(p.d, 0, 34, 30, a);
       chasePoint(p.d, 0, -14, 0, b);
@@ -473,7 +484,7 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onC
   };
   const curtain = () => {
     pause = 0.4;
-    onCut?.(half ? "Last lap" : "Halfway");
+    onCut?.(queue[0].title || "Halfway");
   };
   const next = () => {
     clip = queue.shift()();
@@ -549,7 +560,7 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onC
     renderer.render(scene, camera);
     if (ms - told > 100) {
       told = ms;
-      onFrame?.({ now, t, playing, half, kmh: Math.round(poses[me].v * 3.6), line: !!clip && poses[me].d >= clip.line });
+      onFrame?.({ now, t, playing, half, kmh: Math.round(poses[me].v * 3.6), line: !!clip && poses[me].d >= clip.line, said: clip?.duel && t >= clip.saidAt ? clip.said : null });
     }
   }
 

@@ -239,13 +239,89 @@ function backFrom(track, d, seconds) {
   return d;
 }
 
+// Eased from one value to the next: [[time, value], ...].
+function curve(points, t) {
+  if (t <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [t0, a] = points[i - 1], [t1, b] = points[i];
+    if (t <= t1) {
+      const u = (t - t0) / (t1 - t0);
+      return a + (b - a) * u * u * (3 - 2 * u);
+    }
+  }
+  return points.at(-1)[1];
+}
+
+// A fight for one corner, seconds from its middle: metres to the car it is
+// about (`gap`, of the one who attacks), and where across the road both are, the
+// inside of the corner being positive.
+const DUELS = {
+  past: { gap: [[-4.6, -11], [-2.6, -7.6], [-0.7, 0.5], [1.2, 7.4], [3, 11]], by: [[-4.2, 0], [-2.9, 3.6], [1.3, 3.4], [3, 0.5]], on: [[-3.4, 0.4], [-2.2, -0.9], [1.5, -0.9], [3, 0]] },
+  wide: { gap: [[-4.6, -11], [-2.6, -7.6], [-1, 1], [0.1, 9.5], [0.6, 9.5], [3.8, -7.5], [4.6, -9]], by: [[-4.2, 0], [-2.9, 3.6], [0, 3.4], [1.3, -5.4], [4.6, -5]], on: [[-3.4, 0.4], [-2.2, -0.9], [0.3, -0.9], [1.4, 2.6], [3.4, 2.4], [4.6, 0.5]] },
+  cover: { gap: [[-4.6, -12], [-2.4, -8.4], [-1, -8.6], [0.6, -9.5], [3, -12]], by: [[-4, 0], [-3, 3], [-2, 3], [-1, -2.6], [0.6, -2.2], [2.4, 0]], on: [[-3.6, 0], [-2.5, 3], [0.4, 3], [2.4, 0.4]] },
+};
+const BEFORE = 4.6, AFTER = 3.9;
+
+// The corner for it: hard on the brakes after a fast piece, away from the line.
+function cornerOf(track) {
+  let best = LAP_M / 2, most = -Infinity;
+  for (let d = 600; d < LAP_M - 300; d += STEP_M) {
+    const v = track.speedAt(d);
+    if (v > track.speedAt(d - 12) || v > track.speedAt(d + 12)) continue;
+    let straight = 0;
+    for (let x = 60; x < 220; x += 20) straight = Math.max(straight, Math.abs(track.bendAt(d - x)));
+    const worth = track.speedAt(d - 170) - v - straight * 900;
+    if (worth > most) [best, most] = [d, worth];
+  }
+  return best;
+}
+
+// `order`: the field, with the two next to each other. `shape`: one of DUELS.
+function duelFrames(track, order, { by, on }, shape) {
+  const corner = cornerOf(track);
+  const inside = Math.sign(track.bendAt(corner)) || 1;
+  // One car alone through that corner, from long before to long after; the
+  // others drive the same, so many seconds earlier or later.
+  const from = -45, line = [];
+  let d = backFrom(track, corner, -from), v = track.speedAt(d);
+  for (let t = from; t < 45; t += DT) {
+    line.push(d);
+    v = Math.max(Math.min(track.speedAt(d + v * DT), v + pull(v) * DT), v - BRAKE * DT);
+    d += v * DT;
+  }
+  const passes = line.findIndex((x) => x >= corner) * DT + from;
+  const alone = (t) => {
+    const u = clamp((t + passes - from) / DT, 0, line.length - 2), k = Math.floor(u);
+    return line[k] + (line[k + 1] - line[k]) * (u - k);
+  };
+  const first = Math.min(order.indexOf(by), order.indexOf(on));
+  const rest = order.filter((i) => i !== by && i !== on);
+  const put = (t) => {
+    const out = [];
+    rest.forEach((i, k) => {
+      const at = alone(t + (k < first ? (first - k) * 1.1 + 0.4 : -(k - first + 1) * 1.1 - 0.5));
+      out[i] = { d: at, side: clamp(track.bendAt(at + 14) * 240, -3, 3) };
+    });
+    const lead = alone(t);
+    out[on] = { d: lead, side: curve(shape.on, t) * inside };
+    out[by] = { d: lead + curve(shape.gap, t), side: curve(shape.by, t) * inside };
+    return out;
+  };
+  const frames = [];
+  for (let t = -BEFORE; t <= AFTER; t += DT) {
+    const a = put(t), b = put(t + DT);
+    frames.push(a.map((c, i) => ({ ...c, v: (b[i].d - c.d) / DT, stopped: false, since: 0 })));
+  }
+  return frames;
+}
+
 // One half of a race as the clips to show, one after the other, each to be called
 // for when it is due. `cars` are in
 // grid order, as in the flat film (`mid`, and `end` and `out` once they are
 // known). `start`: { id, ms } for whoever made one themselves; ms is null for
 // moving too early.
 const LAUNCH = { early: -2, great: 2, good: 1, fine: 0, slow: -1 }; // places off the line
-export function makeClips(track, cars, { half }) {
+export function makeClips(track, cars, { half, duel }) {
   const count = cars.length;
   const me = cars.findIndex((c) => c.me);
   const grid = cars.map((_, i) => i);
@@ -279,9 +355,25 @@ export function makeClips(track, cars, { half }) {
   }
   const goal = by((i) => cars[i].end);
   const gone = cars.map((c, i) => (c.out ? 3.5 + dice(i, 4) * 3 : Infinity));
+  // A fight comes first, and the last lap goes on from how it ended.
+  let fight = null;
+  if (duel) {
+    const { by: a, on: b, past } = duel;
+    const spot = Math.min(mid.indexOf(a), mid.indexOf(b));
+    const others = mid.filter((i) => i !== a && i !== b);
+    const pair = past ? [a, b] : [b, a];
+    others.splice(spot, 0, ...pair);
+    mid.splice(0, mid.length, ...others);
+    const other = cars[a === me ? b : a].name;
+    // "wide" only when somebody tries and fails; "cover" is a door that was shut.
+    const shape = past ? "past" : duel.cover ? "cover" : "wide";
+    const said = { past: a === me ? `Past ${other}` : `${other} is past`, wide: a === me ? "Too wide" : `${other} runs wide`, cover: b === me ? `${other} stays behind` : "No way past" }[shape];
+    fight = () => clipOf(duelFrames(track, mid, duel, DUELS[shape]), { me, line: Infinity, title: "Duel", duel, said, saidAt: BEFORE + (shape === "past" ? 1.1 : shape === "wide" ? 1.2 : 0.4) });
+    fight.title = a === me ? `You against ${other}` : `${other} attacks`;
+  }
   const lead = mid.indexOf(me) * 0.35;
   let over = null;
-  const last = best(track, me, goal, {
+  const last = () => best(track, me, goal, {
     count, order: mid, gone, front: backFrom(track, LAP_M, 12 - lead),
     until: (f, t) => {
       if (!t) over = null;
@@ -289,5 +381,7 @@ export function makeClips(track, cars, { half }) {
       return over != null && t > over + 1.8;
     },
   });
-  return [() => clipOf(last, { me, line: LAP_M, title: "Last lap" })];
+  const flag = () => clipOf(last(), { me, line: LAP_M, title: "Last lap" });
+  flag.title = "Last lap";
+  return fight ? [fight, flag] : [flag];
 }

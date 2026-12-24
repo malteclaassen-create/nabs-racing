@@ -49,7 +49,12 @@ function Race({ race, onAgain, flat, onFlat }) {
   const withOutline = (f) => ({ ...f, outline: race.outline });
 
   const onStart = (ms) => {
-    const next = choose(career, plan, { start: ms });
+    // The preview is here to show the fights: roll until one comes up.
+    let next;
+    for (let k = 0; k < 200; k++) {
+      next = choose({ ...career, dice: (Math.random() * 2 ** 31) | 0 }, plan, { start: ms });
+      if (["duel", "mirror", "together"].includes(next.day.call)) break;
+    }
     setStart({ ms, ...startOf(ms) });
     setCareer(next);
     setFilm(withOutline(next.film));

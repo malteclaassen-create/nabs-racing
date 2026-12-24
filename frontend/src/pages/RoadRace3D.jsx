@@ -72,7 +72,7 @@ export default function RoadRace3D({ film, stage, load, onStart, onDone, onFail 
 
   useEffect(() => {
     if (!ready || !racing) return;
-    scene.current.play(cars, { half: stage === "last" ? 1 : 0 }, () => calls.current.onDone?.());
+    scene.current.play(cars, { half: stage === "last" ? 1 : 0, duel: film.duel }, () => calls.current.onDone?.());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, stage]);
 
@@ -204,6 +204,12 @@ export default function RoadRace3D({ film, stage, load, onStart, onDone, onFail 
             <li key={c.name} className={`${GLASS} w-fit px-3 py-1`}>{c.me ? "You" : c.name}: {SAID[c.start.id]}{c.start.ms >= 100 && `, ${c.start.ms} ms`}</li>
           ))}
         </ul>
+      )}
+
+      {running && tele.said && (
+        <p className="pointer-events-none absolute inset-x-3 bottom-28 text-center" role="status">
+          <span className={`${GLASS} inline-block px-5 py-2.5 font-display text-2xl font-extrabold`}>{tele.said}</span>
+        </p>
       )}
 
       {racing && tele && (

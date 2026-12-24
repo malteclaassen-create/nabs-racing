@@ -57,4 +57,22 @@ describe("the 3D race", () => {
     expect(push).toBeLessThan(18); // no rockets
     expect(jerks / moments).toBeLessThan(0.002);
   }, 30000);
+
+  const cars = Array.from({ length: 22 }, (_, i) => ({ name: `C${i}`, mid: i + 1, end: i + 1, me: i === 8 }));
+  it.each([["past", { by: 8, on: 7, past: true }], ["too wide", { by: 8, on: 7, past: false }], ["shut", { by: 9, on: 8, past: false, cover: true }]])("shows a fight on every circuit: %s", (_, duel) => {
+    for (const [id, { path }] of Object.entries(OUTLINES)) for (const wet of [false, true]) {
+      const track = makeTrack(path, wet);
+      const [make, flag] = makeClips(track, cars, { half: 1, duel });
+      expect(flag).toBeTruthy();
+      const clip = make();
+      for (let t = 0; t <= clip.seconds; t += 1 / 15) {
+        const now = clip.at(t);
+        const at = now.map((c) => track.at(c.d, c.side));
+        expect(at.some((p, i) => at.some((q, k) => k > i && touching(p, q))), `${id} ${wet} ${t}`).toBe(false);
+        expect(Math.min(...now.map((c) => c.v))).toBeGreaterThan(3);
+      }
+      const end = clip.at(Infinity);
+      expect(end[duel.by].d > end[duel.on].d, id).toBe(duel.past);
+    }
+  }, 60000);
 });

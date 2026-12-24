@@ -7,7 +7,9 @@
 //   rival (close to you on the track), front (in the first three), back (12th or worse)
 //   street, hot, fast (what kind of circuit it is, see TRACKS)
 // An option: `pace` for the rest of the race, `risk` of not finishing, `trust`
-// with the team, and for a gamble `odds`, with `lose` when it goes wrong.
+// with the team, `duel` what the 3D race shows of it: ["past", who] for going past
+// somebody ("rival", "mate" or "ahead", the car in front), "cover" for keeping
+// them behind. And for a gamble `odds`, with `lose` when it goes wrong.
 // ---------------------------------------------------------------------------
 export const TRACKS = {
   street: ["Monaco", "Jeddah", "Baku", "Singapore", "LasVegas", "Madrid"],
@@ -34,7 +36,7 @@ export const CALLS = [
     ] },
   { id: "duel", when: { rival: true }, title: "{rival} again", text: "{rival} is right there, wheel to wheel with you, as so often. There is room for one and a half cars.",
     options: [
-      { label: "Send it down the inside", odds: 0.55, pace: 3, lose: -2, risk: 1.8, text: "Late on the brakes, clean, and past {rival}.", bad: "You ran wide, and {rival} said thank you." },
+      { label: "Send it down the inside", duel: ["past", "rival"], odds: 0.55, pace: 3, lose: -2, risk: 1.8, text: "Late on the brakes, clean, and past {rival}.", bad: "You ran wide, and {rival} said thank you." },
       { label: "Make them wait", note: "Sit there and look after the tyres.", pace: 0.4, text: "You sat in the mirrors until the tyres decided it." },
     ] },
   { id: "drying", when: { wet: true }, title: "A dry line", text: "There is a dry line now, as wide as a towel. Everywhere else it is still wet.",
@@ -83,13 +85,13 @@ export const CALLS = [
     ] },
   { id: "mirror", when: { rival: true }, title: "In the mirrors", text: "{rival} has been showing you the nose in every braking zone for five laps. It is getting on your nerves, which is the idea.",
     options: [
-      { label: "Close the door", note: "Legal, just about.", pace: 1.1, risk: 2, text: "You covered the inside every single time, and {rival} ran out of ideas." },
+      { label: "Close the door", duel: ["cover", "rival"], note: "Legal, just about.", pace: 1.1, risk: 2, text: "You covered the inside every single time, and {rival} ran out of ideas." },
       { label: "Let them by and follow", odds: 0.5, pace: 2.4, lose: -1.8, text: "You sat behind {rival}, saved your tyres and took the place back at the end.", bad: "You let {rival} by, and that was the last you saw of them." },
     ] },
   { id: "together", when: { rival: true, front: false }, title: "A truce", text: "You and {rival} are holding each other up, and the cars in front are getting away. If you stopped fighting, you would both be quicker.",
     options: [
       { label: "Work together for now", note: "Settle it later.", pace: 1, risk: 0.8, text: "Ten laps without a fight. You caught the group in front, and then it was on again." },
-      { label: "No presents", odds: 0.5, pace: 2.2, lose: -1.8, risk: 1.5, text: "One hard move, and {rival} was behind you for good.", bad: "You fought each other, and two others said thank you." },
+      { label: "No presents", duel: ["past", "rival"], odds: 0.5, pace: 2.2, lose: -1.8, risk: 1.5, text: "One hard move, and {rival} was behind you for good.", bad: "You fought each other, and two others said thank you." },
     ] },
 
   // --- the circuit
@@ -115,8 +117,8 @@ export const CALLS = [
     ] },
   { id: "tow", when: { fast: true, wet: false }, title: "A tow", text: "The straight is long and the car in front punches a hole in the air. You could get a run on them, but so could the one behind you.",
     options: [
-      { label: "Pull out early", note: "The usual way.", pace: 0.5, text: "You were alongside before the braking zone. Done." },
-      { label: "Wait until the very last moment", odds: 0.55, pace: 2.6, lose: -2.2, risk: 1.6, text: "Out of the slipstream, down the inside, and two of them at once.", bad: "You braked for the corner and ended up in the escape road." },
+      { label: "Pull out early", duel: ["past", "ahead"], note: "The usual way.", pace: 0.5, text: "You were alongside before the braking zone. Done." },
+      { label: "Wait until the very last moment", duel: ["past", "ahead"], odds: 0.55, pace: 2.6, lose: -2.2, risk: 1.6, text: "Out of the slipstream, down the inside, and two of them at once.", bad: "You braked for the corner and ended up in the escape road." },
     ] },
   { id: "wing", when: { fast: true, kart: false }, title: "Less wing", text: "They could take some front wing out at the stop. You would fly on the straights and slide everywhere else.",
     options: [
@@ -169,7 +171,7 @@ export const CALLS = [
     ] },
   { id: "matehelp", when: { f1: true, front: false }, title: "{mate} is stuck too", text: "{mate} is just in front of you and slower on old tyres. The team says you are free to race, and then: but carefully.",
     options: [
-      { label: "Go past, hard but fair", note: "The pit wall holds its breath.", pace: 1.4, risk: 1.7, trust: -0.6, text: "Clean, but close enough that somebody on the pit wall had to sit down." },
+      { label: "Go past, hard but fair", duel: ["past", "mate"], note: "The pit wall holds its breath.", pace: 1.4, risk: 1.7, trust: -0.6, text: "Clean, but close enough that somebody on the pit wall had to sit down." },
       { label: "Ask the team to swap you", note: "Polite, and it takes a while.", pace: 0.4, trust: 0.5, text: "It took four laps and three messages, and then {mate} let you go." },
     ] },
   { id: "split", when: { f1: true, wet: false }, title: "Two cars, two strategies", text: "The team wants to put its two cars on different tyres. You may choose first, {mate} gets the other one.",

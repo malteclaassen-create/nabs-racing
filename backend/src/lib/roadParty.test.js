@@ -109,4 +109,25 @@ describe("Road to F1 together", () => {
     expect(raced.v[2]).toBe(plain.v[2]);
     expect(raced.cars.map((c) => c.start.id).sort()).toEqual(["early", "great"]);
   });
+
+  it("shows two players who fight the same fight", () => {
+    let both = 0, seen = 0;
+    for (let seed = 1; seed <= 60; seed++) play(2, seed, (m, s, i) => (s * 5 + i * seed) % m, (w, views) => {
+      const [a, b] = views.map((v) => v.career.film);
+      for (const f of [a, b]) if (f?.duel) {
+        seen += 1;
+        const me = f.cars.findIndex((c) => c.me);
+        expect([f.duel.by, f.duel.on]).toContain(me);
+        expect(Math.abs(f.cars[f.duel.by].mid - f.cars[f.duel.on].mid)).toBeLessThanOrEqual(3);
+      }
+      const at = a?.cars.findIndex((c) => c.player);
+      if (a?.duel && b?.duel && [a.duel.by, a.duel.on].includes(at)) {
+        both += 1;
+        const me = a.cars.findIndex((c) => c.me);
+        if ([b.duel.by, b.duel.on].includes(me)) expect(b.duel).toEqual(a.duel);
+      }
+    });
+    expect(seen).toBeGreaterThan(20);
+    expect(both).toBeGreaterThan(3);
+  }, 30000);
 });

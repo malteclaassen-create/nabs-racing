@@ -18,7 +18,7 @@ import { begin, inner, rankOf, scoreOf, totalsOf, viewOf } from "./roadToF1.js";
 
 const {
   PLANS, PROJECTS, roll, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
 } = inner;
 
 export const LADDER = ["kart", "f4", "f3", "f2", "f1", "f1", "f1", "f1", "f1", "f1"];
@@ -330,6 +330,23 @@ function firstHalf(w) {
   w.players.forEach((p, i) => (p.tale = did[i].lucky ? did[i].plan.text : did[i].plan.bad));
 }
 
+// What each player sees of the fights: their own, or else the one somebody else
+// starts with them. If two go for each other it is one fight for both, the one
+// that fits how they finished.
+function duelsOf(w, did, film) {
+  const at = w.players.map((_, i) => film.cars.findIndex((c) => c.p === i));
+  const own = w.players.map((_, i) => duelOf(w.day, w.run.field, at[i], did[i].call, did[i].lucky, w.day.calls[i].names));
+  const fits = ({ by, on, past }) => past === film.cars[by].end < film.cars[on].end;
+  return own.map((mine, i) => {
+    const theirs = own.filter((d, k) => d && k !== i && (d.by === at[i] || d.on === at[i]));
+    const back = mine && own.findIndex((d, k) => d && k !== i && [mine.by, mine.on].includes(at[k]) && [d.by, d.on].includes(at[i]));
+    if (!mine) return theirs[0] ?? null;
+    if (back == null || back < 0) return mine;
+    const pair = back < i ? [own[back], mine] : [mine, own[back]];
+    return pair.find(fits) ?? pair[0];
+  });
+}
+
 function secondHalf(w) {
   const { wet, grid, v, risk, calls } = w.day;
   const { field } = w.run;
@@ -351,6 +368,7 @@ function secondHalf(w) {
     const at = order.findIndex((o) => o.d === field[grid[i]]);
     Object.assign(car, { end: at + 1, out: order[at].out });
   });
+  film.duels = duelsOf(w, did, film);
   w.film = film;
   w.players.forEach((p, i) => {
     const { call, lucky } = did[i];
@@ -409,7 +427,7 @@ export function partyView(w, i) {
     past: [...w.past, ...w.players.filter((x) => x !== p).map((x) => ({ name: x.me.name, country: x.me.country, titles: totalsOf(x).titles }))],
     run: w.run && { field: w.run.field.map(mine), rounds: roundsOf(w.run.rounds, i) },
     day: w.day && { ...w.day, call: w.day.calls?.[i].id, names: w.day.calls?.[i].names },
-    film: w.film && { ...w.film, text: p.tale, cars: w.film.cars.map((car) => ({ ...car, p: undefined, me: car.p === i, player: car.p != null && car.p !== i })) },
+    film: w.film && { ...w.film, duels: undefined, duel: w.film.duels?.[i] ?? undefined, text: p.tale, cars: w.film.cars.map((car) => ({ ...car, p: undefined, me: car.p === i, player: car.p != null && car.p !== i })) },
   };
   const waiting = new Set(openFor(w));
   return {

@@ -564,6 +564,18 @@ function firstHalf(c, plan, ms) {
   return c;
 }
 
+// The fight a call came down to, for the picture: who goes for it (`by`), on
+// whom (`on`), as places in the film, and whether they get past. Nothing if the
+// other car is not near.
+export function duelOf({ grid, half }, field, i, call, lucky, names) {
+  if (!call.duel) return null;
+  const [kind, whom] = call.duel;
+  const place = (k) => half.indexOf(grid[k]);
+  const other = grid.findIndex((k, x) => (whom === "ahead" ? place(x) === place(i) - 1 : !!names[whom] && field[k].name === names[whom]));
+  if (other < 0 || other === i || Math.abs(place(other) - place(i)) > 3) return null;
+  return kind === "cover" ? { by: other, on: i, past: false, cover: true } : { by: i, on: other, past: lucky };
+}
+
 function secondHalf(c, call) {
   const { wet, grid, v, risk, names } = c.day;
   const { field } = c.run;
@@ -573,6 +585,8 @@ function secondHalf(c, call) {
     v: v[i] + bell(c, (wet ? 1.8 : 1.3) * field[k].spread) + (field[k].me ? (lucky ? call.pace : call.lose) : 0),
   }));
   const film = filmOf(c, null);
+  const duel = duelOf(c.day, field, grid.findIndex((k) => field[k].me), call, lucky, names);
+  if (duel) film.duel = duel;
   score(c, wet, grid, order, true);
   const out = order.find((o) => o.d.me).out;
   c.me.trust = clamp(c.me.trust + (call.trust || 0), -6, 6);
@@ -859,5 +873,5 @@ export function viewOf(c) {
 // The same rules for several drivers in one world: lib/roadParty.js.
 export const inner = {
   PLANS, POINTS, PROJECTS, roll, int, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
 };
