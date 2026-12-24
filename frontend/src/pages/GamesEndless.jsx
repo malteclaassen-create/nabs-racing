@@ -5,6 +5,7 @@ import { CardBar, DriverAvatar, ErrorBox, Notice, Skeleton } from "../components
 import { DrawGame, LightsGame } from "./GamesSkill.jsx";
 import { Puzzle } from "./GamesChess.jsx";
 import BillionGame from "./GamesBillion.jsx";
+import { useFold } from "./GamesBoard.jsx";
 import GamesTabs, { PACKS, PackTabs } from "./GamesTabs.jsx";
 import { GuessGame, SignIn } from "./GamesGuess.jsx";
 import { withDeadline } from "./gamesPage.mjs";
@@ -58,6 +59,7 @@ function Endless({ base, pack, packs, title, daily, page, canPlay }) {
     return { ...d, state: withDeadline(d.state) };
   }, [game]));
   const { reload } = loaded;
+  const fold = useFold(loaded.data?.top, 10);
   const [round, setRound] = useState(null); // as the last move left it
   const [shown, setShown] = useState(null); // the numbers, once they may be told
   const [busy, setBusy] = useState(false);
@@ -192,7 +194,7 @@ function Endless({ base, pack, packs, title, daily, page, canPlay }) {
         <CardBar title={t.top} />
         {loaded.data?.top.length ? (
           <ol className="divide-y divide-border">
-            {loaded.data.top.map((r, i) => (
+            {fold.shown.map((r, i) => (
               <li key={i} className={`flex items-center gap-3 px-5 py-2.5 sm:px-6 ${r.me ? "bg-brand/10" : ""}`}>
                 <span className="w-5 shrink-0 text-right font-mono text-sm font-bold tabular-nums text-light">{i + 1}</span>
                 <DriverAvatar name={r.name} photoUrl={r.photoUrl} color="#4251a8" size={28} />
@@ -207,6 +209,7 @@ function Endless({ base, pack, packs, title, daily, page, canPlay }) {
         ) : (
           loaded.data && <p className="px-5 py-5 text-sm text-light sm:px-6">Nobody is on here yet. The first spot is free.</p>
         )}
+        {fold.more}
         <p className="border-t border-border px-5 py-4 text-xs leading-relaxed text-light sm:px-6">
           Endless is for fun and gives no points on the leaderboard. Today's answers never come up here.
           {pack !== "nabs" && (

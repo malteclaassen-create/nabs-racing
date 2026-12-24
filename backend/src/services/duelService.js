@@ -28,7 +28,6 @@ const OPEN_MAX = 5; // offers one member can have out
 const ACTIVE_MAX = 20;
 const ANYONE_SHOWN = 10;
 const RECENT_SHOWN = 6;
-const TABLE_SHOWN = 8;
 const LINK = "/games?play=billion&view=duel";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -226,7 +225,7 @@ async function readTable(prisma) {
        SELECT "byId" AS "id", "result" = 'by' AS "won", "result" = 'draw' AS "drawn", "result" = 'to' AS "lost" FROM "GameDuel" WHERE "status" = 'done'
        UNION ALL
        SELECT "toId", "result" = 'to', "result" = 'draw', "result" = 'by' FROM "GameDuel" WHERE "status" = 'done'
-     ) WHERE "id" <> '' GROUP BY "id" ORDER BY "won" DESC, "lost", "drawn" DESC LIMIT 50`
+     ) WHERE "id" <> '' GROUP BY "id" ORDER BY "won" DESC, "lost", "drawn" DESC`
   );
   mine.rows.catch(() => {
     if (table === mine) table = null;
@@ -260,7 +259,7 @@ export async function getDuelLobby(prisma, me) {
     anyone: offers.filter((d) => !banned.has(d.byId)).slice(0, ANYONE_SHOWN),
     recent,
   };
-  const top = ranks.filter((r) => !banned.has(r.id)).slice(0, TABLE_SHOWN);
+  const top = ranks.filter((r) => !banned.has(r.id));
   const people = await peopleIn(prisma, Object.values(lists).flat().flatMap((d) => [d.byId, d.toId]).concat(top.map((r) => r.id)));
   const out = {};
   for (const [k, duels] of Object.entries(lists)) out[k] = duels.map((d) => lineView(d, people, me, now));

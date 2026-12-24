@@ -17,6 +17,7 @@ import { duelNote } from "./duelPage.mjs";
 import RoadGame from "./GamesRoad.jsx";
 import RoadTogether, { useParties } from "./GamesRoadTogether.jsx";
 import LiveGame, { OpenLobbies } from "./GamesLive.jsx";
+import { useFold } from "./GamesBoard.jsx";
 import GamesTabs from "./GamesTabs.jsx";
 import { GuessGame, SignIn } from "./GamesGuess.jsx";
 import { timeLeft, withDeadline } from "./gamesPage.mjs";
@@ -326,8 +327,8 @@ function Leaderboard({ board, game, i = 0 }) {
   // The top of the table, and your own line when you are further down. Shorter
   // on the overview, where it is as tall as the cards beside it.
   const show = game ? 10 : 4;
-  const top = rows?.slice(0, show) || [];
-  const mine = rows?.slice(show).find((r) => r.me);
+  const { shown: top, all, more } = useFold(rows, show);
+  const mine = !all && rows?.slice(show).find((r) => r.me);
   return (
     <section className={`card flex flex-col ${game ? "" : "sm:col-span-2 lg:col-span-3"}`} style={{ "--i": i }}>
       <CardBar title="Leaderboard" />
@@ -356,6 +357,7 @@ function Leaderboard({ board, game, i = 0 }) {
               {mine && <BoardRow row={mine} />}
             </ol>
           )}
+          {more}
           <div className="mt-auto space-y-2 border-t border-border px-5 py-4 text-xs leading-relaxed text-light sm:px-6">
             {streak > 0 && <p className="font-bold text-dark">You have played {streak} {streak === 1 ? "day" : "days"} in a row.</p>}
             {game && (

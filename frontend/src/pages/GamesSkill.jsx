@@ -4,6 +4,7 @@ import { Copy, Eraser, Undo2 } from "lucide-react";
 import { api } from "../api/client.js";
 import { DriverAvatar, Notice } from "../components/ui.jsx";
 import Flag from "../components/Flag.jsx";
+import { useFold } from "./GamesBoard.jsx";
 import { drawText, lightsText, roadInFrame, thinned } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
@@ -34,12 +35,13 @@ export function CopyButton({ label, onCopy }) {
 
 // Today's five best at this game.
 export function TodayBest({ rows, unit }) {
+  const { shown, more } = useFold(rows, 5, "border-t border-border");
   if (!rows?.length) return null;
   return (
     <div>
       <h3 className="text-sm font-bold text-dark">Best today</h3>
       <ol className="mt-1 divide-y divide-border">
-        {rows.map((r, i) => (
+        {shown.map((r, i) => (
           <li key={i} className="flex items-center gap-3 py-2 text-sm">
             <span className="w-4 shrink-0 text-right font-mono text-xs font-bold tabular-nums text-light">{i + 1}</span>
             <DriverAvatar name={r.name} photoUrl={r.photoUrl} color="#4251a8" size={24} />
@@ -51,6 +53,7 @@ export function TodayBest({ rows, unit }) {
           </li>
         ))}
       </ol>
+      {more}
     </div>
   );
 }

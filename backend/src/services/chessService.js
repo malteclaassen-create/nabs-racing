@@ -294,7 +294,7 @@ export async function getChessLobby(prisma, me) {
       score.set(id, s);
     }
   }
-  const ranked = [...score].sort(([, a], [, b]) => b.won - a.won || a.lost - b.lost || b.drawn - a.drawn).slice(0, 8);
+  const ranked = [...score].sort(([, a], [, b]) => b.won - a.won || a.lost - b.lost || b.drawn - a.drawn);
   const people = await peopleIn(prisma, Object.values(lists).flat().concat(ranked.map(([id]) => ({ byId: id }))));
   const out = {};
   for (const [k, games] of Object.entries(lists)) out[k] = games.map((g) => lineView(g, people, me, now));

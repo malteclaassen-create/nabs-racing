@@ -13,7 +13,6 @@ import { OUTLINES } from "../lib/outlines.js";
 import { membersByDiscord, nabsDrivers } from "./gamesService.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
-const TOP = 10;
 
 export async function ensureRoadTables(prisma) {
   await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "GameRoad" (
@@ -60,7 +59,7 @@ export async function getRoad(prisma, discordId) {
     prisma.$queryRawUnsafe(`SELECT "discordId", MAX("score") AS "score", "summary" FROM "GameRoadResult" GROUP BY "discordId" ORDER BY "score" DESC`),
     getBannedSet(prisma),
   ]);
-  const shown = rows.filter((r) => !banned.has(r.discordId)).slice(0, TOP);
+  const shown = rows.filter((r) => !banned.has(r.discordId));
   const members = await membersByDiscord(prisma, shown.map((r) => r.discordId));
   const own = rows.find((r) => r.discordId === discordId);
   return {

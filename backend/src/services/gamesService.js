@@ -824,14 +824,13 @@ export async function getLeaderboard(prisma, discordId) {
   const person = (id) => ({ ...(members.get(id) || { name: "Member", photoUrl: null, handle: null }), me: id === discordId });
   const table = (from) =>
     rankPlays(plays, today, from).map(({ discordId: id, ...r }) => ({ ...r, ...person(id) }));
-  // Today's five best at a game of skill: a time counts down, a percentage up.
+  // Today's best at a game of skill: a time counts down, a percentage up.
   const best = (game, valueOf, sign) =>
     skill
       .filter((r) => r.game === game && !banned.has(r.discordId))
       .map((r) => ({ ...person(r.discordId), value: valueOf(JSON.parse(r.guesses)) }))
       .filter((r) => r.value != null)
-      .sort((a, b) => sign * (a.value - b.value))
-      .slice(0, 5);
+      .sort((a, b) => sign * (a.value - b.value));
   return {
     weekStart: weekStart(today),
     week: table(weekStart(today)),
