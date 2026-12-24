@@ -77,7 +77,7 @@ import { shareImageFor } from "./lib/sharePictures.js";
 import { newsPreview, applyNewsPreview } from "./lib/newsMeta.js";
 import { buildRobotsTxt, buildSitemapXml } from "./lib/sitemap.js";
 import { readAndroidApp, buildAssetLinks } from "./lib/androidApp.js";
-import { androidRelease } from "./lib/androidRelease.js";
+import { APK_URL, publishedRelease } from "./lib/androidRelease.js";
 import { buildCrawlLinks, applyCrawlLinks } from "./lib/crawlLinks.js";
 import { legacyRedirects, railwayHostRedirect, canonicalUrl, applyCanonical, isKnownRoute, seriesSlugKnown, applyNoindex, isUnlisted } from "./lib/seo.js";
 import prisma from "./lib/prisma.js";
@@ -600,19 +600,18 @@ app.get("/.well-known/assetlinks.json", async (req, res, next) => {
 
 // The Android app as a download (lib/androidRelease.js): /android.apk is the
 // short address to hand out, and the app asks /api/app/android whether it is
-// still the newest. Both answer from android/release.json, which ships with
-// every deploy.
-app.get("/android.apk", (req, res) => {
-  const release = androidRelease();
-  if (!release) return res.status(404).json({ error: "There is no Android app yet" });
+// still the newest. A version whose file is still being built is not named yet:
+// the link gives the one before it, and no app is told to update.
+app.get("/android.apk", async (req, res) => {
+  const release = await publishedRelease();
   // Not cached: the next release has to be what the link gives the same day.
   res.setHeader("Cache-Control", "no-cache");
-  res.redirect(302, release.url);
+  res.redirect(302, release?.url || APK_URL);
 });
 
-app.get("/api/app/android", (req, res) => {
-  const release = androidRelease();
-  if (!release) return res.status(404).json({ error: "There is no Android app yet" });
+app.get("/api/app/android", async (req, res) => {
+  const release = await publishedRelease();
+  if (!release) return res.status(404).json({ error: "There is no new Android app yet" });
   res.setHeader("Cache-Control", "public, max-age=300");
   res.json(release);
 });

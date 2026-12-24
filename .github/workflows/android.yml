@@ -2,7 +2,8 @@
 # and published as an APK when it reaches main.
 #
 # Publishing means a GitHub release named android-v<versionName> with the APK
-# attached as nabs-racing.apk. nabsracing.com/android.apk points at the newest
+# attached twice: as nabs-racing-<versionName>.apk, which people download, and as
+# nabs-racing.apk for the "latest" link. nabsracing.com/android.apk points at the newest
 # one (backend/src/lib/androidRelease.js). A release is only made when
 # android/release.json names a version that has none yet, so a change to the
 # app goes out by raising the version there, in the same pull request.
@@ -96,7 +97,8 @@ jobs:
             echo "$tag is out already. To publish this build, raise versionCode and versionName in android/release.json."
             exit 0
           fi
-          gh release create "$tag" "$RUNNER_TEMP/nabs-racing.apk" \
+          cp "$RUNNER_TEMP/nabs-racing.apk" "$RUNNER_TEMP/nabs-racing-$name.apk"
+          gh release create "$tag" "$RUNNER_TEMP/nabs-racing-$name.apk" "$RUNNER_TEMP/nabs-racing.apk" \
             --target "$GITHUB_SHA" \
             --title "NABS Racing app $name" \
             --notes "The NABS Racing Android app, version $name (build $code). Download it on your phone from https://nabsracing.com/android.apk" \

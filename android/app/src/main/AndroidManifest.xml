@@ -33,7 +33,7 @@
             android:resource="@string/assetStatements" />
 
         <activity
-            android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:name=".StartActivity"
             android:exported="true"
             android:theme="@style/Theme.Nabs.Launcher">
             <meta-data
@@ -63,11 +63,6 @@
                 android:name="android.support.customtabs.trusted.FALLBACK_STRATEGY"
                 android:value="customtabs" />
 
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
             <!-- Chrome only hands the site's notifications (and the question for
                  the permission) to an app that opens the site's own address; without
                  this they come from Chrome itself, with its spam warnings. The home
@@ -84,6 +79,19 @@
                 <data android:path="" tools:ignore="AppLinkUrlError" />
             </intent-filter>
         </activity>
+
+        <!-- The icon on the home screen, under the name it had up to 1.6: an icon
+             somebody has placed points at this name and would vanish with it. The
+             widgets open the app by it too. -->
+        <activity-alias
+            android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetActivity=".StartActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- "Site settings": the browser's settings for nabsracing.com (storage,
              notifications), from a long press on the app icon and from the app's
@@ -112,7 +120,7 @@
             android:exported="false" />
 
         <service
-            android:name="com.google.androidbrowserhelper.trusted.DelegationService"
+            android:name=".NotificationService"
             android:enabled="true"
             android:exported="true">
             <!-- Without it the app cannot show the site's notifications at all. -->

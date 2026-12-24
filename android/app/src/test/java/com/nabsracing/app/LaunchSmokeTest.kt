@@ -1,5 +1,9 @@
 package com.nabsracing.app
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -10,13 +14,16 @@ import android.view.ViewGroup
 import android.widget.ScrollView
 import com.google.androidbrowserhelper.trusted.LauncherActivity
 import com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 // The app's front door opens without throwing, with this app's manifest
@@ -29,7 +36,7 @@ import org.robolectric.annotation.Config
 class LaunchSmokeTest {
     @Test
     fun launcherStarts() {
-        Robolectric.buildActivity(LauncherActivity::class.java).setup()
+        Robolectric.buildActivity(StartActivity::class.java).setup()
     }
 
     // On a phone with Chrome, every start switches on the site settings entry
@@ -37,7 +44,7 @@ class LaunchSmokeTest {
     // manifest the app crashed on first launch, on a Samsung with Android 16.
     @Test
     fun theActivitiesTheLauncherSwitchesOnAreDeclared() {
-        val context = Robolectric.buildActivity(LauncherActivity::class.java).get()
+        val context = Robolectric.buildActivity(StartActivity::class.java).get()
         context.packageManager.getActivityInfo(ComponentName(context, ManageDataLauncherActivity::class.java), 0)
     }
 
@@ -53,6 +60,44 @@ class LaunchSmokeTest {
         assertTrue(opens("https://nabsracing.com/"))
         assertTrue(opens("https://nabsracing.com"))
         assertFalse(opens("https://nabsracing.com/auth/discord/callback?code=x"))
+    }
+
+    // Asked once at the door, and never again after a no.
+    @Test
+    fun asksForNotificationsOnce() {
+        // With an address, because without one the launcher closes when another is
+        // still open (from the tests above), and without the flag it starts itself anew.
+        val fromAWidget = Intent(Intent.ACTION_VIEW, Uri.parse("https://nabsracing.com/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        fun asked() = shadowOf(Robolectric.buildActivity(StartActivity::class.java, fromAWidget).setup().get())
+            .lastRequestedPermission?.requestedPermissions?.toList()
+        assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), asked())
+        assertNull(asked())
+    }
+
+    // Icons placed on a home screen, and the widgets, open the app by this name.
+    @Test
+    fun theOldNameOfTheFrontDoorStillOpensTheApp() {
+        val app = RuntimeEnvironment.getApplication()
+        val info = app.packageManager.getActivityInfo(ComponentName(app, LauncherActivity::class.java), 0)
+        assertEquals(StartActivity::class.java.name, info.targetActivity)
+    }
+
+    // The library's quiet channel gives way to one that pops up and vibrates; what
+    // the owner sets on it later is left alone.
+    @Test
+    fun notificationsPopUpAndVibrate() {
+        val manager = RuntimeEnvironment.getApplication().getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel("allgemein_channel_id", "Allgemein", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val service = Robolectric.setupService(NotificationService::class.java)
+        val fromChrome = Notification.Builder(service, "sites").setSmallIcon(R.drawable.ic_notification).build()
+        repeat(2) { assertTrue(service.onNotifyNotificationWithChannel("test", 1, fromChrome, "Allgemein")) }
+        assertEquals(NotificationService.CHANNEL_ID, manager.activeNotifications.single().notification.channelId)
+        val channel = manager.notificationChannels.single()
+        assertEquals(NotificationService.CHANNEL_ID, channel.id)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
+        assertTrue(channel.shouldVibrate())
     }
 
     // The widget's settings open, with the driver name first: below the widget
