@@ -8,6 +8,7 @@ import { CopyButton, gamesUrl } from "./GamesSkill.jsx";
 import { SignIn } from "./GamesGuess.jsx";
 import { TeamCar } from "./RoadRace.jsx";
 import { TrophyCabinet } from "./RoadTrophies.jsx";
+import { useBroadcast } from "./roadBroadcast.jsx";
 import { DriverStrip, NewDriver, RoadTabs, STEPS } from "./GamesRoad.jsx";
 import { motionOff } from "../hooks/motion.js";
 import { mergeParty, ordinal, partyText } from "./gamesPage.mjs";
@@ -203,8 +204,10 @@ function Party({ code, canPlay }) {
       const next = await api.roadPartyDo(code, what, body);
       if (next.left) navigate("/games?play=road&view=together");
       else take(next);
+      return true;
     } catch (e) {
       setError(e.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -288,12 +291,16 @@ function Race({ room, busy, error, onAct }) {
     if (!hide) setShown(room);
   }, [room, hide]);
   const told = hide ? shown : room;
-  useEffect(() => {
-    if (head.current && head.current.getBoundingClientRect().top < 0) head.current.scrollIntoView({ block: "start" });
-  }, [step]);
 
   const over = room.phase === "over";
   const Step = STEPS[career.phase];
+  const pick = (option, start) => onAct("pick", { step, option, start });
+  const air = useBroadcast({ career, step: key, live, deadline: room.leftMs == null ? null : room.at + room.leftMs, onChoose: pick });
+  const watching = useRef(false); // the picture of a race looks after itself
+  watching.current = !!air.view;
+  useEffect(() => {
+    if (!watching.current && head.current && head.current.getBoundingClientRect().top < 0) head.current.scrollIntoView({ block: "start" });
+  }, [step]);
   const waiting = room.players.filter((p) => p.state === "thinking" && !p.me);
   return (
     <>
@@ -303,12 +310,13 @@ function Race({ room, busy, error, onAct }) {
           <DriverStrip career={told.career} />
           <div className="space-y-5 p-4 sm:p-6">
             {!over && <StepClock room={room} waiting={waiting} />}
+            {air.view}
             {career.phase === "event" && room.note && <Notice kind="warn">{room.note}</Notice>}
             {over ? <Result room={room} /> : career.phase === "event" && !career.event ? (
               <p className="text-sm text-medium">Nothing to decide this winter.</p>
             ) : (
-              <Step key={key} live={live} career={career} news={room.news} picked={picked} busy={busy || picked != null} next={picked != null ? "Waiting for the others" : room.last ? "See who won" : undefined}
-                onChoose={(option) => onAct("pick", { step, option })} onShown={onShown} />
+              <Step key={key} live={live} career={career} news={room.news} picked={picked} air={air} busy={busy || picked != null} next={picked != null ? "Waiting for the others" : room.last ? "See who won" : undefined}
+                onChoose={pick} onShown={onShown} />
             )}
             {error && <Notice kind="error">{error}</Notice>}
           </div>

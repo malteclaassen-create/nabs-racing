@@ -17,7 +17,6 @@ import races from "./races.json";
 // ---------------------------------------------------------------------------
 
 const TITLES = { Monza: "Monza, dry", Spa: "Spa, rain", Monaco: "Monaco, dry", Suzuka: "Suzuka, rain" };
-const PLACES = { early: -2, great: 2, good: 1, fine: 0, slow: -1 };
 const SAID = { early: "Jump start", great: "Great start", good: "Good start", fine: "Clean start", slow: "Slow start" };
 
 let template = null;
@@ -66,8 +65,8 @@ function Race({ race, onAgain, flat, onFlat }) {
     <div className="space-y-4">
       {flat && stage !== "plan" && stage !== "grid" ? (
         <RaceFilm key={stage === "last" || stage === "result" ? 1 : 0} film={film} number={7} still={stage === "call"} onDone={() => setStage(stage === "last" ? "result" : "call")} />
-      ) : flat ? null : (
-        <RoadRace3D film={film} stage={stage === "plan" ? "ready" : stage === "call" ? "first" : stage === "result" ? "last" : stage} start={start?.ms} launch={start ? PLACES[start.id] : 0}
+      ) : flat || stage === "plan" ? null : (
+        <RoadRace3D film={film} stage={stage === "call" ? "first" : stage === "result" ? "last" : stage}
           load={load} onStart={onStart} onDone={() => setStage((s) => (s === "last" ? "result" : "call"))} onFail={onFlat} />
       )}
       {flat && <p className="text-sm text-medium">3D läuft auf diesem Gerät nicht, deshalb siehst du den bisherigen 2D-Film.</p>}

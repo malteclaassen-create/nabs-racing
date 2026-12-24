@@ -1149,7 +1149,7 @@ export const api = {
   roadParty: (code, v = null, signal) => request(`/games/road/party/${encodeURIComponent(code)}${v ? `?v=${v}` : ""}`, { userAuth: true, fresh: true, signal }),
   roadPartyOpen: (body) => request("/games/road/party", { method: "POST", body, userAuth: true }),
   roadPartyDo: (code, what, body) => request(`/games/road/party/${encodeURIComponent(code)}/${what}`, { method: "POST", body, userAuth: true }),
-  roadChoose: (n, option) => request("/games/road/choose", { method: "POST", body: { n, option }, userAuth: true }),
+  roadChoose: (n, option, start) => request("/games/road/choose", { method: "POST", body: { n, option, start }, userAuth: true }),
   liveLobbies: () => request("/games/live", { userAuth: true, fresh: true }),
   liveRoom: (code, v, line, signal) => request(`/games/live/${encodeURIComponent(code)}${v ? `?v=${v}${line ? `&line=${line}` : ""}` : ""}`, { userAuth: true, fresh: true, signal }),
   liveOpen: (kind, open) => request("/games/live", { method: "POST", body: { kind, open }, userAuth: true }),

@@ -134,7 +134,7 @@ router.post("/duel/:id/answer", requireUser, play((id, req) => answerInDuel(pris
 router.get("/road", optionalUser, look((id) => getRoad(prisma, id)));
 // POST /api/games/road/begin { n, name, number, country, style }
 router.post("/road/begin", requireUser, play((id, req) => beginRoad(prisma, id, req.body || {})));
-// POST /api/games/road/choose { n, option } -> the career after it
+// POST /api/games/road/choose { n, option, start } -> the career after it
 router.post("/road/choose", requireUser, play((id, req) => chooseRoad(prisma, id, req.body || {})));
 
 // --- Road to F1 together

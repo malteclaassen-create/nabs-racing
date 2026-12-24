@@ -8,8 +8,7 @@ import { ordinal } from "./gamesPage.mjs";
 // A big race of Road to F1 as a broadcast in 3D, with a start you make yourself.
 // The scene is utils/roadScene3d.js; this is what lies over the picture.
 //
-//   stage "ready"  the field stands on the grid
-//   stage "grid"   the field waits, the lights are yours: onStart(ms | null)
+//   stage "grid"   the field waits, the lights are yours: onStart(ms | null for too early)
 //   stage "first"  up to the call in the middle, then onDone()
 //   stage "last"   from there to the flag, then onDone()
 //
@@ -20,9 +19,10 @@ const CAMERAS = [["chase", "Behind"], ["tv", "TV"], ["heli", "Helicopter"]];
 const SHOWN = 5;
 const LIGHT_MS = 800;
 const LATEST_MS = 1300;
+const SAID = { early: "jump start", great: "great start", good: "good start", fine: "clean start", slow: "slow start" };
 const GLASS = "rounded-lg bg-[#0b1220]/80 text-white";
 
-export default function RoadRace3D({ film, stage, start, launch = 0, load, onStart, onDone, onFail }) {
+export default function RoadRace3D({ film, stage, load, onStart, onDone, onFail }) {
   const host = useRef(null);
   const scene = useRef(null);
   const cutTimer = useRef(0);
@@ -35,7 +35,7 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
   const lights = useRef({ timers: [], outAt: null, phase: "wait" });
   const calls = useRef({});
   calls.current = { onStart, onDone, onFail };
-  const cars = useMemo(() => film.cars.map((c) => ({ ...c, paint: paintOf(c) })), [film]);
+  const cars = useMemo(() => film.cars.map((c) => ({ ...c, rival: c.rival || c.player, paint: paintOf(c) })), [film]);
   const me = cars.findIndex((c) => c.me);
   const first = useRef(cars);
   const racing = stage === "first" || stage === "last";
@@ -72,14 +72,13 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
 
   useEffect(() => {
     if (!ready || !racing) return;
-    const half = stage === "last" ? 1 : 0;
-    scene.current.play(cars, { half, launch, late: half || start == null ? 0 : (start - 250) / 1000 }, () => calls.current.onDone?.());
+    scene.current.play(cars, { half: stage === "last" ? 1 : 0 }, () => calls.current.onDone?.());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, stage]);
 
   // What was tapped lies below the picture, and on a phone that is out of it.
   useEffect(() => {
-    if (stage === "grid" || stage === "last") host.current?.parentElement.scrollIntoView({ block: "nearest", behavior: motionOff() ? "auto" : "smooth" });
+    host.current?.parentElement.scrollIntoView({ block: "start", behavior: motionOff() ? "auto" : "smooth" });
   }, [stage]);
 
   const to = (p) => {
@@ -134,8 +133,10 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
   const rank = order.indexOf(me) + 1;
   const out = tele?.now[me].stopped;
   const running = racing && tele?.playing;
+  // Everybody who had lights to press: you, and the other players.
+  const starts = stage === "first" ? cars.filter((c) => c.start).sort((a, b) => (a.start.ms ?? 9999) - (b.start.ms ?? 9999)) : [];
   return (
-    <div className="relative h-[min(74vh,34rem)] min-h-[25rem] w-full select-none overflow-hidden rounded-xl bg-[#0b1220] text-white">
+    <div className="relative scroll-mt-24 h-[min(74vh,34rem)] min-h-[25rem] w-full select-none overflow-hidden rounded-xl bg-[#0b1220] text-white">
       <div ref={host} className="absolute inset-0" role="img" aria-label={`The race at ${film.name}`} />
       {!ready && <p className="absolute inset-0 grid place-items-center text-sm font-bold text-white/80" role="status">The cars are on their way to the grid</p>}
 
@@ -182,7 +183,7 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
               <span key={n} className="h-8 w-8 rounded-full sm:h-10 sm:w-10" style={{ background: n <= lit ? "#ff1f30" : "#2b3140", boxShadow: n <= lit ? "0 0 22px #ff1f30" : "none" }} />
             ))}
           </div>
-          <button type="button" className="min-h-[60px] w-full max-w-sm touch-manipulation rounded-xl bg-[#f7aec4] px-6 font-display text-xl font-extrabold text-[#0b1220]"
+          <button type="button" disabled={phase === "gone"} className="min-h-[60px] w-full max-w-sm touch-manipulation rounded-xl bg-[#f7aec4] px-6 font-display text-xl font-extrabold text-[#0b1220]"
             onPointerDown={(e) => {
               if (e.button === 0) press(e.timeStamp);
             }}
@@ -191,10 +192,18 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
               e.preventDefault();
               press(e.timeStamp);
             }}>
-            {phase === "wait" ? `Start from ${ordinal(me + 1)}` : phase === "lights" ? "Wait for it" : "Go"}
+            {phase === "gone" ? "Waiting for the others" : phase === "wait" ? `Start from ${ordinal(me + 1)}` : phase === "lights" ? "Wait for it" : "Go"}
           </button>
-          <p className={`${GLASS} px-3 py-1.5 text-center text-xs`}>{phase === "wait" ? "Press again the moment the lights go out" : "Too early costs you places"}</p>
+          <p className={`${GLASS} px-3 py-1.5 text-center text-xs`}>{phase === "gone" ? "Your start is in" : phase === "wait" ? "Press again the moment the lights go out" : "Too early costs you places"}</p>
         </div>
+      )}
+
+      {starts.length > 0 && tele?.playing && !cut.title && (
+        <ul className="pointer-events-none absolute left-3 top-44 space-y-1 text-xs font-bold" role="status">
+          {starts.map((c) => (
+            <li key={c.name} className={`${GLASS} w-fit px-3 py-1`}>{c.me ? "You" : c.name}: {SAID[c.start.id]}{c.start.ms >= 100 && `, ${c.start.ms} ms`}</li>
+          ))}
+        </ul>
       )}
 
       {racing && tele && (

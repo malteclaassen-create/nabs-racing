@@ -10,6 +10,7 @@ import { CopyButton, gamesUrl } from "./GamesSkill.jsx";
 import { useFold } from "./GamesBoard.jsx";
 import { SignIn } from "./GamesGuess.jsx";
 import { Circuit, RaceFilm, RaceResult, SeasonSoFar, TeamCar, TitleParty } from "./RoadRace.jsx";
+import { useBroadcast } from "./roadBroadcast.jsx";
 import { RoadLogo } from "./RoadLogo.jsx";
 import { RivalCard, TrophyCabinet } from "./RoadTrophies.jsx";
 import { motionOff } from "../hooks/motion.js";
@@ -66,11 +67,14 @@ export default function RoadGame({ canPlay }) {
       setBusy(false);
     }
   };
-  const choose = (option) => send(() => api.roadChoose(now.n, option));
+  const choose = (option, start) => send(() => api.roadChoose(now.n, option, start));
+  const air = useBroadcast({ career: fresh ? null : career, step: now?.n, live: !!step && !motionOff(), onChoose: choose });
   // The next step begins at its top, not where the last button was.
   const n = step?.n;
+  const watching = useRef(false); // the picture of a race looks after itself
+  watching.current = !!air.view;
   useEffect(() => {
-    if (n && head.current && head.current.getBoundingClientRect().top < 0) head.current.scrollIntoView({ block: "start" });
+    if (n && !watching.current && head.current && head.current.getBoundingClientRect().top < 0) head.current.scrollIntoView({ block: "start" });
   }, [n]);
 
   let body;
@@ -78,7 +82,7 @@ export default function RoadGame({ canPlay }) {
   else if (!career || fresh) body = <NewDriver last={career?.me} canPlay={canPlay} busy={busy} onBegin={(d) => send(() => api.roadBegin({ ...d, n: now.n }))} onBack={career && (() => setFresh(false))} />;
   else {
     const Step = STEPS[career.phase];
-    body = <Step key={now.n} live={!!step && !motionOff()} career={career} busy={busy} onChoose={choose} onShown={reveal} onAgain={() => setFresh(true)} />;
+    body = <Step key={now.n} live={!!step && !motionOff()} career={career} busy={busy} air={air} onChoose={choose} onShown={reveal} onAgain={() => setFresh(true)} />;
   }
   const playing = career && !fresh;
 
@@ -90,6 +94,7 @@ export default function RoadGame({ canPlay }) {
           {playing && <DriverStrip career={told} />}
           <div className="space-y-5 p-4 sm:p-6">
             <RoadTabs value="alone" />
+            {air.view}
             {body}
             {error && <Notice kind="error">{error}</Notice>}
             {now && !canPlay && <SignIn />}
@@ -372,15 +377,20 @@ export function Outcome({ event }) {
 
 // First the race that was just decided, then the rounds up to now, then the rest.
 // On a page that was reloaded it is all there at once.
-function useShow(career, live, rounds) {
+// In 3D (`air`, roadBroadcast.jsx) the race plays above the step instead.
+function useShow(career, live, rounds, air) {
   const { film } = career;
-  const [filming, setFilming] = useState(!!film && live);
+  const [flat, setFlat] = useState(!!film && live);
+  const filming = air.on ? air.filming : flat;
+  useEffect(() => {
+    if (air.on && !air.filming) setFlat(false);
+  }, [air.on, air.filming]);
   const [counting, setCounting] = useState(live && rounds.length > 0);
   return {
     filming,
     open: !filming && !counting,
-    top: filming ? (
-      <RaceFilm film={film} number={career.me.number} onDone={() => setFilming(false)} />
+    top: filming ? !air.on && (
+      <RaceFilm film={film} number={career.me.number} onDone={() => setFlat(false)} />
     ) : film ? (
       <RaceResult film={film} />
     ) : null,
@@ -390,9 +400,10 @@ function useShow(career, live, rounds) {
 }
 
 // A big race: where you stand, and how you want to drive it.
-function RaceDay({ career, live, busy, picked, news, onChoose }) {
+function RaceDay({ career, live, busy, picked, news, air }) {
   const { day } = career;
-  const show = useShow(career, live, day.rounds);
+  const show = useShow(career, live, day.rounds, air);
+  if (air.grid) return null;
   return (
     <>
       {show.top}
@@ -423,7 +434,13 @@ function RaceDay({ career, live, busy, picked, news, onChoose }) {
             </div>
           </div>
           <p className="text-sm font-bold text-dark">How do you drive it?</p>
-          <Options list={day.options} picked={picked} busy={busy} onChoose={onChoose} />
+          <Options list={day.options} picked={picked} busy={busy} onChoose={air.plan} />
+          {air.able && day.outline && picked == null && (
+            <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm text-medium">
+              <input type="checkbox" className="h-5 w-5 accent-primary" checked={air.want} onChange={air.toggle} />
+              Race in 3D, with your own start on the lights
+            </label>
+          )}
         </div>
       )}
     </>
@@ -431,14 +448,20 @@ function RaceDay({ career, live, busy, picked, news, onChoose }) {
 }
 
 // Halfway through a big race: the cars stand still until you have decided.
-function Call({ career, live, busy, picked, onChoose }) {
+function Call({ career, live, busy, picked, air, onChoose }) {
   const { day, film, me } = career;
-  const [still, setStill] = useState(!live);
+  const [flat, setFlat] = useState(!live);
+  const still = air.on ? !air.filming : flat;
+  // Below the big picture the question would be out of sight on a phone.
+  const ask = useRef(null);
+  useEffect(() => {
+    if (air.on && still) ask.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [air.on, still]);
   return (
     <>
-      <RaceFilm film={film} number={me.number} still={still} onDone={() => setStill(true)} />
+      {!air.on && <RaceFilm film={film} number={me.number} still={still} onDone={() => setFlat(true)} />}
       {still && (
-        <div className={`space-y-4 ${live ? "content-in" : ""}`}>
+        <div ref={ask} className={`scroll-mb-28 scroll-mt-24 space-y-4 ${live ? "content-in" : ""}`}>
           <div>
             <p className="text-xs font-semibold text-light">Halfway, you are {ordinal(day.place)}. {film.text}</p>
             <h3 className="mt-1 font-display text-2xl font-extrabold leading-tight tracking-tight text-dark">{day.title}</h3>
@@ -462,10 +485,10 @@ const Options = ({ list, busy, picked, onChoose }) => (
   </div>
 );
 
-function Recap({ career, live, busy, next, onChoose, onShown }) {
+function Recap({ career, live, busy, next, air, onChoose, onShown }) {
   const s = career.season;
   const rounds = s.rounds || [];
-  const show = useShow(career, live, rounds);
+  const show = useShow(career, live, rounds, air);
   useEffect(() => {
     if (show.open) onShown();
   }, [show.open, onShown]);

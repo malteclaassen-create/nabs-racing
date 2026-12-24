@@ -232,7 +232,7 @@ export function choose(old, option, { start } = {}) {
   if (c.phase === "raceday") {
     const plan = PLANS.find((p) => p.id === c.day.plans[option]);
     if (!plan) throw new RangeError("no such option");
-    return firstHalf(c, plan, startOf(start));
+    return firstHalf(c, plan, start);
   }
   if (c.phase === "call") {
     const o = CALLS.find((x) => x.id === c.day.call).options[option];
@@ -541,7 +541,13 @@ function nextCall(c, who, is) {
   return call;
 }
 
-function firstHalf(c, plan, start) {
+// What the page is told about a start; nothing if nobody made one.
+export const startView = (ms) => (ms === undefined ? undefined : { id: startOf(ms).id, ms });
+// A start as it comes from outside. Karts have no lights to press for.
+export const isStart = (ms) => ms == null || (Number.isInteger(ms) && ms >= 0 && ms <= 5000);
+
+function firstHalf(c, plan, ms) {
+  const start = startOf(c.series === "kart" ? undefined : ms);
   const { wet, grid } = c.day;
   const { field } = c.run;
   const lucky = plan.odds == null || roll(c) < plan.odds;
@@ -554,6 +560,7 @@ function firstHalf(c, plan, start) {
   c.day = { ...c.day, risk: plan.risk, v: cars.map((x) => x.v), half, call: call.id, names };
   c.phase = "call";
   c.film = filmOf(c, plan.odds == null || lucky ? plan.text : plan.bad);
+  if (c.series !== "kart" && ms !== undefined) c.film.cars[grid.findIndex((k) => field[k].me)].start = startView(ms);
   return c;
 }
 
@@ -809,6 +816,11 @@ function dayView(c) {
     round: rounds.length + 1, total, last, name, country, circuit, wet: c.day.wet, grid: c.day.grid.findIndex((k) => field[k].me) + 1,
     rival: c.day.grid.findIndex((k) => field[k].rival) + 1 || null,
     position: at + 1, points: me.points, stake, seriesName: SERIES[c.series].name, team: me.team,
+    // Who stands where, for the picture of the grid.
+    cars: c.day.grid.map((k) => {
+      const { name: who, team, color, me: own, rival, p } = field[k];
+      return { name: who, team, color, me: !!own, rival: !!rival, ...(p != null && !own ? { player: true } : {}) };
+    }),
     options: c.day.plans.map((id) => PLANS.find((p) => p.id === id)).map(({ label, note, gamble }) => ({ label, note, gamble: !!gamble })),
     rounds,
   };
@@ -847,5 +859,5 @@ export function viewOf(c) {
 // The same rules for several drivers in one world: lib/roadParty.js.
 export const inner = {
   PLANS, POINTS, PROJECTS, roll, int, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
 };

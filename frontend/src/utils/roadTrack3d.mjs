@@ -242,9 +242,10 @@ function backFrom(track, d, seconds) {
 // One half of a race as the clips to show, one after the other, each to be called
 // for when it is due. `cars` are in
 // grid order, as in the flat film (`mid`, and `end` and `out` once they are
-// known). `launch`: places won off the line, `late`: seconds the driver was
-// slower than the others.
-export function makeClips(track, cars, { half, launch = 0, late = 0 }) {
+// known). `start`: { id, ms } for whoever made one themselves; ms is null for
+// moving too early.
+const LAUNCH = { early: -2, great: 2, good: 1, fine: 0, slow: -1 }; // places off the line
+export function makeClips(track, cars, { half }) {
   const count = cars.length;
   const me = cars.findIndex((c) => c.me);
   const grid = cars.map((_, i) => i);
@@ -252,12 +253,12 @@ export function makeClips(track, cars, { half, launch = 0, late = 0 }) {
   const mid = by((i) => cars[i].mid);
   if (!half) {
     // Out of the first corners: some of what happens until halfway.
-    const early = by((i) => (i + cars[i].mid) / 2 + (i === me ? -launch - 0.01 : 0));
+    const early = by((i) => (i + cars[i].mid) / 2 - (LAUNCH[cars[i].start?.id] ?? 0) - (i === me ? 0.01 : 0));
     let corner = 40;
     while (corner < 1100 && track.speedAt(corner) > 60) corner += STEP_M;
     const out = corner + 170;
     const start = drive(track, {
-      count, order: grid, goal: early, standing: true, front: -5, late: (i) => (i === me ? 0.12 + Math.max(0, late) : 0.05 + dice(i, 7) * 0.18),
+      count, order: grid, goal: early, standing: true, front: -5, late: (i) => (cars[i].start ? 0.1 + clamp(((cars[i].start.ms ?? 250) - 250) / 1000, 0, 1.1) : 0.05 + dice(i, 7) * 0.18),
       until: (f, t) => t > 11 && (f[me].d > out || t > 20),
     });
     // Later: a fast piece of road, so that the picture does not stop in a corner.

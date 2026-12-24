@@ -22,10 +22,10 @@ describe("the 3D race", () => {
     const track = makeTrack(OUTLINES[race.circuit].path, race.career.day.wet);
     let hits = 0, jerks = 0, moments = 0, fastest = 0, slowest = 0, back = 0, push = 0;
     for (let n = 0; n < 6; n++) {
-      const first = choose({ ...race.career, dice: n * 7919 }, n % 3);
+      const first = choose({ ...race.career, dice: n * 7919 }, n % 3, { start: [undefined, null, 200, 280, 700][n % 5] });
       const last = choose(first, n % 2);
       for (const [half, { cars }] of [[0, first.film], [1, last.film]]) {
-        const clips = makeClips(track, cars, { half, launch: (n % 5) - 2, late: n % 2 ? 0.4 : 0 }).map((make) => make());
+        const clips = makeClips(track, cars, { half }).map((make) => make());
         const me = cars.findIndex((c) => c.me);
         for (const clip of clips) {
           expect(clip.seconds).toBeLessThan(24); // nobody is stuck

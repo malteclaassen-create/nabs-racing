@@ -18,7 +18,7 @@ import { begin, inner, rankOf, scoreOf, totalsOf, viewOf } from "./roadToF1.js";
 
 const {
   PLANS, PROJECTS, roll, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
 } = inner;
 
 export const LADDER = ["kart", "f4", "f3", "f2", "f1", "f1", "f1", "f1", "f1", "f1"];
@@ -84,12 +84,14 @@ export const openFor = (w) => w.players.flatMap((p, i) => (!isAway(p) && p.picke
 export const isDeserted = (w) => w.players.every(isAway);
 
 // All of these change `w`; the service holds the only copy.
-export function pickFor(w, i, step, option) {
+// `start` as in `choose` of lib/roadToF1.js, for the plan of a big race.
+export function pickFor(w, i, step, option, start) {
   const p = w.players[i];
   p.missed = 0; // back, even if it was too late
   if (step !== w.step || p.picked != null) return false;
   if (!Number.isInteger(option) || option < 0 || option >= optionsOf(w, i)) throw new RangeError("no such option");
   p.picked = option;
+  p.start = w.phase === "raceday" && w.series !== "kart" ? start : undefined;
   return true;
 }
 export function leaveParty(w, i) {
@@ -304,12 +306,12 @@ function firstHalf(w) {
   const { field } = w.run;
   const did = w.players.map((p) => {
     const plan = PLANS.find((x) => x.id === plans[p.picked]);
-    return { plan, lucky: plan.odds == null || roll(w) < plan.odds };
+    return { plan, lucky: plan.odds == null || roll(w) < plan.odds, start: startOf(p.start) };
   });
   const cars = grid.map((k, i) => {
     const d = field[k];
     const x = did[d.p];
-    return { k, i, v: valueOf(w, d, i, wet, wet ? 3.8 : 2.5, x ? (x.lucky ? x.plan.pace : x.plan.lose) : 0) };
+    return { k, i, v: valueOf(w, d, i, wet, wet ? 3.8 : 2.5, x ? (x.lucky ? x.plan.pace : x.plan.lose) + x.start.pace : 0) };
   });
   const half = [...cars].sort(by((x) => x.v - x.i * 0.3)).map((x) => x.k);
   const placeOf = (i) => half.findIndex((k) => field[k].p === i);
@@ -323,6 +325,8 @@ function firstHalf(w) {
   w.day = { ...w.day, half, calls, v: cars.map((x) => x.v), risk: did.map((x) => x.plan.risk) };
   w.phase = "call";
   w.film = filmOf(w);
+  for (const car of w.film.cars) if (car.p != null) car.start = startView(w.players[car.p].start);
+  w.players.forEach((p) => delete p.start);
   w.players.forEach((p, i) => (p.tale = did[i].lucky ? did[i].plan.text : did[i].plan.bad));
 }
 

@@ -90,4 +90,23 @@ describe("Road to F1 together", () => {
     leaveParty(w, 0);
     expect(isDeserted(w)).toBe(true);
   });
+
+  it("counts the start of everybody who made one, and shows it to all", () => {
+    const at = (starts) => {
+      const w = beginParty(FOUR.slice(0, 3), 5);
+      while (w.phase !== "raceday" || w.series !== "f4") advance(w);
+      expect(partyView(w, 1).career.day.cars.filter((c) => c.player)).toHaveLength(2);
+      starts.forEach((ms, i) => pickFor(w, i, w.step, w.day.plans.indexOf("own"), ms));
+      const value = () => w.players.map((_, i) => w.day.v[w.day.grid.findIndex((k) => w.run.field[k].p === i)]);
+      advance(w);
+      return { v: value(), cars: partyView(w, 0).career.film.cars.filter((c) => c.start) };
+    };
+    const plain = at([undefined, undefined, undefined]);
+    const raced = at([200, null, undefined]);
+    expect(plain.cars).toEqual([]);
+    expect(raced.v[0] - plain.v[0]).toBeCloseTo(1.2);
+    expect(raced.v[1] - plain.v[1]).toBeCloseTo(-1.6);
+    expect(raced.v[2]).toBe(plain.v[2]);
+    expect(raced.cars.map((c) => c.start.id).sort()).toEqual(["early", "great"]);
+  });
 });
