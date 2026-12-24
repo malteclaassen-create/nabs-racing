@@ -46,13 +46,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests and lint
-        # The tests fetch a copy of Android from Maven while they run, so a hiccup
-        # there fails them: one more try before giving up. What went wrong is also
-        # written as an annotation, which can be read without signing in.
+        # Everything is downloaded on a fresh machine, so a hiccup there fails this:
+        # one more try, a minute later. What went wrong is also written as an
+        # annotation, which can be read without signing in.
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/checks.log"
           for try in 1 2; do
+            if [ "$try" = 2 ]; then sleep 60; fi
             if ./gradlew --no-daemon testDebugUnitTest lintDebug 2>&1 | tee "$log"; then exit 0; fi
             why=$(grep -E -A6 "FAILED$|What went wrong|: Error:|Caused by:" "$log" | head -60 || true)
             why="${why//'%'/'%25'}"

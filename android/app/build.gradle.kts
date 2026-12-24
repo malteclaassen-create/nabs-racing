@@ -81,3 +81,26 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")
 }
+
+// The tests run against a copy of Android (Robolectric), which Robolectric would
+// fetch by itself in the middle of the run. That download kept failing on GitHub,
+// and with it the build of 1.5 and 1.7. So Gradle fetches it like every other
+// dependency, with its own retries and cache, and Robolectric stays offline.
+// The version belongs to the sdk in LaunchSmokeTest's @Config and to the
+// Robolectric version above; a wrong one fails the tests with the name it wants.
+val robolectricAndroid: Configuration by configurations.creating { isTransitive = false }
+
+dependencies {
+    robolectricAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+}
+
+val fetchRobolectricAndroid by tasks.registering(Sync::class) {
+    from(robolectricAndroid)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(fetchRobolectricAndroid)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
+}
