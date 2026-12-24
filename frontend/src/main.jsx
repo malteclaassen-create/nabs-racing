@@ -42,6 +42,14 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 // nothing renders signed-out first and flips a moment later.
 if (import.meta.env.DEV) await maybeDevAutoLogin();
 
+// The server sends pages with a folder of their own to "/games/", the links on
+// the site say "/games". Two addresses for one page made the first click on a
+// tab open the whole page anew, so it starts with the one the links use.
+if (/[^/]\/+$/.test(window.location.pathname)) {
+  const { pathname, search, hash } = window.location;
+  window.history.replaceState(window.history.state, "", pathname.replace(/\/+$/, "") + search + hash);
+}
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     {/* Outermost crash guard. App.jsx has one per route, but it sits BELOW the

@@ -186,7 +186,7 @@ function Endless({ base, pack, packs, title, daily, page, canPlay }) {
             </div>
             {body}
             {error && <Notice kind="error">{error}</Notice>}
-            {cur && !canPlay && <SignIn />}
+            {!canPlay && !loaded.error && <SignIn />}
           </div>
         </section>
       </div>
