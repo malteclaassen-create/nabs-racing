@@ -7,9 +7,9 @@
 // it was shown on, so two taps at once count once.
 // ---------------------------------------------------------------------------
 import { randomInt } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { STYLES, begin, choose, viewOf } from "../lib/roadToF1.js";
 import { getBannedSet } from "../lib/members.js";
+import { OUTLINES } from "../lib/outlines.js";
 import { membersByDiscord, nabsDrivers } from "./gamesService.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -32,7 +32,6 @@ export async function ensureRoadTables(prisma) {
 }
 
 // The circuit a race is on, for its picture; a kart track has none here.
-const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
 export const outlineOf = (id) => (OUTLINES[id] ? { box: OUTLINES[id].box, path: OUTLINES[id].path } : null);
 function pageOf(career) {
   const v = viewOf(career);

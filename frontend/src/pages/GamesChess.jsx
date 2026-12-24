@@ -115,7 +115,7 @@ function Lobby({ canPlay }) {
   const lobby = useApi(useCallback(() => api.chessLobby(), []));
   const { reload } = lobby;
   useEffect(() => {
-    const t = setInterval(() => !document.hidden && reload(), 10_000);
+    const t = setInterval(() => !document.hidden && reload(), 20_000);
     return () => clearInterval(t);
   }, [reload]);
   const [error, setError] = useState(null);

@@ -21,6 +21,7 @@
 // ---------------------------------------------------------------------------
 import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { OUTLINES } from "../lib/outlines.js";
 import {
   GAMES, dayOf, shiftDay, weekStart, nextPuzzleAt, pointsFor, compareDrivers, compareTracks, continentOf,
   shownFraction, partialPath, rankPlays, streakOf,
@@ -49,7 +50,6 @@ import { getBannedSet } from "../lib/members.js";
 // The outlines the site draws, cut from frontend/src/data/circuits.js by
 // scripts/export-circuit-outlines.mjs. With `start`, the lap begins at the start
 // line and runs the racing direction.
-const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
 
 // The chess puzzles (scripts/build-chess-puzzles.mjs), from Lichess.
 const CHESS = JSON.parse(readFileSync(new URL("../data/chessPuzzles.json", import.meta.url), "utf8"));
@@ -400,6 +400,7 @@ async function savePlay(prisma, discordId, game, day, play, { guesses, solved = 
         `INSERT OR IGNORE INTO "GamePlay" ("guesses","solved","points","tries","finishedAt","discordId","game","day") VALUES (?,?,?,?,?,?,?,?)`,
         ...values, discordId, game, day
       );
+  if (finished) boards.delete(prisma);
   return Number(wrote) > 0;
 }
 
@@ -782,8 +783,21 @@ export async function membersByDiscord(prisma, ids) {
   return out;
 }
 
-export async function getLeaderboard(prisma, discordId) {
-  const today = dayOf();
+// Every play there ever was, read once and kept until somebody finishes another
+// one, and for a minute at most: names, pictures and bans change elsewhere.
+const BOARD_MS = 60_000;
+const boards = new WeakMap(); // prisma -> { today, at, data }
+function boardOf(prisma, today) {
+  const kept = boards.get(prisma);
+  if (kept && kept.today === today && Date.now() - kept.at < BOARD_MS) return kept.data;
+  const data = readBoard(prisma, today);
+  const entry = { today, at: Date.now(), data };
+  boards.set(prisma, entry);
+  data.catch(() => boards.get(prisma) === entry && boards.delete(prisma));
+  return data;
+}
+
+async function readBoard(prisma, today) {
   const [rows, skill, banned] = await Promise.all([
     prisma.$queryRawUnsafe(`SELECT "discordId","day","solved","points","tries" FROM "GamePlay" WHERE "finishedAt" IS NOT NULL`),
     prisma.$queryRawUnsafe(
@@ -795,6 +809,12 @@ export async function getLeaderboard(prisma, discordId) {
     .filter((r) => !banned.has(r.discordId))
     .map((r) => ({ discordId: r.discordId, day: r.day, solved: !!Number(r.solved), points: Number(r.points), guesses: Number(r.tries) }));
   const members = await membersByDiscord(prisma, [...new Set(plays.map((p) => p.discordId))]);
+  return { plays, skill, banned, members };
+}
+
+export async function getLeaderboard(prisma, discordId) {
+  const today = dayOf();
+  const { plays, skill, banned, members } = await boardOf(prisma, today);
   // The Discord id itself stays here; the page only needs to know which is you.
   const person = (id) => ({ ...(members.get(id) || { name: "Member", photoUrl: null, handle: null }), me: id === discordId });
   const table = (from) =>

@@ -3523,6 +3523,8 @@ html.winter:not(.dark) .nav-frost::after {
 .fx-lite .game-cell-in { animation: none; }
 /* The pictures on the game cards (pages/GamesCovers.jsx). They play while the
    mouse is on the card, or all the time where there is no mouse. */
+/* A card that is scrolled away is not drawn, and its picture stands still. */
+.cover-card > :first-child { content-visibility: auto; }
 .cv-dive { transform: translate(48px, 43px); }
 .cv-nod { --cv: cv-nod 4.8s ease-in-out infinite; }
 .cv-helmet-1 { --cv: cv-helmet-1 4.8s linear infinite; }

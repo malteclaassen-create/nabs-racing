@@ -79,6 +79,7 @@ async function save(prisma, before, next, now = Date.now()) {
   );
   if (!Number(wrote)) return null;
   const saved = { ...next, version: before.version + 1, updatedAt: now };
+  if (saved.status === "done") finished.delete(prisma);
   await tell(prisma, before, saved);
   wake(before.id);
   return saved;
@@ -252,12 +253,23 @@ export async function getChessGame(prisma, me, id, have, onGone) {
   return viewOf(prisma, game, me);
 }
 
+// The finished games, for the table of wins: read again only when one ended.
+const finished = new WeakMap(); // prisma -> promise of rows
+function finishedGames(prisma) {
+  if (!finished.has(prisma)) {
+    const rows = select(prisma, `"status" = 'done' ORDER BY "updatedAt" DESC LIMIT 2000`);
+    finished.set(prisma, rows);
+    rows.catch(() => finished.delete(prisma));
+  }
+  return finished.get(prisma);
+}
+
 // Everything on the 1 v 1 page: what waits for you, what is open, who won most.
 export async function getChessLobby(prisma, me) {
   await sweepChess(prisma);
   const [running, done, banned] = await Promise.all([
     select(prisma, `"status" IN ('open','active') ORDER BY "updatedAt" DESC`),
-    select(prisma, `"status" = 'done' ORDER BY "updatedAt" DESC LIMIT 2000`),
+    finishedGames(prisma),
     getBannedSet(prisma),
   ]);
   const now = Date.now();
@@ -440,6 +452,7 @@ export async function sweepChess(prisma) {
 // An account that is deleted: its open games go, the finished ones keep their
 // result for the other player, without the name.
 export async function forgetChessMember(prisma, discordId) {
+  finished.delete(prisma);
   await prisma.$executeRawUnsafe(
     `DELETE FROM "ChessGame" WHERE "status" <> 'done' AND ("byId" = ? OR "toId" = ? OR "whiteId" = ? OR "blackId" = ?)`, discordId, discordId, discordId, discordId
   );
