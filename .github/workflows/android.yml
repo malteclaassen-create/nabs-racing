@@ -45,7 +45,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests and lint
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
+        # The tests fetch a copy of Android from Maven while they run, so a hiccup
+        # there fails them: one more try before giving up. What went wrong is also
+        # written as an annotation, which can be read without signing in.
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/checks.log"
+          for try in 1 2; do
+            if ./gradlew --no-daemon testDebugUnitTest lintDebug 2>&1 | tee "$log"; then exit 0; fi
+            why=$(grep -E -A6 "FAILED$|What went wrong|: Error:|Caused by:" "$log" | head -60 || true)
+            why="${why//'%'/'%25'}"
+            echo "::warning title=Try $try failed::${why//$'\n'/'%0A'}"
+          done
+          exit 1
 
       - name: Signing key
         env:
