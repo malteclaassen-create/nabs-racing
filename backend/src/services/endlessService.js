@@ -30,7 +30,6 @@ import {
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const STARTS_KEPT = 10;
-const TOP = 10;
 // Lower is better for a time, higher for everything else.
 const better = (game, a, b) => (b == null ? a : a == null ? b : game === "lights" ? Math.min(a, b) : Math.max(a, b));
 
@@ -165,7 +164,7 @@ export async function getEndless(prisma, discordId, game) {
     ),
     getBannedSet(prisma),
   ]);
-  const shown = rows.filter((r) => !banned.has(r.discordId)).slice(0, TOP);
+  const shown = rows.filter((r) => !banned.has(r.discordId));
   const members = await membersByDiscord(prisma, shown.map((r) => r.discordId));
   const top = shown.map((r) => ({
     ...(members.get(r.discordId) || { name: "Member", photoUrl: null, handle: null }), value: Number(r.best), me: r.discordId === discordId,

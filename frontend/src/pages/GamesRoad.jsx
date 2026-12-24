@@ -7,6 +7,7 @@ import Flag from "../components/Flag.jsx";
 import { CardBar, DriverAvatar, ErrorBox, Field, Notice, Skeleton, TeamDot } from "../components/ui.jsx";
 import { COUNTRIES } from "../data/countries.js";
 import { CopyButton, gamesUrl } from "./GamesSkill.jsx";
+import { useFold } from "./GamesBoard.jsx";
 import { SignIn } from "./GamesGuess.jsx";
 import { Circuit, RaceFilm, RaceResult, SeasonSoFar, TeamCar, TitleParty } from "./RoadRace.jsx";
 import { RoadLogo } from "./RoadLogo.jsx";
@@ -626,12 +627,13 @@ export function Records({ career }) {
 }
 
 function BestCareers({ data }) {
+  const { shown, more } = useFold(data?.top, 10);
   return (
     <section className="card">
       <CardBar title="Best careers" />
       {data?.top.length ? (
         <ol className="divide-y divide-border">
-          {data.top.map((r, i) => (
+          {shown.map((r, i) => (
             <li key={i} className={`flex items-center gap-3 px-5 py-2.5 sm:px-6 ${r.me ? "bg-brand/10" : ""}`}>
               <span className="w-5 shrink-0 text-right font-mono text-sm font-bold tabular-nums text-light">{i + 1}</span>
               <DriverAvatar name={r.name} photoUrl={r.photoUrl} color="#4251a8" size={28} />
@@ -646,6 +648,7 @@ function BestCareers({ data }) {
       ) : (
         data && <p className="px-5 py-5 text-sm text-light sm:px-6">Nobody has retired yet. The first spot is free.</p>
       )}
+      {more}
       <div className="space-y-2 border-t border-border px-5 py-4 text-xs leading-relaxed text-light sm:px-6">
         <p>Titles count most, then wins, podiums and poles. Only your best career is on the list, and it gives no points on the daily leaderboard.</p>
         <p>A fan game with made-up results. It has nothing to do with Formula 1, its teams or its drivers.</p>

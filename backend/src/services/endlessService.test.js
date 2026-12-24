@@ -101,6 +101,11 @@ describe("endless mode", () => {
     expect(top[0]).not.toHaveProperty("discordId");
   });
 
+  it("lists everybody, not only the first ten", async () => {
+    for (let i = 0; i < 14; i++) db.exec(`INSERT INTO "GameEndless" VALUES ('m${i}','lights','{}',0,${200 + i})`);
+    expect((await e.getEndless(prisma, null, "lights")).top).toHaveLength(14);
+  });
+
   it("takes two taps at once only once", async () => {
     const { n } = await e.nextEndless(prisma, "ann", "track");
     const both = await Promise.allSettled([1, 2].map(() => e.playEndless(prisma, "ann", "track", { n, giveUp: true })));
