@@ -44,14 +44,18 @@ function SeriesForm({ initial, onSubmit, submitLabel, busy, onCancel, isNew, chi
           <input className="input" type="number" value={f.order} onChange={set("order")} />
         </Field>
       )}
-      {isNew ? (
-        <div />
-      ) : (
-        <label className="flex items-center gap-2 self-end pb-2 text-sm">
-          <input type="checkbox" checked={!!f.archived} onChange={set("archived")} />
-          Archived (no longer runs)
+      <div className="flex flex-col justify-end gap-1 pb-2 text-sm">
+        <label className="flex items-center gap-2" title="Only admins see it, on the site and here. Untick it when the series is announced.">
+          <input type="checkbox" checked={!!f.draft} onChange={set("draft")} />
+          Not public yet (only admins see it)
         </label>
-      )}
+        {!isNew && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={!!f.archived} onChange={set("archived")} />
+            Archived (no longer runs)
+          </label>
+        )}
+      </div>
       <Field label="Live socket of this series' server (optional)" className="sm:col-span-2">
         <input className="input font-mono text-xs" placeholder="rain.emperorservers.com" value={f.liveWsUrl ?? ""} onChange={set("liveWsUrl")} />
       </Field>
@@ -143,6 +147,7 @@ function SeriesList() {
                   {s._count.seasons} seasons · {s._count.teams} teams
                 </span>
                 {s.liveWsUrl && <span className="text-xs text-emerald-400">live server set</span>}
+                {s.draft && <span className="rounded-full border border-amber-400/60 px-2 py-0.5 text-[10px] font-black uppercase text-amber-300">not public yet</span>}
                 {s.archived && <span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-black uppercase text-muted">archived</span>}
                 <div className="ml-auto flex gap-2">
                   <button className="btn-ghost py-1" onClick={() => setEditing(s.id)}>

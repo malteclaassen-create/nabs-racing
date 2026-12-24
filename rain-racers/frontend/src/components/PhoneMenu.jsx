@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, matchPath } from "react-router-dom";
 import { useSite } from "../site.jsx";
 import { Streaks, SocialIcon } from "./ui.jsx";
 import { inkOn } from "../format.js";
+import DraftTag from "./DraftTag.jsx";
 
 // The menu on a phone: the whole screen, the pages in the logo's big leaning
 // capitals.
@@ -71,6 +72,7 @@ function SeriesTile({ s, on, sub, wide }) {
         </span>
       )}
       <span className="absolute inset-x-0 bottom-0 h-1" style={{ background: color }} />
+      {s.draft && <DraftTag className="absolute right-2 top-2" />}
     </Link>
   );
 }

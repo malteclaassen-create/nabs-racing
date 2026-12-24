@@ -75,7 +75,7 @@ router.put("/me/prefs", requireUser, async (req, res) => {
   const { prefs, error } = cleanPrefs(req.body);
   if (error) return res.status(400).json({ error });
   try {
-    if (prefs.homeSeries && !(await prisma.series.findFirst({ where: { slug: prefs.homeSeries } }))) {
+    if (prefs.homeSeries && !(await prisma.series.findFirst({ where: { slug: prefs.homeSeries, ...(req.isAdmin ? {} : { draft: false }) } }))) {
       return res.status(400).json({ error: "Unknown series." });
     }
     const next = { ...readPrefs(req.user.prefs), ...prefs };

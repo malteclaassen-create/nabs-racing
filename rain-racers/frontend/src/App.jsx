@@ -21,6 +21,7 @@ import { useRainTransition, RainOverlay, setTransitionPrefs, useTransitionPrefs,
 import { usePrefs, changePref, loadPrefs, resetPrefs } from "./prefs.js";
 import DiscordButton from "./components/DiscordButton.jsx";
 import PhoneMenu from "./components/PhoneMenu.jsx";
+import DraftTag from "./components/DraftTag.jsx";
 
 // Only the admin ever opens it, so visitors never download it.
 const Admin = lazy(() => import("./admin/Admin.jsx"));
@@ -289,7 +290,7 @@ function SeriesSwitcher() {
               >
                 {dot(s)}
                 <span className="flex-1">{s.name}</span>
-                {s.archived ? <span className="text-xs text-muted">archived</span> : s.schedule && <span className="text-xs text-muted">{s.schedule}</span>}
+                {s.draft ? <DraftTag /> : s.archived ? <span className="text-xs text-muted">archived</span> : s.schedule && <span className="text-xs text-muted">{s.schedule}</span>}
               </button>
             </li>
           ))}
@@ -399,6 +400,14 @@ function Footer() {
   );
 }
 
+// A series' own page, once the series are in: an address no series has (or
+// one that is not public yet, for a visitor) is not found, not loading.
+function SeriesPage({ page }) {
+  const { series, settings } = useSite();
+  if (settings && !series) return <NotFound />;
+  return page;
+}
+
 // Old flat addresses (/drivers, /races, ...) go to the same page of the
 // series being looked at.
 function ToSeries({ sub }) {
@@ -444,12 +453,12 @@ function Shell({ transition }) {
             <div key={displayKey} className="page-in">
             <Routes location={display}>
               <Route path="/" element={<Overview />} />
-              <Route path="/series/:slug" element={<SeriesHome />} />
-              <Route path="/series/:slug/drivers" element={<Drivers />} />
-              <Route path="/series/:slug/teams" element={<Teams />} />
-              <Route path="/series/:slug/races" element={<Races />} />
-              <Route path="/series/:slug/transfers" element={<Transfers />} />
-              <Route path="/series/:slug/liveries" element={<Liveries />} />
+              <Route path="/series/:slug" element={<SeriesPage page={<SeriesHome />} />} />
+              <Route path="/series/:slug/drivers" element={<SeriesPage page={<Drivers />} />} />
+              <Route path="/series/:slug/teams" element={<SeriesPage page={<Teams />} />} />
+              <Route path="/series/:slug/races" element={<SeriesPage page={<Races />} />} />
+              <Route path="/series/:slug/transfers" element={<SeriesPage page={<Transfers />} />} />
+              <Route path="/series/:slug/liveries" element={<SeriesPage page={<Liveries />} />} />
               <Route path="/drivers" element={<ToSeries sub="/drivers" />} />
               <Route path="/teams" element={<ToSeries sub="/teams" />} />
               <Route path="/races" element={<ToSeries sub="/races" />} />

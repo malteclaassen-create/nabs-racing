@@ -5,6 +5,7 @@ import { NextRace, LastRace, TopDrivers, TopTeams, SeasonNumbers } from "../comp
 import { Img, thumbnails } from "../components/Picture.jsx";
 import LineChart from "../components/LineChart.jsx";
 import ComboVote from "../components/ComboVote.jsx";
+import DraftTag from "../components/DraftTag.jsx";
 
 // The home of one series: its combo votes, next race, last result, the top of
 // both tables and how the title fight has gone so far.
@@ -40,6 +41,7 @@ export default function SeriesHome() {
             <div className="eyebrow rise mb-3">
               {data.season?.name}
               {progress && ` · ${progress}`}
+              {series.draft && <DraftTag className="ml-3 align-middle" />}
             </div>
             {/* sized to the screen, so a long name like "Formula International
                 Series" fits a phone */}

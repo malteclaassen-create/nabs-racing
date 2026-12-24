@@ -116,7 +116,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 // The approved liveries of a season, and the signed-in driver's own one
 // (whatever its status) so they can see where it stands.
 router.get("/liveries", wrap(async (req, res) => {
-  const season = await resolveSeason(req.query);
+  const season = await resolveSeason(req.query, { drafts: req.isAdmin });
   if (!season) return res.json({ season: null, liveries: [], mine: null, canSubmit: false, linked: false });
   const seasonId = season.id;
   const teams = await currentTeams(seasonId);
@@ -156,7 +156,7 @@ router.post("/liveries", requireUser, receive, wrap(async (req, res) => {
     if (!driverId) throw fail(403, "Your Discord account isn't linked to a driver yet. Ask an admin to link it.");
     const seasonId = Number(req.body?.seasonId) || 0;
     const season = await prisma.season.findUnique({ where: { id: seasonId }, include: { series: true } });
-    if (!season || season.series.archived) throw fail(400, "Pick a season that still runs.");
+    if (!season || season.series.archived || (season.series.draft && !req.isAdmin)) throw fail(400, "Pick a season that still runs.");
     if (!file) throw fail(400, `Add the livery as ${ARCHIVE_EXT.join(", ")} (the skin folder, packed).`);
     if (!preview) throw fail(400, `Add a picture of the car (${IMAGE_EXT.join(", ")}).`);
     if (preview.size > MAX_PREVIEW_MB * 1024 * 1024) throw fail(400, `The picture is too big (at most ${MAX_PREVIEW_MB} MB).`);

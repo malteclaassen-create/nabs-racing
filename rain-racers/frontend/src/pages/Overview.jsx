@@ -4,6 +4,7 @@ import { Loading, ErrorBox, Logo, Streaks, SocialButtons, SeriesBadge, TeamDot, 
 import { NextRace } from "../components/RaceCards.jsx";
 import { Img, RoundPicture, PosterPanel, PlayBadge, roundSources } from "../components/Picture.jsx";
 import { dateTime, dateLong, points, inkOn } from "../format.js";
+import DraftTag from "../components/DraftTag.jsx";
 
 // The league's home: every series it runs at a glance, then the next races,
 // the latest results and the latest recordings across all of them.
@@ -173,6 +174,7 @@ function SeriesCard({ card }) {
       <div className="flex flex-1 flex-col p-6">
         <div className="text-[11px] font-bold uppercase tracking-wider text-muted">{season?.name ?? "No season yet"}</div>
         <div className="display mt-1 text-3xl">{series.name}</div>
+        {series.draft && <DraftTag className="mt-2 self-start" />}
         {series.schedule && <div className="display mt-1 text-sm" style={{ color }}>{series.schedule}</div>}
         <div className="mt-5 grid grid-cols-2 gap-4 text-sm">
           <div>

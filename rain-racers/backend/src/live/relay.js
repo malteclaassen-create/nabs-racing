@@ -2,6 +2,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import prisma from "../db.js";
 import { getSettings } from "../lib/settings.js";
 import { buildBoard, createProgress } from "./board.js";
+import { attachAuth } from "../auth.js";
 
 // Live timing relay.
 //
@@ -22,11 +23,11 @@ const IDLE_CLOSE_MS = 60 * 1000;
 
 // The running series with a live server: [{ slug, name, url, origin }]. An
 // archived series is left off the live page even when the league's default
-// server would cover it.
-export async function liveSeries() {
+// server would cover it; a draft one too, except for an admin.
+export async function liveSeries({ drafts = false } = {}) {
   const [settings, series] = await Promise.all([
     getSettings(),
-    prisma.series.findMany({ where: { archived: false }, orderBy: [{ order: "asc" }, { id: "asc" }] }),
+    prisma.series.findMany({ where: { archived: false, ...(drafts ? {} : { draft: false }) }, orderBy: [{ order: "asc" }, { id: "asc" }] }),
   ]);
   return series
     .map((s) => ({
@@ -245,7 +246,9 @@ export function attachLive(httpServer) {
     ws.isAlive = true;
     ws.on("pong", () => (ws.isAlive = true));
     const slug = new URL(req.url, "http://x").searchParams.get("series");
-    const list = await liveSeries();
+    // the upgrade request carries the cookies: an admin may watch a draft series
+    await attachAuth(req, null, () => {});
+    const list = await liveSeries({ drafts: req.isAdmin });
     const target = list.find((s) => s.slug === slug) || list[0];
     if (!target) {
       ws.send(JSON.stringify({ type: "board", board: buildBoard({ status: null, connected: false }) }));

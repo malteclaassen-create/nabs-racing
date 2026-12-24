@@ -200,6 +200,7 @@ function seriesData(body) {
   if (body.schedule !== undefined) data.schedule = optText(body.schedule, 80);
   if (body.order != null) data.order = optInt(body.order) ?? 0;
   if (body.archived !== undefined) data.archived = !!body.archived;
+  if (body.draft !== undefined) data.draft = !!body.draft;
   if (body.liveWsUrl !== undefined) data.liveWsUrl = liveSocketUrl(body.liveWsUrl) || null;
   if (body.liveOrigin !== undefined) data.liveOrigin = optText(body.liveOrigin, 200);
   return data;

@@ -29,6 +29,9 @@ model Series {
   // A series that no longer runs: off the menu and the home page, still in
   // the history with all its seasons.
   archived    Boolean  @default(false)
+  // Not public yet: only admins see it, on the site and in the admin. For
+  // everyone else it is on no page (menu, home, history, live, driver pages).
+  draft       Boolean  @default(false)
   order       Int      @default(0)
   // AC Server Manager live socket of this series' server (null = the
   // league-wide one from the settings, if any).

@@ -8,16 +8,18 @@ import { teamAt } from "./stats.js";
 // at a round.
 
 // The season asked for (?season=<id>), else the current season of the series
-// asked for (?series=<slug>), else of the first series, else the newest.
-export async function resolveSeason({ season, series } = {}) {
+// asked for (?series=<slug>), else of the first series, else the newest. A
+// series that is not public yet (draft) only for an admin: `drafts: true`.
+export async function resolveSeason({ season, series } = {}, { drafts = false } = {}) {
   if (season) {
     const s = await prisma.season.findUnique({ where: { id: Number(season) || 0 }, include: { series: true } });
-    if (s) return s;
+    if (s && (drafts || !s.series.draft)) return s;
+    if (s) return null;
   }
   const seriesRow = series
     ? await prisma.series.findUnique({ where: { slug: String(series) } })
-    : await prisma.series.findFirst({ orderBy: [{ order: "asc" }, { id: "asc" }] });
-  if (!seriesRow) return null;
+    : await prisma.series.findFirst({ where: drafts ? {} : { draft: false }, orderBy: [{ order: "asc" }, { id: "asc" }] });
+  if (!seriesRow || (seriesRow.draft && !drafts)) return null;
   return (
     (await prisma.season.findFirst({ where: { seriesId: seriesRow.id, isCurrent: true }, include: { series: true } })) ||
     (await prisma.season.findFirst({ where: { seriesId: seriesRow.id }, orderBy: { id: "desc" }, include: { series: true } }))

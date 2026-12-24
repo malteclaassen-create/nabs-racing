@@ -22,7 +22,7 @@ const own = (r) =>
 
 // The current seasons of the running series, to pick from.
 const openSeasons = async () =>
-  (await prisma.season.findMany({ where: { isCurrent: true, series: { archived: false } }, include: { series: true }, orderBy: [{ series: { order: "asc" } }, { id: "asc" }] })).map((s) => ({
+  (await prisma.season.findMany({ where: { isCurrent: true, series: { archived: false, draft: false } }, include: { series: true }, orderBy: [{ series: { order: "asc" } }, { id: "asc" }] })).map((s) => ({
     id: s.id,
     name: s.name,
     series: s.series.name,

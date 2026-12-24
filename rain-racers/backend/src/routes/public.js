@@ -15,6 +15,13 @@ import { SIGNUP_STATUSES, signupClosesAt, signupClosed } from "../lib/signups.js
 
 const router = Router();
 
+// What a visitor may see: a series that is not public yet (draft) only an
+// admin. As Prisma filters for series, seasons and rounds.
+const shownSeries = (req) => (req.isAdmin ? {} : { draft: false });
+const shownSeason = (req) => (req.isAdmin ? {} : { series: { draft: false } });
+const shownRace = (req) => (req.isAdmin ? {} : { season: { series: { draft: false } } });
+const seasonFor = (req) => resolveSeason(req.query, { drafts: req.isAdmin });
+
 const teamOut = (t) => (t ? { id: t.id, name: t.name, color: t.color } : null);
 const seriesOut = (s) => (s ? { id: s.id, name: s.name, slug: s.slug, color: s.color, schedule: s.schedule, imageUrl: s.imageUrl ?? null } : null);
 const seasonOut = (s) =>
@@ -118,23 +125,23 @@ function raceSummary(race, season, settings) {
 
 router.get("/health", (_req, res) => res.json({ ok: true }));
 
-router.get("/settings", async (_req, res) => {
-  res.json({ ...(await publicSettings()), liveEnabled: (await liveSeries()).length > 0 });
+router.get("/settings", async (req, res) => {
+  res.json({ ...(await publicSettings()), liveEnabled: (await liveSeries({ drafts: req.isAdmin })).length > 0 });
 });
 
 // The live timing page and the join link of a series' race server.
 router.get("/live/links", async (req, res) => {
-  const live = await liveSeries();
+  const live = await liveSeries({ drafts: req.isAdmin });
   const s = live.find((l) => l.slug === req.query.series) || live[0];
   res.json((s && (await serverLinks(s.url))) || { liveTiming: null, join: null });
 });
 
 // Every series, the archived ones too (the menu leaves those out; their
 // pages and seasons stay reachable from the history).
-router.get("/series", async (_req, res) => {
+router.get("/series", async (req, res) => {
   const [list, live] = await Promise.all([
-    prisma.series.findMany({ orderBy: [{ order: "asc" }, { id: "asc" }], include: { seasons: { orderBy: { id: "desc" } }, _count: { select: { teams: true } } } }),
-    liveSeries(),
+    prisma.series.findMany({ where: shownSeries(req), orderBy: [{ order: "asc" }, { id: "asc" }], include: { seasons: { orderBy: { id: "desc" } }, _count: { select: { teams: true } } } }),
+    liveSeries({ drafts: req.isAdmin }),
   ]);
   res.json(
     list.map((s) => {
@@ -143,6 +150,7 @@ router.get("/series", async (_req, res) => {
         ...seriesOut(s),
         imageUrl: s.imageUrl || current?.imageUrl || null,
         archived: s.archived,
+        draft: s.draft,
         // a series without teams (one driver, one entry) hides the team pages
         hasTeams: s._count.teams > 0,
         description: s.description,
@@ -156,20 +164,20 @@ router.get("/series", async (_req, res) => {
 
 // The league home: every running series at a glance, the next races, the
 // latest results, and the latest recordings of any series.
-router.get("/overview", async (_req, res) => {
+router.get("/overview", async (req, res) => {
   const settings = await getSettings();
-  const series = await prisma.series.findMany({ where: { archived: false }, orderBy: [{ order: "asc" }, { id: "asc" }] });
+  const series = await prisma.series.findMany({ where: { archived: false, ...shownSeries(req) }, orderBy: [{ order: "asc" }, { id: "asc" }] });
   const now = Date.now();
   const cards = [];
   const upcoming = [];
   const latest = [];
   for (const s of series) {
-    const season = await resolveSeason({ series: s.slug });
+    const season = await resolveSeason({ series: s.slug }, { drafts: req.isAdmin });
     const races = season ? await seasonRaces(season.id) : [];
     const standings = await seasonStandings(season, races);
     const next = races.find((r) => !r.results.length && new Date(r.startsAt).getTime() > now - 3 * 60 * 60 * 1000);
     cards.push({
-      series: { ...seriesOut(s), imageUrl: s.imageUrl || season?.imageUrl || null, description: s.description },
+      series: { ...seriesOut(s), imageUrl: s.imageUrl || season?.imageUrl || null, description: s.description, draft: s.draft },
       season: season ? { id: season.id, name: season.name } : null,
       roundsDone: roundsRaced(races),
       roundsTotal: races.length,
@@ -185,7 +193,7 @@ router.get("/overview", async (_req, res) => {
   upcoming.sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
   latest.sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt));
   const recorded = await prisma.race.findMany({
-    where: { videoUrl: { not: null }, startsAt: { lt: new Date(now - OVER_AFTER_MS) } },
+    where: { videoUrl: { not: null }, startsAt: { lt: new Date(now - OVER_AFTER_MS) }, ...shownRace(req) },
     orderBy: { startsAt: "desc" },
     take: 8,
     include: { season: { include: { series: true } }, results: { select: { id: true } } },
@@ -204,7 +212,7 @@ router.get("/overview", async (_req, res) => {
 
 // The home of one series (its current or the asked-for season).
 router.get("/home", async (req, res) => {
-  const season = await resolveSeason(req.query);
+  const season = await seasonFor(req);
   const settings = await getSettings();
   const races = season ? await seasonRaces(season.id) : [];
   const standings = await seasonStandings(season, races);
@@ -236,7 +244,7 @@ router.get("/home", async (req, res) => {
 });
 
 router.get("/standings", async (req, res) => {
-  const season = await resolveSeason(req.query);
+  const season = await seasonFor(req);
   const standings = await seasonStandings(season);
   res.json({
     season: seasonOut(season),
@@ -246,7 +254,7 @@ router.get("/standings", async (req, res) => {
 });
 
 router.get("/races", async (req, res) => {
-  const season = await resolveSeason(req.query);
+  const season = await seasonFor(req);
   const settings = await getSettings();
   const races = season ? await seasonRaces(season.id) : [];
   res.json({ season: seasonOut(season), races: races.map((r) => raceSummary(r, season, settings)) });
@@ -262,7 +270,7 @@ router.get("/races/:id", async (req, res) => {
       signups: { include: { user: { include: { driver: true } } }, orderBy: { updatedAt: "asc" } },
     },
   });
-  if (!race) return res.status(404).json({ error: "Race not found." });
+  if (!race || (race.season.series.draft && !req.isAdmin)) return res.status(404).json({ error: "Race not found." });
   const settings = await getSettings();
   const { points, fastest, quali } = racePoints(race, race.season, settings);
   const mine = req.user ? race.signups.find((s) => s.userId === req.user.id) : null;
@@ -322,7 +330,7 @@ router.get("/races/:id", async (req, res) => {
 
 router.put("/races/:id/signup", requireUser, async (req, res) => {
   const status = req.body?.status;
-  const race = await prisma.race.findUnique({ where: { id: Number(req.params.id) || 0 }, include: { _count: { select: { results: true } } } });
+  const race = await prisma.race.findFirst({ where: { id: Number(req.params.id) || 0, ...shownRace(req) }, include: { _count: { select: { results: true } } } });
   if (!race) return res.status(404).json({ error: "Race not found." });
   if (race._count.results > 0 || isOver(race)) return res.status(409).json({ error: "This race is over." });
   if (signupClosed(race, (await getSettings()).signupCloseHours)) return res.status(409).json({ error: "Sign-ups are closed. Ask an admin if something changed." });
@@ -341,7 +349,7 @@ router.put("/races/:id/signup", requireUser, async (req, res) => {
 
 // A member's pick in a combo vote; optionId null takes it back.
 router.put("/polls/:id/vote", requireUser, async (req, res) => {
-  const poll = await prisma.poll.findUnique({ where: { id: Number(req.params.id) || 0 }, include: POLL_INCLUDE });
+  const poll = await prisma.poll.findFirst({ where: { id: Number(req.params.id) || 0, race: shownRace(req) }, include: POLL_INCLUDE });
   if (!poll) return res.status(404).json({ error: "Vote not found." });
   if (!pollOut(poll).open) return res.status(409).json({ error: "This vote is closed." });
   const optionId = req.body?.optionId ?? null;
@@ -375,7 +383,7 @@ router.get("/drivers/:id", async (req, res) => {
     distinct: ["seasonId"],
   });
   const seasonIds = [...new Set([...driver.entries.map((e) => e.seasonId), ...resultSeasons.map((r) => r.seasonId)])];
-  const seasons = await prisma.season.findMany({ where: { id: { in: seasonIds } }, include: { series: true } });
+  const seasons = await prisma.season.findMany({ where: { id: { in: seasonIds }, ...shownSeason(req) }, include: { series: true } });
 
   // newest first, by when the season raced (not by when it went into the
   // database: the history came in in one go)
@@ -439,7 +447,7 @@ router.get("/drivers/:id", async (req, res) => {
 router.get("/drivers/:id/h2h", async (req, res) => {
   const a = Number(req.params.id) || 0;
   const b = Number(req.query.other) || 0;
-  const season = await resolveSeason(req.query);
+  const season = await seasonFor(req);
   if (!season || !b) return res.status(400).json({ error: "Season and other driver are needed." });
   const [races, other] = await Promise.all([seasonRaces(season.id), prisma.driver.findUnique({ where: { id: b } })]);
   if (!other) return res.status(404).json({ error: "Driver not found." });
@@ -449,7 +457,7 @@ router.get("/drivers/:id/h2h", async (req, res) => {
 // The teams of a series: line-up for the next round (entry list plus
 // transfers), standing, and points per round.
 router.get("/teams", async (req, res) => {
-  const season = await resolveSeason(req.query);
+  const season = await seasonFor(req);
   if (!season) return res.json({ season: null, rounds: [], teams: [] });
   const races = await seasonRaces(season.id);
   const standings = publicStandings(await seasonStandings(season, races));
@@ -485,7 +493,7 @@ router.get("/teams", async (req, res) => {
 
 // The transfer market: every driver's team round by round, and the moves.
 router.get("/transfers", async (req, res) => {
-  const season = await resolveSeason(req.query);
+  const season = await seasonFor(req);
   if (!season) return res.json({ season: null, rounds: [], rows: [], moves: [] });
   const [races, entries, transfers, teams] = await Promise.all([
     prisma.race.findMany({ where: { seasonId: season.id }, orderBy: { round: "asc" }, include: { results: { select: { driverId: true, status: true } } } }),
@@ -530,8 +538,9 @@ router.get("/transfers", async (req, res) => {
 // The league's history: every season of every series, newest first, with
 // its dates, a picture and the champion (named by hand, or the leader once
 // every round is over and has results).
-router.get("/history", async (_req, res) => {
+router.get("/history", async (req, res) => {
   const seasons = await prisma.season.findMany({
+    where: shownSeason(req),
     include: { series: true, races: { orderBy: { round: "asc" }, select: { id: true, startsAt: true, imageUrl: true, videoUrl: true, _count: { select: { results: true } } } } },
   });
   const out = [];
