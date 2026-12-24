@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { EVENTS } from "../data/roadEvents.js";
+import { CALLS } from "../data/roadCalls.js";
 import { F1_DRIVERS, F1_TEAMS } from "../data/roadToF1.js";
 import { begin, choose, ordinal, rankOf, scoreOf, viewOf } from "./roadToF1.js";
 
@@ -10,7 +11,7 @@ function live(seed, pick, look = () => {}) {
   for (let i = 0; c.phase !== "over"; i++) {
     if (i > 300) throw new Error("this career never ends");
     look(c, viewOf(c));
-    const n = c.phase === "offers" ? c.offers.length : c.phase === "event" ? c.event.options.length : c.phase === "raceday" ? c.day.plans.length : 1;
+    const n = c.phase === "offers" ? c.offers.length : c.phase === "event" ? c.event.options.length : c.phase === "raceday" ? c.day.plans.length : c.phase === "call" ? viewOf(c).day.options.length : 1;
     c = choose(c, pick(n, i));
   }
   look(c, viewOf(c));
@@ -72,15 +73,22 @@ describe("Road to F1", () => {
   it("stops for the big races, and the film shows the result that counted", () => {
     let days = 0;
     let before = null;
+    let grid = 0;
     live(11, (n, i) => (i * 5) % n, (c, v) => {
-      if (v.film) {
+      if (v.phase === "call") {
+        expect(v.film.cars.map((x) => x.mid).sort((a, b) => a - b)).toEqual(v.film.cars.map((_, k) => k + 1));
+        // Not a word yet about how it ends.
+        expect(JSON.stringify(v)).not.toMatch(/"end":\d|"out":true/);
+        expect(v.day.place).toBe(v.film.cars.find((x) => x.me).mid);
+        grid = before.day.grid;
+      } else if (v.film) {
         const round = (v.day || v.season).rounds[v.film.round - 1];
         const at = v.film.cars.findIndex((x) => x.me);
-        expect(before.day.grid).toBe(at + 1);
+        expect(grid).toBe(at + 1);
         expect(round).toMatchObject({ grid: at + 1, place: v.film.cars[at].out ? null : v.film.cars[at].end, big: true });
         expect(v.film.cars.map((x) => x.end).sort((a, b) => a - b)).toEqual(v.film.cars.map((_, k) => k + 1));
       }
-      if (v.day) {
+      if (v.phase === "raceday") {
         days += 1;
         expect(v.day.rounds).toHaveLength(v.day.round - 1);
         expect(v.day.options).toHaveLength(4);
@@ -89,5 +97,32 @@ describe("Road to F1", () => {
       before = v;
     });
     expect(days).toBeGreaterThan(15);
+  });
+
+  it("brings the rival along, and counts who was ahead", () => {
+    const c = begin({ ...ME, rival: { name: "13bot", country: "gb" } }, 5);
+    expect(viewOf(c).rival).toMatchObject({ name: "13bot", me: 0, them: 0 });
+    for (let seed = 1; seed <= 12; seed++) {
+      let years = 0;
+      const end = live(seed, (n, i) => (i * 3 + seed) % n, (x, v) => {
+        expect(x.drivers.filter((d) => d.rival).length).toBeLessThanOrEqual(1);
+        if (v.phase === "recap" && v.season.rival) {
+          years += 1;
+          const mine = v.season.position < v.season.rival.position;
+          expect(v.season.table[v.season.rival.position - 1]).toMatchObject({ name: v.rival.name, rival: true });
+          expect(mine ? v.season.rival.me : v.season.rival.them).toBeGreaterThan(0);
+        }
+      });
+      expect(years).toBeGreaterThan(3);
+      expect(end.rival.me + end.rival.them).toBe(years);
+    }
+  });
+
+  it("has a way out of every call in a race", () => {
+    expect(new Set(CALLS.map((x) => x.id)).size).toBe(CALLS.length);
+    for (const x of CALLS) for (const o of x.options) {
+      expect(o.text && Number.isFinite(o.pace)).toBeTruthy();
+      expect(!!o.bad && Number.isFinite(o.lose)).toBe(o.odds != null);
+    }
   });
 });

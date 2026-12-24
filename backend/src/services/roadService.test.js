@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Not an import: vite does not know this module yet.
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
 vi.mock("../lib/members.js", () => ({ getBannedSet: async () => new Set(["bad"]) }));
-vi.mock("./gamesService.js", () => ({ membersByDiscord: async (_p, ids) => new Map(ids.map((id) => [id, { name: id }])) }));
+vi.mock("./gamesService.js", () => ({ membersByDiscord: async (_p, ids) => new Map(ids.map((id) => [id, { name: id }])), nabsDrivers: async () => [{ name: "13bot", country: "gb" }] }));
 const r = await import("./roadService.js");
 
 let prisma;
@@ -24,7 +24,8 @@ describe("Road to F1, kept", () => {
   });
 
   it("takes a choice once, and only one that is on the table", async () => {
-    const { n } = await r.beginRoad(prisma, "ann", me);
+    const { n, career } = await r.beginRoad(prisma, "ann", me);
+    expect(career.rival).toMatchObject({ name: "13bot", country: "gb", me: 0, them: 0 });
     await expect(r.chooseRoad(prisma, "ann", { n, option: 9 })).rejects.toMatchObject({ status: 400 });
     const both = await Promise.allSettled([r.chooseRoad(prisma, "ann", { n, option: 0 }), r.chooseRoad(prisma, "ann", { n, option: 1 })]);
     expect(both.map((b) => b.status).sort()).toEqual(["fulfilled", "rejected"]);

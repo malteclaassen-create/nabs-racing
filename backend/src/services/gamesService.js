@@ -755,6 +755,12 @@ export function settleAnswer(pool, rounds, id) {
 
 // --- the leaderboard ------------------------------------------------------------------
 
+// League drivers people know, as rivals in Road to F1.
+export async function nabsDrivers(prisma) {
+  const { pool } = (await getGamePools(prisma)).driver;
+  return pool.filter((d) => d.starts >= ANSWER_STARTS).map(({ name, country }) => ({ name, country }));
+}
+
 // The name and picture a member goes by here: their driver's, else Discord's.
 export async function membersByDiscord(prisma, ids) {
   const [rows, accounts, names, identities] = await Promise.all([

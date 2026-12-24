@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CloudRain, Trophy } from "lucide-react";
+import { CloudRain } from "lucide-react";
 import Flag from "../components/Flag.jsx";
 import { motionOff } from "../hooks/motion.js";
 import { ordinal } from "./gamesPage.mjs";
+import { Cup } from "./RoadTrophies.jsx";
 import { KART_TRACK, lapOf, orderOf, paintOf, raceAt, windowOf } from "./roadRace.mjs";
 
 // ---------------------------------------------------------------------------
@@ -12,7 +13,7 @@ import { KART_TRACK, lapOf, orderOf, paintOf, raceAt, windowOf } from "./roadRac
 // lib/roadToF1.js); the film only shows how it came about.
 // ---------------------------------------------------------------------------
 
-const FILM_MS = 9000;
+const HALF_MS = 5000;
 const ROUND_MS = 170;
 const SHOWN = 7;
 
@@ -70,7 +71,10 @@ export function Circuit({ outline, className, label, children }) {
 
 const PANEL = "overflow-hidden rounded-xl bg-[#0b1220] text-white";
 
-export function RaceFilm({ film, number, onDone }) {
+// Half a race: up to the call in the middle, or from there to the flag. With
+// `still` the cars wait where the first half left them.
+export function RaceFilm({ film, number, still = false, onDone }) {
+  const from = film.cars[0].end == null ? 0 : 0.5;
   const lap = useMemo(() => lapOf((film.outline || KART_TRACK).path), [film]);
   const me = film.cars.findIndex((c) => c.me);
   const dots = useRef([]);
@@ -84,7 +88,8 @@ export function RaceFilm({ film, number, onDone }) {
     let raf = 0;
     let told = 0;
     const began = performance.now();
-    const draw = (t) => {
+    const draw = (part) => {
+      const t = from + part / 2;
       const now = raceAt(film.cars, t);
       now.forEach((c, i) => {
         const [x, y] = lap(c.lap);
@@ -93,11 +98,11 @@ export function RaceFilm({ film, number, onDone }) {
         dot.setAttribute("transform", `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
         dot.style.opacity = c.stopped ? 0.25 : 1;
       });
-      if (bar.current) bar.current.style.transform = `scaleX(${t})`;
+      if (bar.current) bar.current.style.transform = `scaleX(${from + part / 2})`;
       return now;
     };
     const tick = (ms) => {
-      const t = Math.min(1, Math.max(0, (ms - began) / FILM_MS));
+      const t = Math.min(1, Math.max(0, (ms - began) / HALF_MS));
       const now = draw(t);
       // The list need not follow every frame.
       if (ms - told > 130 || t === 1) {
@@ -107,15 +112,20 @@ export function RaceFilm({ film, number, onDone }) {
       }
       if (t < 1) raf = requestAnimationFrame(tick);
     };
+    if (still) {
+      const now = draw(1);
+      setOrder(orderOf(now));
+      return undefined;
+    }
     draw(0);
     raf = requestAnimationFrame(tick);
     // Also when the tab is in the background and no frames come.
-    const end = setTimeout(() => done.current(), FILM_MS + 900);
+    const end = setTimeout(() => done.current(), HALF_MS + 900);
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(end);
     };
-  }, [film, lap]);
+  }, [film, lap, from, still]);
 
   const rank = order.indexOf(me) + 1;
   const rows = windowOf(order, me, SHOWN);
@@ -127,16 +137,20 @@ export function RaceFilm({ film, number, onDone }) {
           <span className="truncate">{film.name}</span>
           {film.wet && <CloudRain className="h-4 w-4 shrink-0 text-[#8fc7ff]" aria-label="wet" />}
         </div>
-        <button type="button" className="min-h-[36px] shrink-0 rounded-lg border border-white/25 px-4 text-sm font-bold transition hover:bg-white/10" onClick={onDone}>
-          Skip
-        </button>
+        {still ? (
+          <span className="flex min-h-[36px] items-center text-xs font-bold text-white/70">Halfway</span>
+        ) : (
+          <button type="button" className="min-h-[36px] shrink-0 rounded-lg border border-white/25 px-4 text-sm font-bold transition hover:bg-white/10" onClick={onDone}>
+            Skip
+          </button>
+        )}
       </div>
       <div className="grid items-center gap-x-4 gap-y-2 p-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
         <Circuit outline={film.outline} className="h-56 w-full sm:h-72" label={`The race at ${film.name}`}>
           {/* Your car last, so it is on top. */}
           {[...film.cars.keys()].sort((a, b) => (a === me) - (b === me)).map((i) => (
             <g key={i} ref={(el) => (dots.current[i] = el)}>
-              <circle r={i === me ? 3.4 : 1.9} fill={paintOf(film.cars[i])} stroke={i === me ? "#ffffff" : "#0b1220"} strokeWidth={i === me ? 1 : 0.5} />
+              <circle r={i === me ? 3.4 : 1.9} fill={paintOf(film.cars[i])} stroke={i === me ? "#ffffff" : film.cars[i].rival ? "#ffd24a" : "#0b1220"} strokeWidth={i === me || film.cars[i].rival ? 1 : 0.5} />
             </g>
           ))}
         </Circuit>
@@ -157,6 +171,7 @@ export function RaceFilm({ film, number, onDone }) {
                   <span className="w-4 text-right font-mono tabular-nums text-white/70">{r}</span>
                   <span className="h-3 w-1 rounded-sm" style={{ background: paintOf(car) }} />
                   <span className="min-w-0 truncate">{car.name}{i === me && ` #${number}`}</span>
+                  {car.rival && <span className="ml-auto shrink-0 text-[10px] font-bold text-[#ffd24a]">Rival</span>}
                 </li>
               );
             })}
@@ -256,7 +271,7 @@ export function SeasonSoFar({ rounds, total, field, from, onDone }) {
 // --- the party
 
 const PAPER = ["#ffd24a", "#f9a8c9", "#ffffff", "#5b8cff", "#35c28a"];
-export function TitleParty({ text }) {
+export function TitleParty({ text, kind = "driver", color }) {
   return (
     <div className={`${PANEL} relative flex items-center justify-center gap-4 px-4 py-8`}>
       {!motionOff() &&
@@ -268,8 +283,8 @@ export function TitleParty({ text }) {
             style={{ left: `${(i * 37) % 100}%`, background: PAPER[i % PAPER.length], animationDelay: `${(i * 53) % 900}ms`, animationDuration: `${1800 + ((i * 71) % 1300)}ms` }}
           />
         ))}
-      <Trophy className="road-trophy h-12 w-12 shrink-0 text-[#ffd24a]" strokeWidth={1.75} aria-hidden="true" />
-      <span className="relative font-display text-2xl font-extrabold uppercase leading-tight tracking-tight sm:text-3xl">{text}</span>
+      <span className="road-trophy shrink-0"><Cup kind={kind} color={color} className="h-24 w-20" /></span>
+      <span className="relative font-display text-lg font-extrabold uppercase leading-tight tracking-tight min-[430px]:text-2xl sm:text-3xl">{text}</span>
     </div>
   );
 }

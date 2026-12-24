@@ -8,11 +8,12 @@
 // the option picked and returns the next one, `viewOf` is what the page may see:
 // not the dice, not how good somebody can still get.
 //
-// phase: "offers" -> ("event" -> "outcome") -> "raceday" (once or twice) -> "recap"
+// phase: "offers" -> ("event" -> "outcome") -> "raceday" -> "call" (once or twice) -> "recap"
 // -> "offers" ... "over"
 // ---------------------------------------------------------------------------
 import { CALENDAR, JUNIOR_CALENDAR, F1_DRIVERS, F1_TEAMS, FIRST_YEAR, NEW_NAMES, PAST_TITLES, SERIES } from "../data/roadToF1.js";
 import { EVENTS } from "../data/roadEvents.js";
+import { CALLS } from "../data/roadCalls.js";
 
 export const STYLES = ["aggressive", "technical", "consistent"];
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -77,7 +78,8 @@ const seatsOf = (c, id) => c.drivers.filter((d) => d.team === id);
 
 // --- a career begins
 
-export function begin({ name, number, country, style }, seed) {
+// `rival`: { name, country } of somebody to meet again and again; made up if missing.
+export function begin({ name, number, country, style, rival }, seed) {
   const c = {
     dice: seed | 0,
     me: { name, number, country, style, age: START_AGE, ovr: 50, best: 0, fame: 0, trust: 0 },
@@ -93,6 +95,8 @@ export function begin({ name, number, country, style }, seed) {
     phase: "offers",
   };
   c.me.best = 81 + Math.round(roll(c) * 11);
+  const known = new Set([...c.drivers, ...c.past].map((d) => d.name));
+  c.rival = { ...(rival && !known.has(rival.name) ? { name: rival.name, country: rival.country } : newcomer(c, known)), edge: 2 + roll(c) * 3, me: 0, them: 0 };
   for (const t of c.teams) t.trend = int(c, 3) - 1;
   c.regs = FIRST_YEAR + 3 + int(c, 3);
   c.offers = juniorOffers(c, "kart");
@@ -226,9 +230,12 @@ export function choose(old, option) {
   if (c.phase === "raceday") {
     const plan = PLANS.find((p) => p.id === c.day.plans[option]);
     if (!plan) throw new RangeError("no such option");
-    const { wet, grid } = c.day;
-    c.day = null;
-    runRace(c, wet, grid, plan);
+    return firstHalf(c, plan);
+  }
+  if (c.phase === "call") {
+    const o = CALLS.find((x) => x.id === c.day.call).options[option];
+    if (!o) throw new RangeError("no such option");
+    secondHalf(c, o);
     return raceOn(c);
   }
   if (option !== 0) throw new RangeError("no such option");
@@ -245,7 +252,7 @@ function sign(c, o) {
     // The seat is made free, and whoever had it takes yours or goes home.
     const before = c.series === "f1" ? c.team : null;
     if (before !== o.team) {
-      const out = seatsOf(c, o.team).sort((a, b) => a.ovr - b.ovr)[0];
+      const out = seatsOf(c, o.team).sort((a, b) => (a.rival ? 1 : 0) - (b.rival ? 1 : 0) || a.ovr - b.ovr)[0];
       if (before) out.team = before;
       else c.drivers = c.drivers.filter((d) => d !== out || rememberTitles(c, d));
       c.me.trust = 0;
@@ -255,12 +262,42 @@ function sign(c, o) {
   c.series = o.series;
   c.team = o.team;
   if (left) fillSeats(c);
+  if (o.series === "f1" || o.series === "reserve") {
+    promoteRival(c);
+    keepUp(c);
+  }
   if (o.series === "f1" || o.series === "reserve") shakeUp(c);
   const e = nextEvent(c);
   if (!e) return race(c);
   c.phase = "event";
   c.event = e;
   return c;
+}
+
+// The rival makes it to Formula 1 when you do, in one of the slower teams.
+function promoteRival(c) {
+  const r = c.rival;
+  if (!r || r.f1) return;
+  r.f1 = true;
+  const slow = new Set(c.teams.filter((t) => t.id !== c.team).sort((a, b) => a.car - b.car).slice(0, 6).map((t) => t.id));
+  const out = c.drivers.filter((d) => slow.has(d.team)).sort((a, b) => a.ovr - b.ovr)[0];
+  c.drivers = c.drivers.filter((d) => d !== out || rememberTitles(c, d));
+  c.drivers.push({ name: r.name, country: r.country, rival: true, born: c.year - c.me.age, team: out.team, ovr: clamp(c.me.ovr + r.edge - 2, 78, 88), best: 89 + Math.round(roll(c) * 5), titles: 0 });
+}
+
+// A rival who has fallen behind finds a car about as good as yours, and learns
+// from you: otherwise it is no contest after a few years.
+function keepUp(c) {
+  const d = c.drivers.find((x) => x.rival);
+  const lead = c.rival ? c.rival.me - c.rival.them : 0;
+  if (!d || lead < 2) return;
+  d.ovr = Math.max(d.ovr, Math.min(94, c.me.ovr - 1));
+  const mine = teamOf(c, c.team).car;
+  if (d.team === c.team || teamOf(c, d.team).car >= mine - 1 || roll(c) > 0.7) return;
+  const [to] = c.teams.filter((t) => t.id !== c.team).sort((a, b) => Math.abs(a.car - mine - 1) - Math.abs(b.car - mine - 1));
+  if (to.id === d.team) return;
+  const out = seatsOf(c, to.id).sort((a, b) => a.ovr - b.ovr)[0];
+  [out.team, d.team] = [d.team, to.id];
 }
 
 // Drivers who leave stay on the list of champions. False, for a filter.
@@ -306,6 +343,7 @@ function nextEvent(c) {
   const names = c.series === "f1"
     ? { team: teamOf(c, c.team).name, mate: seatsOf(c, c.team)[0].name, rival: pick(c, c.drivers.filter((d) => d.team !== c.team).sort(by((d) => d.ovr)).slice(0, 5)).name }
     : { team: c.contract.team, mate: newcomer(c, taken).name, rival: newcomer(c, taken).name };
+  if (c.rival && (c.series !== "f1" || c.drivers.some((d) => d.rival && d.team !== c.team))) names.rival = c.rival.name;
   c.mate = names.mate;
   const ev = { id: e.id, names };
   return { ...ev, title: fill(e.title, ev), text: fill(e.text, ev), options: e.options.map((o) => ({ label: fill(o.label, ev), gamble: o.odds != null })) };
@@ -339,14 +377,18 @@ function fieldOf(c) {
       { ...own, team: t.name, color: t.color, pace: (t.car + c.now.car) * 0.6 + (me.ovr + c.now.form + fit) * 0.4, risk: own.risk * (1 + c.now.risk) },
       ...c.drivers.filter((d) => d.team !== c.team || d.name === mateOf(c)?.name).map((d) => {
         const dt = teamOf(c, d.team);
-        return { name: d.name, country: d.country, team: dt.name, color: dt.color, pace: dt.car * 0.6 + d.ovr * 0.4, quali: 0, spread: 1, risk: 1 };
+        return { name: d.name, country: d.country, rival: d.rival, team: dt.name, color: dt.color, pace: dt.car * 0.6 + d.ovr * 0.4, quali: 0, spread: 1, risk: 1 };
       }),
     ];
   }
   const s = SERIES[c.series];
-  const taken = new Set([c.mate]);
+  const taken = new Set([c.mate, c.rival?.name]);
   const rivals = Array.from({ length: s.field - 1 }, (_, i) => {
     const project = i === 0 ? c.contract.car : 72 + roll(c) * 18;
+    if (i === 1 && c.rival) {
+      const { name, country, edge } = c.rival;
+      return { name, country, rival: true, team: pick(c, s.teams.filter((x) => x !== c.contract.team)), color: null, pace: 84 * 0.45 + (s.level + edge + bell(c, 2)) * 0.55, quali: 0, spread: 1, risk: 1 };
+    }
     const who = i === 0 && c.mate ? { name: c.mate, country: null } : newcomer(c, taken);
     return { ...who, team: i === 0 ? c.contract.team : pick(c, s.teams.filter((x) => x !== c.contract.team)), color: null, pace: project * 0.45 + (s.level + bell(c, 4.5)) * 0.55, quali: 0, spread: 1, risk: 1 };
   });
@@ -390,7 +432,7 @@ function raceOn(c) {
       c.day = { wet, grid, plans: PLANS.filter((p) => p.wet == null || p.wet === wet).map((p) => p.id) };
       return c;
     }
-    runRace(c, wet, grid, null);
+    runRace(c, wet, grid);
   }
   return endSeason(c);
 }
@@ -418,19 +460,22 @@ const PLANS = [
   { id: "slicks", wet: true, label: "Slicks on a wet track", note: "If it dries, you are a genius.", gamble: true, odds: 0.45, pace: 6, lose: -4.5, risk: 1.5, text: "The track dried, and you were on the right tyres.", bad: "It did not dry. You skated around for an hour." },
 ];
 
-function runRace(c, wet, start, plan) {
+// Everybody's race as a number, best first at the end; `mine` is what the driver
+// makes of it.
+const raceValue = (c, d, i, wet, sd, mine) =>
+  d.pace - i * 0.16 + bell(c, sd * d.spread) + (wet && d.me && c.me.style === "technical" ? 2.5 : 0) + (d.me ? mine : 0);
+const isOut = (c, d, wet, risk = 1) => roll(c) < 0.055 * Math.max(0.2, d.risk) * (wet ? 1.6 : 1) * (d.me ? risk : 1);
+
+function runRace(c, wet, start) {
+  const { field } = c.run;
+  const order = start.map((k, i) => ({ d: field[k], out: isOut(c, field[k], wet), v: raceValue(c, field[k], i, wet, wet ? 4.2 : 2.8, 0) }));
+  score(c, wet, start, order);
+}
+
+// Points and the line in the season's list, for an order that is still to be sorted.
+function score(c, wet, start, order, big) {
   const { field, rounds } = c.run;
-  const lucky = plan?.odds == null || roll(c) < plan.odds;
-  const extra = plan ? (lucky ? plan.pace : plan.lose) : 0;
-  const order = start
-    .map((k, i) => {
-      const d = field[k];
-      return {
-        d, out: roll(c) < 0.055 * Math.max(0.2, d.risk) * (wet ? 1.6 : 1) * (d.me && plan ? plan.risk : 1),
-        v: d.pace - i * 0.16 + bell(c, (wet ? 4.2 : 2.8) * d.spread) + (wet && d.me && c.me.style === "technical" ? 2.5 : 0) + (d.me ? extra : 0),
-      };
-    })
-    .sort((a, b) => a.out - b.out || b.v - a.v);
+  order.sort((a, b) => a.out - b.out || b.v - a.v);
   order.forEach(({ d, out }, i) => {
     d.places.push(out ? null : i + 1);
     if (out) d.out += 1;
@@ -441,19 +486,68 @@ function runRace(c, wet, start, plan) {
     }
   });
   const mine = order.findIndex((o) => o.d.me);
-  const [name, country, circuit] = venue(c, rounds.length);
+  const [name, country] = venue(c, rounds.length);
   rounds.push({
     name, country, wet, grid: start.findIndex((k) => field[k].me) + 1, place: order[mine].out ? null : mine + 1, winner: order[0].d.name,
-    pos: standings(field).findIndex((d) => d.me) + 1, ...(plan ? { big: true } : {}),
+    pos: standings(field).findIndex((d) => d.me) + 1, ...(big ? { big: true } : {}),
   });
-  if (!plan) return;
-  // What the page plays back: where everybody started and where they ended up.
+  return order;
+}
+
+// A big race, first half: the plan does what it does, and then there is a call
+// to make. What is still open stays open; nobody has retired yet.
+function firstHalf(c, plan) {
+  const { wet, grid } = c.day;
+  const { field } = c.run;
+  const lucky = plan.odds == null || roll(c) < plan.odds;
+  const cars = grid.map((k, i) => ({ k, v: raceValue(c, field[k], i, wet, wet ? 3.8 : 2.5, lucky ? plan.pace : plan.lose), i }));
+  const half = [...cars].sort(by((x) => x.v - x.i * 0.3)).map((x) => x.k);
+  const at = half.findIndex((k) => field[k].me);
+  const near = half.findIndex((k) => field[k].rival);
+  const names = { rival: c.rival?.name, mate: mateOf(c)?.name };
+  const is = { wet, f1: c.series === "f1", rival: near >= 0 && Math.abs(near - at) <= 3 };
+  const list = CALLS.filter((x) => x.id !== c.lastCall && Object.entries(x.when || {}).every(([key, value]) => is[key] === value));
+  // Wheel to wheel with the rival does not come round often.
+  const call = list.find((x) => x.id === "duel" && roll(c) < 0.6) || pick(c, list);
+  c.lastCall = call.id;
+  c.day = { ...c.day, risk: plan.risk, v: cars.map((x) => x.v), half, call: call.id, names };
+  c.phase = "call";
+  c.film = filmOf(c, plan.odds == null || lucky ? plan.text : plan.bad);
+  return c;
+}
+
+function secondHalf(c, call) {
+  const { wet, grid, v, risk, names } = c.day;
+  const { field } = c.run;
+  const lucky = call.odds == null || roll(c) < call.odds;
+  const order = grid.map((k, i) => ({
+    d: field[k], out: isOut(c, field[k], wet, Math.max(risk, 0.15) * (call.risk ?? 1)),
+    v: v[i] + bell(c, (wet ? 1.8 : 1.3) * field[k].spread) + (field[k].me ? (lucky ? call.pace : call.lose) : 0),
+  }));
+  const film = filmOf(c, null);
+  score(c, wet, grid, order, true);
+  const out = order.find((o) => o.d.me).out;
+  c.me.trust = clamp(c.me.trust + (call.trust || 0), -6, 6);
   c.film = {
-    round: rounds.length, name, country, circuit, wet, plan: plan.label,
-    text: order[mine].out ? "It ended early, with the car beside the track." : lucky ? plan.text : plan.bad,
-    cars: start.map((k) => {
-      const at = order.findIndex((o) => o.d === field[k]);
-      return { name: field[k].name, team: field[k].team, color: field[k].color, me: !!field[k].me, end: at + 1, out: order[at].out };
+    ...film, text: out ? "It ended early, with the car beside the track." : fill(lucky ? call.text : call.bad, { names }),
+    cars: film.cars.map((x, i) => {
+      const at = order.findIndex((o) => o.d === field[grid[i]]);
+      return { ...x, end: at + 1, out: order[at].out };
+    }),
+  };
+  c.day = null;
+}
+
+// What the page plays back, in grid order: where everybody was halfway, and
+// after the second half (`end`) where they finished.
+function filmOf(c, text) {
+  const { field, rounds } = c.run;
+  const [name, country, circuit] = venue(c, rounds.length);
+  return {
+    round: rounds.length + 1, name, country, circuit, wet: c.day.wet, text,
+    cars: c.day.grid.map((k) => {
+      const { name: who, team, color, me, rival } = field[k];
+      return { name: who, team, color, me: !!me, rival: !!rival, mid: c.day.half.indexOf(k) + 1 };
     }),
   };
 }
@@ -480,14 +574,20 @@ function endSeason(c) {
     if (position > 1) c.drivers.find((d) => d.name === table[0].name).titles += 1;
   }
   const teamName = c.series === "f1" ? own.team : c.contract.team;
+  // Who of the two was better this year.
+  const them = table.findIndex((d) => d.rival) + 1;
+  if (them) c.rival[position < them ? "me" : "them"] += 1;
+  const firstOf = (key, test) => (c.series === "f1" && !c.history.some((h) => h[key]) ? rounds.find(test)?.name : undefined);
   c.history.push({
     year: c.year, age: c.me.age, series: c.series, team: teamName, color: own.color, position, points: own.points, wins: own.wins,
     podiums: own.podiums, poles: own.poles, races: s.rounds, out: own.out, title: position === 1, teamTitle: teams?.[0].team === teamName,
+    firstPodium: firstOf("firstPodium", (r) => r.place && r.place <= 3), firstWin: firstOf("firstWin", (r) => r.place === 1),
     ovr: Math.round(c.me.ovr),
   });
   c.season = {
+    rival: them ? { name: c.rival.name, position: them, points: table[them - 1].points, me: c.rival.me, them: c.rival.them } : null,
     rounds, teams, champion: table[0].name, mate: mate && { name: mate.name, points: mate.points, position: table.indexOf(mate) + 1 },
-    table: table.map((d) => ({ name: d.name, country: d.country, team: d.team, color: d.color, points: d.points, wins: d.wins, me: !!d.me })),
+    table: table.map((d) => ({ name: d.name, country: d.country, team: d.team, color: d.color, points: d.points, wins: d.wins, me: !!d.me, rival: !!d.rival })),
   };
   const big = c.series === "f1" ? 1 : { kart: 0.15, f4: 0.25, f3: 0.4, f2: 0.6 }[c.series];
   c.me.fame = clamp(c.me.fame + big * ((position === 1 ? 22 : position <= 3 ? 9 : position <= 8 ? 3 : -2) + Math.min(10, own.wins * 1.5)), 0, 100);
@@ -550,7 +650,8 @@ function winter(c) {
   }
   c.drivers = c.drivers.filter((d) => {
     const age = c.year - d.born;
-    const odds = age >= 46 ? 1 : age >= 41 ? 0.55 : age >= 37 ? 0.28 : age >= 32 && d.ovr < 83 ? 0.35 : d.ovr < 80 && age >= 26 ? 0.4 : 0;
+    // The rival is not the first to stop.
+    const odds = d.rival && age < 37 ? 0 : age >= 46 ? 1 : age >= 41 ? 0.55 : age >= 37 ? 0.28 : age >= 32 && d.ovr < 83 ? 0.35 : d.ovr < 80 && age >= 26 ? 0.4 : 0;
     return roll(c) >= odds || rememberTitles(c, d);
   });
   fillSeats(c);
@@ -613,6 +714,23 @@ function finish(c, text) {
 
 // --- what the page gets
 
+// The decision while the cars are on the track.
+function callView(c) {
+  const call = CALLS.find((x) => x.id === c.day.call);
+  const say = (t) => fill(t, c.day);
+  return {
+    title: say(call.title), text: say(call.text), place: c.day.half.findIndex((k) => c.run.field[k].me) + 1,
+    options: call.options.map((o) => ({ label: say(o.label), note: o.note ?? "It works, or it really does not.", gamble: o.odds != null })),
+  };
+}
+
+// The one you keep meeting, and who was ahead at the end of how many seasons.
+function rivalView(c) {
+  const { name, country, me, them, f1 } = c.rival;
+  const d = f1 && c.drivers.find((x) => x.rival);
+  return { name, country, me, them, team: d ? teamOf(c, d.team).name : null, color: d ? teamOf(c, d.team).color : null, gone: !!f1 && !d };
+}
+
 // The morning of a big race: where you stand and what is at stake.
 function dayView(c) {
   const { field, rounds } = c.run;
@@ -631,6 +749,7 @@ function dayView(c) {
       : last ? "The title is gone. A good last race would still look nice." : "The title is far away. A result like this one gets noticed, though.";
   return {
     round: rounds.length + 1, total, last, name, country, circuit, wet: c.day.wet, grid: c.day.grid.findIndex((k) => field[k].me) + 1,
+    rival: c.day.grid.findIndex((k) => field[k].rival) + 1 || null,
     position: at + 1, points: me.points, stake, seriesName: SERIES[c.series].name, team: me.team,
     options: c.day.plans.map((id) => PLANS.find((p) => p.id === id)).map(({ label, note, gamble }) => ({ label, note, gamble: !!gamble })),
     rounds,
@@ -657,7 +776,8 @@ export function viewOf(c) {
     totals: totalsOf({ ...c, history: c.history.length ? c.history : [{ ovr: 50 }] }),
     title: c.title, text: c.text, offers,
     event: c.event && { title: c.event.title, text: c.event.text, options: c.phase === "event" ? c.event.options : null, picked: c.event.picked, outcome: c.event.outcome, change: c.event.change },
-    day: c.phase === "raceday" ? dayView(c) : null,
+    day: c.phase === "raceday" ? dayView(c) : c.phase === "call" ? callView(c) : null,
+    rival: c.rival ? rivalView(c) : null,
     film: c.film ?? null,
     season: c.phase === "recap" ? { ...c.season, ...c.history.at(-1), seriesName: SERIES[c.series]?.name ?? "Formula 1 reserve", headline: c.headline } : null,
     history: c.history.map(({ ovr: _o, promise: _p, ...h }) => ({ ...h, seriesName: SERIES[h.series]?.name ?? "Reserve" })),

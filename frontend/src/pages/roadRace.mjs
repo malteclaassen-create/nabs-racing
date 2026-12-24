@@ -37,19 +37,21 @@ const dice = (i, k) => {
 };
 
 // The whole race at `t` (0 to 1): each car's place as a number with decimals,
-// how far it is, and whether it has stopped. Everybody goes from the grid to
-// where they ended up, each at a time of their own, in the order of `cars`.
+// how far it is, and whether it has stopped. A race has two halves: from the
+// grid (the order of `cars`) to `mid`, and from there to `end`, which is not
+// known yet while there is still something to decide.
 export function raceAt(cars, t) {
   return cars.map((car, i) => {
-    const from = 0.04 + dice(i, 1) * 0.4;
-    const to = from + 0.3 + dice(i, 2) * 0.22;
-    const quit = car.out ? 0.3 + dice(i, 4) * 0.45 : 2;
+    const mid = car.mid ?? i + 1;
+    const from = dice(i, 1) * 0.1;
+    const quit = car.out ? 0.54 + dice(i, 4) * 0.36 : 2;
     const stopped = t >= quit;
     // One that will not finish keeps its place until it stops, and from then on
     // its clock stands still: it must not slide back to where it is classified.
     const at = Math.min(t, quit);
-    const wobble = Math.sin(at * Math.PI) * Math.sin(at * (9 + dice(i, 3) * 8) + i) * 0.5;
-    const place = i + 1 + (car.out ? 0 : (car.end - i - 1) * part(at, from, to)) + wobble;
+    const wobble = Math.sin(at * Math.PI) * Math.sin(at * (9 + dice(i, 3) * 8) + i) * 0.5 * Math.abs(Math.cos(at * Math.PI));
+    const place = i + 1 + (mid - i - 1) * part(at, 0.03 + from, 0.38 + from)
+      + (car.out || car.end == null ? 0 : (car.end - mid) * part(at, 0.52 + from, 0.87 + from)) + wobble;
     // The field is bunched up at the start and strung out later.
     const lap = LAPS * at * (0.985 + 0.015 * part(at, 0, 0.2)) - (place - 1) * GAP * (0.45 + 0.55 * part(at, 0, 0.35));
     return { place: stopped ? 100 + car.end : place, lap, stopped };
@@ -72,4 +74,31 @@ export function paintOf({ color, team }) {
   let n = 0;
   for (const ch of team || "") n = (n * 31 + ch.charCodeAt(0)) >>> 0;
   return PAINT[n % PAINT.length];
+}
+
+// --- logos and trophies
+
+// Small copies of the logos the league already uses (public/teams/f1).
+const LOGOS = {
+  Mercedes: "mercedes", Ferrari: "ferrari", "Red Bull": "redbull", McLaren: "mclaren", "Racing Bulls": "racingbulls", Alpine: "alpine",
+  Haas: "haas", Audi: "audi", Williams: "williams", "Aston Martin": "aston", Cadillac: "cadillac",
+  Prema: "prema", ART: "art", Campos: "campos", DAMS: "dams", Rodin: "rodin", "MP Motorsport": "mp", "Van Amersfoort": "vanamersfoort", Trident: "trident",
+};
+// "Prema F3" is Prema.
+export function logoOf(team) {
+  const id = LOGOS[(team || "").replace(/ F[34]$/, "")];
+  return id ? `/teams/f1/${id}.webp` : null;
+}
+
+// What the years of a career put on the shelves.
+export function cabinetOf(history) {
+  const f1 = history.filter((h) => h.series === "f1");
+  const first = (label, key) => {
+    const h = f1.find((x) => x[key]);
+    return h ? [{ label, race: h[key], year: h.year }] : [];
+  };
+  return {
+    shelves: { driver: f1.filter((h) => h.title), team: f1.filter((h) => h.teamTitle), junior: history.filter((h) => h.title && h.series !== "f1") },
+    firsts: [...first("First podium", "firstPodium"), ...first("First win", "firstWin")],
+  };
 }

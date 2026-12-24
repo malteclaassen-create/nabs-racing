@@ -10,7 +10,7 @@ import { randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { STYLES, begin, choose, viewOf } from "../lib/roadToF1.js";
 import { getBannedSet } from "../lib/members.js";
-import { membersByDiscord } from "./gamesService.js";
+import { membersByDiscord, nabsDrivers } from "./gamesService.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const TOP = 10;
@@ -84,7 +84,10 @@ export async function beginRoad(prisma, discordId, { n, name, number, country, s
   if (!/^[a-z]{2}(-[a-z]{3})?$/.test(country || "")) throw fail(400, "Pick a country.");
   if (!STYLES.includes(style)) throw fail(400, "Pick a driving style.");
   const seed = randomInt(1, 2 ** 31);
-  return save(prisma, discordId, row.n, { seed, ...begin({ name: surname, number, country, style }, seed) });
+  // Somebody from the league to race against all the way up.
+  const league = (await nabsDrivers(prisma)).filter((d) => d.country && d.name.length <= 18 && d.name.toLowerCase() !== surname.toLowerCase());
+  const rival = league.length ? league[randomInt(league.length)] : undefined;
+  return save(prisma, discordId, row.n, { seed, ...begin({ name: surname, number, country, style, rival }, seed) });
 }
 
 export async function chooseRoad(prisma, discordId, { n, option }) {
