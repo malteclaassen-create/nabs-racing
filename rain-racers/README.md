@@ -26,7 +26,8 @@ teams, if it has any):
 - **Liveries**: drivers send in their skin (packed skin folder and a
   picture) on the series' Liveries page, the admin downloads, approves or
   sends it back with a note, and approved ones show in the gallery
-- **Sign-ups** for the next races with Discord
+- **Sign-ups** for the next races with Discord, closing 2 hours before the
+  start (Settings); after that an admin can change an answer
 - **Driver registration**: new drivers send in their name, number, country and
   Steam id themselves (`/register`), an admin confirms it
 - **Server entry list**: the race server's `entry_list.ini` for a round, made

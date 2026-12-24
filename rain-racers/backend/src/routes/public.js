@@ -11,6 +11,7 @@ import { serverLinks } from "../live/links.js";
 import { seasonNumbers } from "../lib/seasonNumbers.js";
 import { pollOut, POLL_INCLUDE } from "../lib/polls.js";
 import { ballastFor } from "../lib/ballast.js";
+import { SIGNUP_STATUSES, signupClosesAt, signupClosed } from "../lib/signups.js";
 
 const router = Router();
 
@@ -311,7 +312,9 @@ router.get("/races/:id", async (req, res) => {
       team: teamOut(s.user.driver ? teamOfDriver(s.user.driver.id) : null),
     })),
     mySignup: mine?.status ?? null,
-    signupOpen: race.results.length === 0 && !isOver(race),
+    signupOpen: race.results.length === 0 && !signupClosed(race, settings.signupCloseHours),
+    // null once the round is over
+    signupClosesAt: race.results.length === 0 && !isOver(race) ? signupClosesAt(race, settings.signupCloseHours) : null,
     poll: poll ? pollOut(poll, { userId: req.user?.id }) : null,
     ballast,
   });
@@ -322,11 +325,12 @@ router.put("/races/:id/signup", requireUser, async (req, res) => {
   const race = await prisma.race.findUnique({ where: { id: Number(req.params.id) || 0 }, include: { _count: { select: { results: true } } } });
   if (!race) return res.status(404).json({ error: "Race not found." });
   if (race._count.results > 0 || isOver(race)) return res.status(409).json({ error: "This race is over." });
+  if (signupClosed(race, (await getSettings()).signupCloseHours)) return res.status(409).json({ error: "Sign-ups are closed. Ask an admin if something changed." });
   if (status === null || status === "none") {
     await prisma.signup.deleteMany({ where: { raceId: race.id, userId: req.user.id } });
     return res.json({ status: null });
   }
-  if (!["in", "maybe", "out"].includes(status)) return res.status(400).json({ error: "Unknown status." });
+  if (!SIGNUP_STATUSES.includes(status)) return res.status(400).json({ error: "Unknown status." });
   await prisma.signup.upsert({
     where: { raceId_userId: { raceId: race.id, userId: req.user.id } },
     create: { raceId: race.id, userId: req.user.id, status },

@@ -15,6 +15,7 @@ import { restartLive, probeServer } from "../live/relay.js";
 import { loadHistory } from "../lib/history.js";
 import { pollOut, comboName, POLL_INCLUDE, MIN_OPTIONS, MAX_OPTIONS } from "../lib/polls.js";
 import { ballastFor, entryListLines, BALLAST_MODES } from "../lib/ballast.js";
+import { SIGNUP_STATUSES, signupClosesAt, signupClosed } from "../lib/signups.js";
 import { buildEntryList, ENTRY_LIST_MODES } from "../lib/entryList.js";
 
 const router = Router();
@@ -649,6 +650,40 @@ router.get("/admin/races/:id/ballast", wrap(async (req, res) => {
   const drivers = await prisma.driver.findMany({ where: { id: { in: ballast.drivers.map((d) => d.driver.id) } }, select: { id: true, steamGuid: true } });
   const guid = new Map(drivers.map((d) => [d.id, d.steamGuid]));
   res.json({ ...ballast, entryList: entryListLines(ballast, (driverId) => guid.get(driverId) || null) });
+}));
+
+// The answers of a round, for the admin to change after the sign-ups closed:
+// everyone who answered, and the season's drivers with a Discord account.
+router.get("/admin/races/:id/signups", wrap(async (req, res) => {
+  const race = await prisma.race.findUnique({ where: { id: id(req.params.id) } });
+  if (!race) throw fail(404, "Race not found.");
+  const [users, entries, { signupCloseHours }] = await Promise.all([
+    prisma.user.findMany({
+      where: { OR: [{ signups: { some: { raceId: race.id } } }, { driver: { is: { entries: { some: { seasonId: race.seasonId } } } } }] },
+      include: { driver: true, signups: { where: { raceId: race.id } } },
+    }),
+    prisma.entry.findMany({ where: { seasonId: race.seasonId, driver: { userId: null } }, include: { driver: true } }),
+    getSettings(),
+  ]);
+  res.json({
+    closesAt: signupClosesAt(race, signupCloseHours),
+    closed: signupClosed(race, signupCloseHours),
+    members: users
+      .map((u) => ({ userId: u.id, name: u.driver?.name || u.name, status: u.signups[0]?.status ?? null }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    withoutAccount: entries.map((e) => e.driver.name).sort((a, b) => a.localeCompare(b)),
+  });
+}));
+
+router.put("/admin/races/:id/signups/:userId", wrap(async (req, res) => {
+  const raceId = id(req.params.id);
+  const userId = id(req.params.userId);
+  const status = req.body?.status || null;
+  if (status && !SIGNUP_STATUSES.includes(status)) throw fail(400, "Unknown status.");
+  if (!(await prisma.race.count({ where: { id: raceId } })) || !(await prisma.user.count({ where: { id: userId } }))) throw fail(404, "Not found.");
+  if (status) await prisma.signup.upsert({ where: { raceId_userId: { raceId, userId } }, create: { raceId, userId, status }, update: { status } });
+  else await prisma.signup.deleteMany({ where: { raceId, userId } });
+  res.json({ status });
 }));
 
 // The round's whole entry_list.ini, with who is missing from it and why.

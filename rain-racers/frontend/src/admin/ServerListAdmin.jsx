@@ -24,6 +24,7 @@ function SeasonList({ season }) {
   // the next round, else the last one
   const next = races?.find((r) => new Date(r.startsAt).getTime() > Date.now() - 3 * HOURS) || races?.[races.length - 1];
   const race = races?.find((r) => r.id === picked) || next;
+  const { data: signups, reload: reloadSignups } = useAdminList(race ? `/admin/races/${race.id}/signups` : null);
   const { data: list, error, reload } = useAdminList(race ? `/admin/races/${race.id}/entry-list?mode=${mode}` : null);
 
   return (
@@ -58,7 +59,13 @@ function SeasonList({ season }) {
                 </select>
               </Field>
             </div>
-            <p className="mt-2 text-sm text-muted">{dateTime(race.startsAt)}</p>
+            <p className="mt-2 text-sm text-muted">
+              Starts {dateTime(race.startsAt)}.
+              {signups && (signups.closed ? ` Sign-ups closed ${dateTime(signups.closesAt)}.` : "")}
+            </p>
+            {signups && !signups.closed && (
+              <p className="mt-1 text-sm text-amber-300">Sign-ups are open until {dateTime(signups.closesAt)}. Download the file after that, the list can still change.</p>
+            )}
             <details className="mt-4">
               <summary className="cursor-pointer text-sm font-semibold text-muted hover:text-ink">Another car for this round{race.acCar ? `: ${race.acCar}` : ""}</summary>
               <div className="mt-3">
@@ -71,6 +78,7 @@ function SeasonList({ season }) {
           </>
         )}
       </Section>
+      {race && signups && <Answers key={race.id} race={race} signups={signups} onSaved={() => Promise.all([reloadSignups(), reload()])} />}
       <DriverSkins entries={entryData?.entries || []} onSaved={() => Promise.all([reloadEntries(), reload()])} />
     </div>
   );
@@ -209,6 +217,40 @@ function RoundList({ list, race }) {
         </details>
       )}
     </div>
+  );
+}
+
+// The members' answers, for the admin to change (also after the closing time).
+function Answers({ race, signups, onSaved }) {
+  const { busy, message, run } = useAction();
+  const { members, withoutAccount } = signups;
+  return (
+    <Section title={`Answers for R${race.round} ${race.name}`} actions={<Message message={message} />}>
+      <p className="mb-4 text-sm text-muted">You can change these after the sign-ups have closed. Download the file again afterwards.</p>
+      {members.length === 0 && <p className="text-sm text-muted">No answers yet.</p>}
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {members.map((m) => (
+          <li key={m.userId}>
+            <Field label={m.name}>
+              <select
+                className="input"
+                value={m.status ?? ""}
+                disabled={busy}
+                onChange={async (e) => {
+                  if (await run(() => api.put(`/admin/races/${race.id}/signups/${m.userId}`, { status: e.target.value || null }), `${m.name} saved.`)) await onSaved();
+                }}
+              >
+                <option value="">No answer</option>
+                <option value="in">I'm in</option>
+                <option value="maybe">Maybe</option>
+                <option value="out">Can't make it</option>
+              </select>
+            </Field>
+          </li>
+        ))}
+      </ul>
+      {withoutAccount.length > 0 && <p className="mt-4 text-sm text-muted">No Discord account linked, so no answer: {withoutAccount.join(", ")}</p>}
+    </Section>
   );
 }
 

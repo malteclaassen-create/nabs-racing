@@ -56,6 +56,8 @@ export const JOBS = [
   { tab: "races", title: "Round poster, recording and timetable", words: "poster picture image video youtube recording stream timetable practice qualifying" },
   { tab: "races", title: "A round's own points (finale, double points)", words: "finale double points multiplier round table" },
   { tab: "server", title: "Entry list file for the race server", words: "entry_list.ini entrylist server file download export skin steam guid car slots" },
+  { tab: "server", title: "Change a driver's sign-up answer", words: "signup sign-up answer in out maybe closed late change member" },
+  { tab: "settings", title: "When sign-ups close", words: "signup sign-up deadline close hours before start" },
   { tab: "attendance", title: "Who turned up and who said yes", words: "attendance signups sign-ups no show csv export present" },
   { tab: "votes", title: "Combo vote: members pick the next car and track", words: "vote voting poll combo combos car track next round week sahara pick choose members" },
   { tab: "votes", title: "Race the winning combo", words: "vote winner result combo apply round car track tie closed" },

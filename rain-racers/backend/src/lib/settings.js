@@ -26,6 +26,9 @@ export const DEFAULTS = {
   classifiedLapShare: 0.9,
   // Whether a DNF still scores the points of its classified position.
   dnfScores: false,
+  // Members can answer "are you racing?" until this many hours before the
+  // start (0 = until the start).
+  signupCloseHours: 2,
   // AC Server Manager live data, e.g. wss://<server-manager>/api/race-control
   // with the origin https://<server-manager>. Empty = no live timing.
   liveWsUrl: "",
@@ -140,6 +143,11 @@ export function cleanSettings(input) {
       case "fastestLapTopN": {
         const n = Number(value);
         out[key] = Number.isFinite(n) && n >= 0 ? n : DEFAULTS[key];
+        break;
+      }
+      case "signupCloseHours": {
+        const n = String(value ?? "").trim() === "" ? NaN : Number(value);
+        out[key] = Number.isFinite(n) && n >= 0 && n <= 168 ? n : DEFAULTS[key];
         break;
       }
       case "classifiedLapShare": {

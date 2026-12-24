@@ -89,6 +89,15 @@ export default function SettingsAdmin({ part = "settings" }) {
             </div>
           </Section>
 
+          <Section title="Sign-ups">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Close this many hours before the start">
+                <input className="input" type="number" min="0" max="168" step="0.5" value={f.signupCloseHours} onChange={set("signupCloseHours")} />
+              </Field>
+            </div>
+            <p className="mt-3 text-xs text-muted">For every race. 0 = open until the start. After that admins can still change answers under Server entry list.</p>
+          </Section>
+
           <Section title="Page transition">
             <p className="mb-4 text-sm text-muted">How the site moves from one page to the next, unless a signed-in member picks their own in the menu under their name. Visitors who asked their system for less motion always get none.</p>
             <div className="grid gap-4 sm:grid-cols-2">

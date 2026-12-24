@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { useSite } from "../site.jsx";
+import { dateTime } from "../format.js";
 import DiscordButton from "./DiscordButton.jsx";
 
 const OPTIONS = [
@@ -11,16 +12,42 @@ const OPTIONS = [
 ];
 
 // The answer to "are you racing?" for one race. `status` is the member's
-// current answer; picking it again takes it back.
-export default function Signup({ raceId, status, onChange }) {
+// current answer; picking it again takes it back. After `closesAt` (`open` is
+// false then) it only says what they answered.
+export default function Signup({ raceId, status, open, closesAt, onChange }) {
   const { me } = useSite();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
+  if (!open) {
+    const mine = OPTIONS.find((o) => o.value === status);
+    return (
+      <p className="text-sm text-muted">
+        Sign-ups closed on {dateTime(closesAt)}.
+        {me.user && (
+          <>
+            {" "}
+            {mine ? (
+              <>
+                Your answer: <b className="text-ink">{mine.label}</b>.
+              </>
+            ) : (
+              "You did not answer."
+            )}{" "}
+            Ask an admin if something changed.
+          </>
+        )}
+      </p>
+    );
+  }
+
+  const closing = <p className="mt-2 text-xs text-muted">Sign-ups close {dateTime(closesAt)}.</p>;
+
   if (!me.user) {
     return (
       <div>
-        <DiscordButton>Sign in to sign up</DiscordButton>
+        <DiscordButton next={`/races/${raceId}`}>Sign in to sign up</DiscordButton>
+        {closing}
       </div>
     );
   }
@@ -57,6 +84,7 @@ export default function Signup({ raceId, status, onChange }) {
           </button>
         ))}
       </div>
+      {closing}
       {me.user.canRegister && status !== "out" && (
         <p className="mt-2 text-sm text-amber-300">
           {me.user.registration === "PENDING" ? (

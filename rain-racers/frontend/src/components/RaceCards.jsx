@@ -79,7 +79,7 @@ export function NextRace({ race, color = null, label = "Next race", extraImages 
         </p>
         {detail.data?.timetable?.length > 0 && <Timetable rows={detail.data.timetable} />}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-          {detail.data?.signupOpen && <Signup raceId={race.id} status={detail.data.mySignup} onChange={detail.reload} />}
+          {detail.data?.signupClosesAt && <Signup raceId={race.id} status={detail.data.mySignup} open={detail.data.signupOpen} closesAt={detail.data.signupClosesAt} onChange={detail.reload} />}
           <Link to={`/races/${race.id}`} className="ml-auto inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
             <b className="text-ink">{signedUp}</b> signed up →
           </Link>

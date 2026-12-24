@@ -270,7 +270,7 @@ export default function RacePage() {
                 <p className="text-muted">
                   Starts in <Countdown to={race.startsAt} className="text-lg text-ink" />
                 </p>
-                {race.signupOpen && <Signup raceId={race.id} status={race.mySignup} onChange={reload} />}
+                {race.signupClosesAt && <Signup raceId={race.id} status={race.mySignup} open={race.signupOpen} closesAt={race.signupClosesAt} onChange={reload} />}
               </div>
             )}
           </div>
