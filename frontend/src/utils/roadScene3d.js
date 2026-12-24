@@ -107,7 +107,8 @@ function buildWorld(scene, track, look, wet, cars) {
   for (let i = 0; i < n; i += 2) {
     for (const s of [-19, 19]) {
       const p = beside(i, s);
-      if (!clear(p.x, p.z, 18.4)) continue;
+      // On the inside of a tight corner there is no room for a wall.
+      if (1 - bend[i] * s < 0.4 || !clear(p.x, p.z, 18.4)) continue;
       const k = Math.floor(i / 6);
       // Boards on the way into a corner and along the start, a plain wall else.
       const ad = corner(i) || i < 60 || i > n - 60;
