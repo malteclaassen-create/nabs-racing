@@ -80,6 +80,22 @@ describe("devices", () => {
   });
 });
 
+describe("the admin's numbers", () => {
+  it("count people once, whatever the number of phones, and leave banned ones out", async () => {
+    db.exec(`CREATE TABLE "MemberAccount" ("discordId" TEXT, "banned" INTEGER)`);
+    db.exec(`INSERT INTO "MemberAccount" VALUES ('ann',0),('bob',NULL),('cat',0),('bad',1)`);
+    await p.savePushDevice(prisma, "ann", sub("a1"), ["races", "daily"]);
+    await p.savePushDevice(prisma, "ann", p.sanitizeSubscription({ endpoint: "https://web.push.apple.com/a2", keys }), ["races"]);
+    await p.savePushDevice(prisma, "bob", sub("b"), []);
+    await p.savePushDevice(prisma, "bad", sub("x"), p.PUSH_TOPICS);
+    const s = await p.pushStats(prisma);
+    expect(s).toMatchObject({ accounts: 3, members: 2, devices: 3, newDevices: 3 });
+    expect(Object.fromEntries(s.topics.map((t) => [t.key, t.members]))).toEqual({ races: 1, results: 0, personal: 0, daily: 1, games: 0, news: 0 });
+    expect(Object.fromEntries(s.platforms.map((t) => [t.key, t.devices]))).toEqual({ apple: 1, google: 2, windows: 0, firefox: 0 });
+    expect(JSON.stringify(s)).not.toContain("ann");
+  });
+});
+
 describe("who hears what", () => {
   beforeEach(async () => {
     await p.savePushDevice(prisma, "ann", sub("ann"));

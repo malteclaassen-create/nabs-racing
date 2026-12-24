@@ -825,6 +825,7 @@ export const api = {
     request("/notifications/push", { method: "POST", body: { subscription, topics }, userAuth: true }),
   pushRemove: (endpoint) => request("/notifications/push/remove", { method: "POST", body: { endpoint }, userAuth: true }),
   pushTest: (endpoint) => request("/notifications/push/test", { method: "POST", body: { endpoint }, userAuth: true }),
+  adminPushStats: () => request("/admin/push-stats", { auth: true }),
   adminNotificationSettings: () => request("/admin/notification-settings", { auth: true }),
   saveNotificationSettings: (settings) =>
     request("/admin/notification-settings", { method: "PUT", body: { settings }, auth: true }),

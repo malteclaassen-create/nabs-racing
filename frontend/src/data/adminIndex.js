@@ -66,6 +66,7 @@ export const TAB_GROUPS = [
       // The public pages' own words and pictures, one view per page.
       { id: "site", label: "Site texts" },
       { id: "downloads", label: "Downloads" },
+      { id: "stats", label: "Statistics" },
       { id: "system", label: "System" },
     ],
   },
@@ -86,7 +87,7 @@ export const TAB_ALIASES = {
   // The Widgets section's own link for admins: "Publish it in the admin".
   widgets: { tab: "site", view: "widgets" },
   social: { tab: "live" },
-  traffic: { tab: "system", view: "traffic" },
+  traffic: { tab: "stats", view: "traffic" },
   wrapped: { tab: "system", view: "wrapped" },
   health: { tab: "system", view: "health" },
   pin: { tab: "system", view: "access" },
@@ -141,10 +142,13 @@ export const TAB_VIEWS = {
     privacy: "Privacy & app",
     widgets: "Widgets",
   },
+  stats: {
+    push: "Notifications",
+    traffic: "Visitors",
+  },
   system: {
     health: "Health & backups",
     log: "Admin log",
-    traffic: "Traffic",
     wrapped: "Wrapped",
     discord: "Discord",
     access: "Admin PIN",
@@ -716,7 +720,14 @@ export const ADMIN_INDEX = [
 
   // --- System ---------------------------------------------------------------
   {
-    tab: "system",
+    tab: "stats",
+    view: "push",
+    title: "Who turned on notifications",
+    hint: "How many members get the bell on their phone or computer, for what, and on which kind of device.",
+    keywords: "push notifications statistics stats phone iphone android activated enabled how many devices",
+  },
+  {
+    tab: "stats",
     view: "traffic",
     title: "Visitor numbers",
     hint: "Who is visiting, the last 14 days, and the most visited pages.",

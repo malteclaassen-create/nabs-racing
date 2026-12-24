@@ -71,6 +71,7 @@ const TAB_CHUNKS = {
   AdminWrappedViews: () => import("../components/AdminWrappedViews.jsx"),
   AdminMembers: () => import("../components/AdminMembers.jsx"),
   AdminNotifications: () => import("../components/AdminNotifications.jsx"),
+  AdminPushStats: () => import("../components/AdminPushStats.jsx"),
   AdminFeedback: () => import("../components/AdminFeedback.jsx"),
   AdminTeamSignups: () => import("../components/AdminTeamSignups.jsx"),
   AdminTokens: () => import("../components/AdminTokens.jsx"),
@@ -99,6 +100,7 @@ const AdminActivityLog = lazy(TAB_CHUNKS.AdminActivityLog);
 const AdminWrappedViews = lazy(TAB_CHUNKS.AdminWrappedViews);
 const AdminMembers = lazy(TAB_CHUNKS.AdminMembers);
 const AdminNotifications = lazy(TAB_CHUNKS.AdminNotifications);
+const AdminPushStats = lazy(TAB_CHUNKS.AdminPushStats);
 const AdminFeedback = lazy(TAB_CHUNKS.AdminFeedback);
 const AdminTeamSignups = lazy(TAB_CHUNKS.AdminTeamSignups);
 const AdminTokens = lazy(TAB_CHUNKS.AdminTokens);
@@ -201,8 +203,27 @@ function SiteTexts({ jumpView, jumpKey }) {
   );
 }
 
+// Statistics: the numbers of the site, one view per subject.
+function StatsTab({ jumpView, jumpKey }) {
+  const [view, setView] = useJumpView(jumpView, jumpKey, "push", "stats");
+  return (
+    <div className="space-y-5">
+      <ViewSwitch
+        items={[
+          { key: "push", label: "Notifications" },
+          { key: "traffic", label: "Visitors" },
+        ]}
+        value={view}
+        onChange={setView}
+      />
+      {view === "push" && <AdminPushStats />}
+      {view === "traffic" && <TrafficAdmin />}
+    </div>
+  );
+}
+
 // System: how the site itself is doing, and what connects it to the outside.
-// Health, Traffic and Change PIN were three tabs; the Discord connections were
+// Health and Change PIN were tabs of their own; the Discord connections were
 // spread over three others (components/AdminDiscordConnections.jsx).
 function SystemTab({ jumpView, jumpKey, onJump }) {
   const [view, setView] = useJumpView(jumpView, jumpKey, "health", "system");
@@ -212,7 +233,6 @@ function SystemTab({ jumpView, jumpKey, onJump }) {
         items={[
           { key: "health", label: "Health & backups" },
           { key: "log", label: "Admin log" },
-          { key: "traffic", label: "Traffic" },
           { key: "wrapped", label: "Wrapped" },
           { key: "discord", label: "Discord" },
           { key: "access", label: "Admin PIN" },
@@ -222,7 +242,6 @@ function SystemTab({ jumpView, jumpKey, onJump }) {
       />
       {view === "health" && <AdminHealth />}
       {view === "log" && <AdminActivityLog />}
-      {view === "traffic" && <TrafficAdmin />}
       {view === "wrapped" && <AdminWrappedViews />}
       {view === "discord" && <AdminDiscordConnections onJump={onJump} />}
       {view === "access" && <ChangePin />}
@@ -659,6 +678,7 @@ export default function Admin() {
           {tab === "attendance" && <AdminAttendance jumpView={viewFor("attendance")} jumpKey={jump?.n} />}
           {tab === "site" && <SiteTexts jumpView={viewFor("site")} jumpKey={jump?.n} />}
           {tab === "downloads" && <AdminDownloads />}
+          {tab === "stats" && <StatsTab jumpView={viewFor("stats")} jumpKey={jump?.n} />}
           {tab === "system" && <SystemTab jumpView={viewFor("system")} jumpKey={jump?.n} onJump={openTab} />}
           </Suspense>
         </div>

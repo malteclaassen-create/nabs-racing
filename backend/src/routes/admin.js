@@ -158,6 +158,7 @@ import {
   sendAttendancePing, previewAttendancePing, readAttendancePings, dbCreateNotification, withdrawAnswersNoLongerOffered,
   notifyWaitlistPromoted, notifyWaitlistDemoted,
 } from "../lib/notifications.js";
+import { pushStats } from "../lib/push.js";
 import {
   readFeedConfig, writeFeedConfig, readPosts, writePosts,
   resolveChannelId, fetchChannelVideos, lookupPost, downloadImage, extractUrls,
@@ -1215,6 +1216,15 @@ router.get("/notification-settings", async (req, res, next) => {
       defaults: NOTIFY_DEFAULTS,
       reminderOffsets: REMINDER_OFFSETS,
     });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// GET /api/admin/push-stats -> how many members get the bell on a phone (lib/push.js)
+router.get("/push-stats", async (req, res, next) => {
+  try {
+    res.json(await pushStats(prisma));
   } catch (e) {
     next(e);
   }

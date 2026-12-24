@@ -213,6 +213,36 @@ export async function devicesFor(prisma, n) {
   return out;
 }
 
+// Who makes the push service of an address, in words an admin knows.
+export function platformOf(endpoint) {
+  const host = new URL(endpoint).hostname;
+  if (host.endsWith("push.apple.com")) return "apple";
+  if (host.endsWith("mozilla.com")) return "firefox";
+  if (host.endsWith("notify.windows.com")) return "windows";
+  return "google";
+}
+
+// The numbers for the admin's statistics page. Counts only, no names: who
+// wants to be rung about what is the member's own business.
+export async function pushStats(prisma) {
+  const banned = await getBannedSet(prisma);
+  const devices = (await prisma.$queryRawUnsafe(`SELECT * FROM "PushDevice"`)).filter((d) => !banned.has(d.discordId));
+  const [{ n }] = await prisma.$queryRawUnsafe(`SELECT COUNT(*) AS n FROM "MemberAccount" WHERE COALESCE("banned", 0) = 0`);
+  const people = (rows) => new Set(rows.map((d) => d.discordId)).size;
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  return {
+    accounts: Number(n),
+    members: people(devices),
+    devices: devices.length,
+    newDevices: devices.filter((d) => d.createdAt >= weekAgo).length,
+    topics: PUSH_TOPICS.map((key) => ({ key, members: people(devices.filter((d) => parseTopics(d.topics).includes(key))) })),
+    platforms: ["apple", "google", "windows", "firefox"].map((key) => ({
+      key,
+      devices: devices.filter((d) => platformOf(d.endpoint) === key).length,
+    })),
+  };
+}
+
 // Every device with that switch on.
 export async function devicesWith(prisma, topic) {
   const rows = await prisma.$queryRawUnsafe(`SELECT * FROM "PushDevice"`);
