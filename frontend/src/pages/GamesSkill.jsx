@@ -86,13 +86,13 @@ function Chequers({ width, square }) {
 
 // How wide the road and the player's line are, in shares of the pad. The same
 // before and after handing in.
-const ROAD = 0.022;
-const LINE = 0.01;
+export const ROAD = 0.022;
+export const LINE = 0.01;
 
 // The start on the empty pad: a short piece of the road with the start line
 // across it and the arrow beside it, as on the result, and words, since there is no circuit around it
 // to explain it.
-function PadStart({ start, frame, hint }) {
+export function PadStart({ start, frame, hint }) {
   const { x, y, dx, dy, out } = start;
   const [back, ahead] = roadInFrame(start, frame);
   const turn = (Math.atan2(dy, dx) * 180) / Math.PI;
@@ -125,7 +125,7 @@ function PadStart({ start, frame, hint }) {
 
 // --- Lights Out ---------------------------------------------------------------------
 
-const isTyping = (el) => !!el?.closest?.("input, textarea, select, button, a, [contenteditable]");
+export const isTyping = (el) => !!el?.closest?.("input, textarea, select, button, a, [contenteditable]");
 
 // phase: idle -> asking (the server writes the start down) -> lit (1 to 5 on)
 // -> go (out, the clock runs) -> sending -> idle. A press while lit is a jump.
@@ -323,14 +323,14 @@ export function LightsGame({ state, day, canPlay, onState, calls }) {
 
 // --- Draw the Track -------------------------------------------------------------------
 
-const SIZE = 1000; // the pad's own coordinates
-const pathOf = (pts) => (pts.length ? `M${pts.map((p) => p.join(",")).join(" L")}` : "");
+export const SIZE = 1000; // the pad's own coordinates
+export const pathOf = (pts) => (pts.length ? `M${pts.map((p) => p.join(",")).join(" L")}` : "");
 
 export function DrawGame({ state, day, canPlay, onState, send = (points) => api.drawHandIn(day, points) }) {
   return state.done ? <DrawResult state={state} day={day} /> : <DrawPad state={state} endless={day === "endless"} canPlay={canPlay} onState={onState} send={send} />;
 }
 
-function TrackName({ track }) {
+export function TrackName({ track }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Flag code={track.country} title={track.countryName} w={40} h={30} />
@@ -340,7 +340,7 @@ function TrackName({ track }) {
 }
 
 // As wide and as tall as the circuit, the same on the pad and on the result.
-function Outer({ frame, width, dash }) {
+export function Outer({ frame, width, dash }) {
   const [x, y, w, h] = frame;
   return <rect x={x} y={y} width={w} height={h} stroke="currentColor" strokeWidth={width} strokeDasharray={dash} opacity={0.35} />;
 }

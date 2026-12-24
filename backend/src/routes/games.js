@@ -11,6 +11,7 @@ import {
 
 import { getRoad, beginRoad, chooseRoad } from "../services/roadService.js";
 import { listParties, openParty, getParty, joinParty, startParty, pickInParty, quitParty } from "../services/roadPartyService.js";
+import { listLive, openLive, getLive, actLive } from "../services/liveGamesService.js";
 import { isEndless, getEndless, nextEndless, playEndless } from "../services/endlessService.js";
 
 const router = Router();
@@ -136,6 +137,20 @@ router.post("/road/party/:code/start", requireUser, play((id, req) => startParty
 // { step, option }
 router.post("/road/party/:code/pick", requireUser, play((id, req) => pickInParty(prisma, id, req.params.code, req.body || {})));
 router.post("/road/party/:code/leave", requireUser, play((id, req) => quitParty(prisma, id, req.params.code)));
+
+// --- Lights Out live, and Draw and guess
+
+// GET /api/games/live -> { lobbies, mine } of both games, straight from memory
+router.get("/live", optionalUser, look((id) => listLive(id)));
+// POST /api/games/live { kind: "lights" | "draw", open } -> { code }
+router.post("/live", requireUser, play((id, req) => openLive(prisma, id, req.body || {})));
+// GET /api/games/live/:code?v=..&line=.. -> what is new since that version. The
+// answer waits until there is something.
+router.get("/live/:code", optionalUser, (req, res, next) =>
+  look((id) => getLive(id, req.params.code, req.query, (stop) => res.once("close", stop)))(req, res, next));
+// POST .../join | start | again | leave, .../press { n, ms }, .../choose { turn, id },
+// .../line { turn, from, points }, .../guess { turn, id }
+router.post("/live/:code/:what", requireUser, play((id, req) => actLive(prisma, id, req.params.code, req.params.what, req.body || {})));
 
 // POST /api/games/:game/guess { day, id } -> that puzzle after the guess
 router.post("/:game/guess", requireUser, play((id, req) => {
