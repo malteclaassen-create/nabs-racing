@@ -290,7 +290,14 @@ export async function sendTestPush(prisma, discordId, endpoint) {
   return sendTo(
     prisma,
     device,
-    { title: "It works", body: "League notifications will show up like this one.", link: "/", tag: "push-test" },
+    // Says who it is from and why it came: Chrome on Android reads title and text,
+    // and hid the old wording ("It works") behind a "possible spam" warning.
+    {
+      title: "NABS Racing League: your test",
+      body: "You tapped Send a test in your profile settings. Race reminders and results look like this.",
+      link: "/",
+      tag: "push-test",
+    },
     { ttl: 60, urgency: "high" }
   );
 }
