@@ -22,7 +22,8 @@ Where it comes from (collected on 26 October 2026):
 
 `rain-racers-results.json` holds the results of the Grid Finder seasons
 (collected on 26 October 2026 from Grid Finder's standings data, with the
-owner's go-ahead; FIS 2 rounds 5 to 9 on 24 December 2026): per round the qualifying order with lap times and every
+owner's go-ahead; FIS 2 rounds 5 to 9 and the RX8 Cup final's second race
+on 24 December 2026): per round the qualifying order with lap times and every
 race's order, status, laps and race time, by the driver name Grid Finder
 shows (one name per person: a few drivers are on Grid Finder twice, with the
 same name). Nothing else about the drivers is kept. Drivers who set no
