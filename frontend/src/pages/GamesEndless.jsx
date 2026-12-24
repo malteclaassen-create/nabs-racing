@@ -116,7 +116,7 @@ function Endless({ base, pack, packs, title, daily, page, canPlay }) {
   );
 
   let body;
-  if (!cur) body = loaded.error ? <ErrorBox message={loaded.error} onRetry={reload} /> : <Skeleton className="h-72 w-full rounded-xl" />;
+  if (!cur) body = loaded.error ? <ErrorBox message={loaded.error} onRetry={reload} /> : <Skeleton className={`w-full rounded-xl ${base === "billion" ? "h-[35rem] sm:h-[31rem]" : "h-72"}`} />;
   else if (base === "lights") {
     const calls = {
       start: async () => {
@@ -171,12 +171,14 @@ function Endless({ base, pack, packs, title, daily, page, canPlay }) {
           <CardBar title={title} />
           <div className="space-y-5 p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-              <GamesTabs game={base} value="endless" />
-              {packs && <PackTabs game={base} value={pack} />}
-              {canPlay && numbers && (
+              <div className="flex flex-wrap gap-3">
+                <GamesTabs game={base} value="endless" />
+                {packs && <PackTabs game={base} value={pack} />}
+              </div>
+              {canPlay && !loaded.error && (
                 <dl className="flex gap-6">
-                  {t.now && <Number label={t.now} value={numbers.streak} />}
-                  <Number label={t.best} value={numbers.best == null ? "–" : `${numbers.best}${t.unit}`} />
+                  {t.now && <Number label={t.now} value={numbers ? numbers.streak : "–"} />}
+                  <Number label={t.best} value={numbers?.best == null ? "–" : `${numbers.best}${t.unit}`} />
                 </dl>
               )}
             </div>

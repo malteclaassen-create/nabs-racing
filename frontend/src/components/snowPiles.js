@@ -28,6 +28,7 @@ const MAX = 14; // px: the deepest a pile gets
 const SLOPE = 0.8; // px per column: steeper than this and it slides
 const REACH = 18; // px either side of the finger or mouse that it clears
 const PAD = 2; // px of canvas above the deepest pile
+const KEEP = 3000; // ms: how long the snow of a card that went away waits for the next one
 
 const between = (a, b) => a + Math.random() * (b - a);
 
@@ -108,6 +109,26 @@ export function createPiles(look, getDpr) {
   const onScreen = layer("fixed"); // the tab bar: fixed like it
   let surfaces = [];
   let chunks = [];
+  let lost = []; // surfaces whose card went away a moment ago
+
+  // Switching a tab often puts a new card exactly where the old one was. To
+  // whoever looks at it that is the same card, so it takes over the snow (and
+  // its picture, which never leaves the page then). Not on another page.
+  function heir(el, fixed, top, left, width) {
+    // The nearest one: a list below the game moves a little with its height.
+    const off = (s) => Math.abs(s.top - top);
+    const s = lost
+      .filter((s) =>
+        s.fixed === fixed && s.path === window.location.pathname && off(s) < 160 && Math.abs(s.left - left) < 12 &&
+        Math.min(s.width, width) > Math.max(s.width, width) * 0.4)
+      .sort((a, b) => off(a) - off(b))[0];
+    if (!s) return null;
+    lost.splice(lost.indexOf(s), 1);
+    depths.set(el, s.h);
+    swells.set(el, s.wave);
+    pictures.set(el, s.canvas);
+    return s;
+  }
 
   // Where the page's top left corner is on the screen right now. Taken from the
   // layer the snow lies on, not from window.scrollY: zoomed in with two fingers
@@ -243,6 +264,12 @@ export function createPiles(look, getDpr) {
     lastMeasure = now;
     const fall = dt * (onPhone() ? 0.017 : 0.0085);
     const next = [];
+    lost = lost.filter((s) => now - s.lostAt < KEEP);
+    for (const s of surfaces) {
+      if (s.el.isConnected || !s.canvas) continue;
+      s.lostAt = now;
+      lost.push(s);
+    }
     for (const el of document.querySelectorAll(SURFACES)) {
       const r = el.getBoundingClientRect();
       if (r.width < 120 || r.height < 24 || r.bottom < -400 || r.top > vh + 400) continue;
@@ -257,6 +284,9 @@ export function createPiles(look, getDpr) {
       const inset = fixed ? 30 : 8;
       const width = Math.floor(r.width - 2 * inset);
       const n = Math.max(2, Math.floor(width / COL));
+      const top = r.top - (fixed ? screen.top : page.y);
+      const left = r.left - (fixed ? screen.left : page.x) + inset;
+      const from = depths.has(el) ? null : heir(el, fixed, top, left, width);
       let h = depths.get(el);
       let wave = swells.get(el);
       if (!h || h.length !== n) {
@@ -265,14 +295,15 @@ export function createPiles(look, getDpr) {
         swells.set(el, wave);
         h = new Float32Array(n);
         for (let i = 0; i < n; i++) {
-          h[i] = old ? old[Math.floor((i / n) * old.length)] : dusting * wave[i];
+          // Another width: as much as fits of the snow, not squeezed or stretched.
+          h[i] = old && i < old.length ? old[i] : dusting * wave[i];
         }
         depths.set(el, h);
       }
       if (fall > 0 && !fixed) {
         for (let i = 0; i < n; i++) h[i] = Math.min(MAX, h[i] + fall * wave[i] * room(h[i]));
       }
-      const prev = surfaces.find((s) => s.el === el);
+      const prev = surfaces.find((s) => s.el === el) || from;
       // A section that slides and fades in as it scrolls into view (.reveal,
       // see useScrollReveal) or with the page: its snow follows it.
       const moving = el.closest(".reveal, .cascade > *, .page-in, .content-in");
@@ -280,13 +311,15 @@ export function createPiles(look, getDpr) {
         el,
         fixed,
         // Page position for cards, screen position for the tab bar.
-        top: r.top - (fixed ? screen.top : page.y),
-        left: r.left - (fixed ? screen.left : page.x) + inset,
+        top,
+        left,
         width,
         n,
         h,
+        wave,
+        path: window.location.pathname,
         busy: prev ? prev.busy : true,
-        dirty: !prev || fall > 0,
+        dirty: !prev || !!from || fall > 0,
         inset,
         moving,
         fade: prev ? prev.fade : 1,
@@ -297,7 +330,7 @@ export function createPiles(look, getDpr) {
       if (next.length >= 40) break;
     }
     // Cards no longer around take their snow off the page with them.
-    for (const s of surfaces) if (!next.some((t) => t.el === s.el)) s.canvas?.remove();
+    for (const s of surfaces) if (!next.some((t) => t.canvas === s.canvas)) s.canvas?.remove();
     surfaces = next;
   }
 
@@ -310,7 +343,8 @@ export function createPiles(look, getDpr) {
     const vw = document.documentElement.clientWidth;
     const seen = [];
     for (const s of surfaces) {
-      if (s.fixed || !s.canvas) continue;
+      // A card that is gone has no place any more: its snow waits where it is.
+      if (s.fixed || !s.canvas || !s.el.isConnected) continue;
       const y0 = s.top + page.y;
       if (y0 < -60 || y0 > vh + 60) continue;
       const r = s.el.getBoundingClientRect();
