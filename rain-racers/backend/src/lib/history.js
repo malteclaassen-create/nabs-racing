@@ -49,6 +49,7 @@ export async function loadHistory(client = prisma) {
         description: s.description ?? null,
         schedule: s.schedule ?? null,
         archived: !!s.archived,
+        draft: !!s.draft,
         order: s.order ?? 0,
         imageUrl: seedImage(s.image),
         liveWsUrl: s.liveWsUrl ?? null,
@@ -67,6 +68,7 @@ export async function loadHistory(client = prisma) {
           raceTables: json(season.raceTables),
           qualiPointsTable: json(season.qualiPointsTable),
           dropWorst: season.dropWorst ?? 0,
+          acCar: season.acCar ?? null,
         },
       });
       for (const r of season.rounds) {

@@ -614,13 +614,128 @@
    ]
   },
   {
+   "slug": "praga-r1",
+   "name": "Praga R1 Series",
+   "color": "#84cc16",
+   "schedule": "Wednesdays 20:00 CET",
+   "liveWsUrl": "wss://sahara.emperorservers.com/api/race-control",
+   "description": "Seven rounds in the Praga R1.",
+   "order": 1,
+   "draft": true,
+   "seasons": [
+    {
+     "name": "Season 1",
+     "isCurrent": true,
+     "acCar": "ks_praga_r1",
+     "description": "Seven rounds in the Praga R1. The dates and tracks are placeholders until the calendar is out.",
+     "pointsTable": [
+      50,
+      40,
+      35,
+      32,
+      30,
+      28,
+      26,
+      24,
+      22,
+      20,
+      19,
+      18,
+      17,
+      16,
+      15,
+      14,
+      13,
+      12,
+      11,
+      10,
+      9,
+      8,
+      7,
+      6,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5
+     ],
+     "rounds": [
+      {
+       "round": 1,
+       "name": "Round 1",
+       "track": "",
+       "mysteryTrack": true,
+       "startsAt": "2027-01-13T19:00:00.000Z",
+       "raceCount": 1,
+       "car": "Praga R1"
+      },
+      {
+       "round": 2,
+       "name": "Round 2",
+       "track": "",
+       "mysteryTrack": true,
+       "startsAt": "2027-01-20T19:00:00.000Z",
+       "raceCount": 1,
+       "car": "Praga R1"
+      },
+      {
+       "round": 3,
+       "name": "Round 3",
+       "track": "",
+       "mysteryTrack": true,
+       "startsAt": "2027-01-27T19:00:00.000Z",
+       "raceCount": 1,
+       "car": "Praga R1"
+      },
+      {
+       "round": 4,
+       "name": "Round 4",
+       "track": "",
+       "mysteryTrack": true,
+       "startsAt": "2027-02-03T19:00:00.000Z",
+       "raceCount": 1,
+       "car": "Praga R1"
+      },
+      {
+       "round": 5,
+       "name": "Round 5",
+       "track": "",
+       "mysteryTrack": true,
+       "startsAt": "2027-02-10T19:00:00.000Z",
+       "raceCount": 1,
+       "car": "Praga R1"
+      },
+      {
+       "round": 6,
+       "name": "Round 6",
+       "track": "",
+       "mysteryTrack": true,
+       "startsAt": "2027-02-17T19:00:00.000Z",
+       "raceCount": 1,
+       "car": "Praga R1"
+      },
+      {
+       "round": 7,
+       "name": "Round 7",
+       "track": "",
+       "mysteryTrack": true,
+       "startsAt": "2027-02-24T19:00:00.000Z",
+       "raceCount": 1,
+       "car": "Praga R1"
+      }
+     ]
+    }
+   ]
+  },
+  {
    "slug": "sahara-saturdays",
    "name": "Sahara Saturdays",
    "color": "#ff6100",
    "schedule": "Saturdays 20:00 CET",
    "liveWsUrl": "wss://sahara.emperorservers.com/api/race-control",
    "description": "A new car and a new track every week, legends and meme cars alike.",
-   "order": 1,
+   "order": 2,
    "seasons": [
     {
      "name": "Season 1",
@@ -804,7 +919,7 @@
    "schedule": "Sundays 19:00 CET",
    "archived": true,
    "description": "The rotary on short and wacky circuits. Sunday nights.",
-   "order": 2,
+   "order": 3,
    "seasons": [
     {
      "name": "2026",
@@ -1154,7 +1269,7 @@
    "schedule": "Wednesdays 20:00 CEST",
    "archived": true,
    "description": "The 2002 DTM cars in Germany and beyond.",
-   "order": 3,
+   "order": 4,
    "seasons": [
     {
      "name": "2026",
@@ -1252,7 +1367,7 @@
    "schedule": null,
    "archived": true,
    "description": "A summer tournament with a €100 prize pool.",
-   "order": 4,
+   "order": 5,
    "seasons": [
     {
      "name": "2026",
@@ -1278,7 +1393,7 @@
    "schedule": null,
    "archived": true,
    "description": "The underrated GT4 cars raced to their fullest.",
-   "order": 5,
+   "order": 6,
    "seasons": [
     {
      "name": "2025",
@@ -1341,7 +1456,7 @@
    "schedule": "Fridays 20:00 CEST",
    "archived": true,
    "description": "Five races around the globe, each car on a visit to a country that loves it.",
-   "order": 6,
+   "order": 7,
    "seasons": [
     {
      "name": "2025",
@@ -1368,7 +1483,7 @@
    "schedule": "Fridays 20:00 CEST",
    "archived": true,
    "description": "Fictional street tracks, huge corners and elevation in open-wheel cars.",
-   "order": 7,
+   "order": 8,
    "seasons": [
     {
      "name": "2025",
@@ -1440,7 +1555,7 @@
    "schedule": "Fridays 20:00 CEST",
    "archived": true,
    "description": "The best of touring cars from all over the world in one series.",
-   "order": 8,
+   "order": 9,
    "seasons": [
     {
      "name": "2025",
@@ -1522,7 +1637,7 @@
    "schedule": "Fridays 20:00 CET",
    "archived": true,
    "description": "LMP3 on German tracks and around the world.",
-   "order": 9,
+   "order": 10,
    "seasons": [
     {
      "name": "2025",
@@ -1594,7 +1709,7 @@
    "schedule": null,
    "archived": true,
    "description": "One evening of Mazda Miatas on two tracks.",
-   "order": 10,
+   "order": 11,
    "seasons": [
     {
      "name": "2025",
