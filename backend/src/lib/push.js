@@ -29,10 +29,11 @@ const SEND_DELAY_MS = 4000;
 
 // A laptop running on a copy of the live database has every member's phone in
 // it. Only the real site may ring them; PUSH_ON=1 switches it on elsewhere.
-const PUSH_ENABLED = IS_DEPLOYED || process.env.PUSH_ON === "1";
+export const PUSH_ENABLED = IS_DEPLOYED || process.env.PUSH_ON === "1";
 
 // What a member can switch per device, and what a new device starts with.
-export const PUSH_TOPICS = ["races", "results", "personal", "games", "news"];
+// "daily" is the evening reminder about the daily games (services/gameReminder.js).
+export const PUSH_TOPICS = ["races", "results", "personal", "daily", "games", "news"];
 export const PUSH_DEFAULT_TOPICS = ["races", "results", "personal"];
 
 export function sanitizeTopics(input) {
@@ -212,6 +213,24 @@ export async function devicesFor(prisma, n) {
   return out;
 }
 
+// Every device with that switch on.
+export async function devicesWith(prisma, topic) {
+  const rows = await prisma.$queryRawUnsafe(`SELECT * FROM "PushDevice"`);
+  return rows.filter((d) => parseTopics(d.topics).includes(topic));
+}
+
+// jobs: [{ device, message }]. Answers how many arrived at a push service.
+export async function sendToAll(prisma, jobs, delivery) {
+  let sent = 0;
+  for (let i = 0; i < jobs.length; i += SEND_AT_ONCE) {
+    const done = await Promise.all(
+      jobs.slice(i, i + SEND_AT_ONCE).map((j) => sendTo(prisma, j.device, j.message, delivery))
+    );
+    sent += done.filter(Boolean).length;
+  }
+  return sent;
+}
+
 export async function deliver(prisma, n) {
   // Withdrawn while it waited: nothing to tell any more.
   const still = await prisma.$queryRawUnsafe(`SELECT 1 AS x FROM "Notification" WHERE "id" = ?`, n.id);
@@ -220,14 +239,7 @@ export async function deliver(prisma, n) {
   // The tag lets a newer note about the same thing replace the older one on
   // the lock screen instead of piling up.
   const message = { title: n.title, body: n.body || "", link: n.link || "/", tag: n.dedupeKey || n.id };
-  let sent = 0;
-  for (let i = 0; i < devices.length; i += SEND_AT_ONCE) {
-    const done = await Promise.all(
-      devices.slice(i, i + SEND_AT_ONCE).map((d) => sendTo(prisma, d, message, deliveryFor(n.type)))
-    );
-    sent += done.filter(Boolean).length;
-  }
-  return sent;
+  return sendToAll(prisma, devices.map((device) => ({ device, message })), deliveryFor(n.type));
 }
 
 // Called for every NEW bell entry. Returns at once; never throws.

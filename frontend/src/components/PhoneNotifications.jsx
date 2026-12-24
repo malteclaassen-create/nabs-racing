@@ -9,7 +9,8 @@ const TOPICS = [
   { key: "races", label: "Race reminders", hint: "Race day, sign-up open" },
   { key: "results", label: "Results", hint: "Results and photos are up" },
   { key: "personal", label: "Just for you", hint: "Replies, reports, seats, unlocks" },
-  { key: "games", label: "Games", hint: "Chess moves and duels" },
+  { key: "daily", label: "Daily games", hint: "At 18:00 German time, if you have games left" },
+  { key: "games", label: "Chess and duels", hint: "Challenges and your move" },
   { key: "news", label: "League news", hint: "Articles, downloads, announcements" },
 ];
 
