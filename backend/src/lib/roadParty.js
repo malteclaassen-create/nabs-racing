@@ -18,7 +18,7 @@ import { begin, inner, rankOf, scoreOf, totalsOf, viewOf } from "./roadToF1.js";
 
 const {
   PLANS, PROJECTS, roll, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
 } = inner;
 
 export const LADDER = ["kart", "f4", "f3", "f2", "f1", "f1", "f1", "f1", "f1", "f1"];
@@ -317,10 +317,7 @@ function firstHalf(w) {
     // The nearest of the others, if they are close enough to fight.
     const near = w.players.map((_, k) => k).filter((k) => k !== i && Math.abs(placeOf(k) - placeOf(i)) <= 3).sort((a, b) => Math.abs(placeOf(a) - placeOf(i)) - Math.abs(placeOf(b) - placeOf(i)))[0];
     const mate = w.series === "f1" ? (p.partner ?? seatsOf(w, p.team)[0]) : null;
-    const is = { wet, f1: w.series === "f1", rival: near != null };
-    const list = CALLS.filter((x) => x.id !== p.lastCall && Object.entries(x.when || {}).every(([key, value]) => is[key] === value));
-    const call = list.find((x) => x.id === "duel" && roll(w) < 0.6) || pick(w, list);
-    p.lastCall = call.id;
+    const call = nextCall(w, p, situationOf(w, w.run.rounds.length, wet, placeOf(i) + 1, near != null));
     return { id: call.id, names: { rival: near != null ? w.players[near].me.name : null, mate: mate?.name } };
   });
   w.day = { ...w.day, half, calls, v: cars.map((x) => x.v), risk: did.map((x) => x.plan.risk) };

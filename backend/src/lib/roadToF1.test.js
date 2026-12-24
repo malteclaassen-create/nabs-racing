@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { EVENTS } from "../data/roadEvents.js";
-import { CALLS } from "../data/roadCalls.js";
-import { F1_DRIVERS, F1_TEAMS } from "../data/roadToF1.js";
+import { CALLS, TRACKS } from "../data/roadCalls.js";
+import { CALENDAR, F1_DRIVERS, F1_TEAMS } from "../data/roadToF1.js";
 import { STARTS, begin, choose, ordinal, rankOf, scoreOf, viewOf } from "./roadToF1.js";
 
 const ME = { name: "Test", number: 7, country: "de", style: "consistent" };
@@ -143,4 +143,28 @@ describe("Road to F1", () => {
       expect(!!o.bad && Number.isFinite(o.lose)).toBe(o.odds != null);
     }
   });
+
+  it("tells every story sometime, where it fits, and not the same one again soon", () => {
+    const circuits = new Set(CALENDAR.map((x) => x[2]));
+    for (const list of Object.values(TRACKS)) for (const x of list) expect(circuits.has(x)).toBe(true);
+    const told = new Set();
+    let soonest = Infinity;
+    for (let seed = 1; seed <= 20; seed++) {
+      const had = [];
+      live(seed, (n, i) => (i * 7 + seed) % n, (c, v) => {
+        if (c.phase !== "call") return;
+        const { id, when = {} } = CALLS.find((x) => x.id === c.day.call);
+        if (when.wet != null) expect(c.day.wet).toBe(when.wet);
+        if (when.kart != null) expect(c.series === "kart").toBe(when.kart);
+        if (when.front != null) expect(v.day.place <= 3).toBe(when.front);
+        if (when.back) expect(v.day.place).toBeGreaterThanOrEqual(12);
+        for (const kind of Object.keys(TRACKS)) if (when[kind]) expect(TRACKS[kind]).toContain(v.film.circuit);
+        if (had.includes(id)) soonest = Math.min(soonest, had.length - had.lastIndexOf(id));
+        had.push(id);
+        told.add(id);
+      });
+    }
+    expect(CALLS.map((x) => x.id).filter((id) => !told.has(id))).toEqual([]);
+    expect(soonest).toBeGreaterThan(4);
+  }, 30000);
 });

@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 import { CALENDAR, JUNIOR_CALENDAR, F1_DRIVERS, F1_TEAMS, FIRST_YEAR, NEW_NAMES, PAST_TITLES, SERIES } from "../data/roadToF1.js";
 import { EVENTS } from "../data/roadEvents.js";
-import { CALLS } from "../data/roadCalls.js";
+import { CALLS, TRACKS } from "../data/roadCalls.js";
 
 export const STYLES = ["aggressive", "technical", "consistent"];
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -94,7 +94,7 @@ export function begin({ name, number, country, style, rival }, seed) {
     regs: 0,
     phase: "offers",
   };
-  c.me.best = 81 + Math.round(roll(c) * 11);
+  c.me.best = 83 + Math.round(roll(c) * 10);
   const known = new Set([...c.drivers, ...c.past].map((d) => d.name));
   c.rival = { ...(rival && !known.has(rival.name) ? { name: rival.name, country: rival.country } : newcomer(c, known)), edge: 2 + roll(c) * 3, me: 0, them: 0 };
   for (const t of c.teams) t.trend = int(c, 3) - 1;
@@ -519,6 +519,28 @@ export function startOf(ms) {
   return STARTS.find((x) => ms < x.under);
 }
 
+// What a race is like halfway, for the `when` of a call.
+function situationOf(c, round, wet, place, rival) {
+  const [, , circuit] = venue(c, round);
+  return {
+    wet, rival, f1: c.series === "f1", kart: c.series === "kart", last: round === SERIES[c.series].rounds - 1, front: place <= 3, back: place >= 12,
+    ...Object.fromEntries(Object.entries(TRACKS).map(([kind, list]) => [kind, list.includes(circuit)])),
+  };
+}
+
+// The call for `who`, who keeps the ones they have had (`calls`, the latest
+// last): first those that are new to them, then those that are longest ago. The
+// more a call is about this very race, the likelier it is.
+function nextCall(c, who, is) {
+  const had = who.calls ?? (who.lastCall ? [who.lastCall] : []);
+  const fits = CALLS.filter((x) => Object.entries(x.when || {}).every(([key, value]) => is[key] === value));
+  const fresh = fits.filter((x) => !had.includes(x.id));
+  const list = fresh.length ? fresh : [...fits].sort((a, b) => had.indexOf(a.id) - had.indexOf(b.id)).slice(0, Math.ceil(fits.length / 3));
+  const call = pick(c, list.flatMap((x) => Array(1 + Object.values(x.when || {}).filter(Boolean).length).fill(x)));
+  who.calls = [...had.filter((id) => id !== call.id), call.id];
+  return call;
+}
+
 function firstHalf(c, plan, start) {
   const { wet, grid } = c.day;
   const { field } = c.run;
@@ -528,11 +550,7 @@ function firstHalf(c, plan, start) {
   const at = half.findIndex((k) => field[k].me);
   const near = half.findIndex((k) => field[k].rival);
   const names = { rival: c.rival?.name, mate: mateOf(c)?.name };
-  const is = { wet, f1: c.series === "f1", rival: near >= 0 && Math.abs(near - at) <= 3 };
-  const list = CALLS.filter((x) => x.id !== c.lastCall && Object.entries(x.when || {}).every(([key, value]) => is[key] === value));
-  // Wheel to wheel with the rival does not come round often.
-  const call = list.find((x) => x.id === "duel" && roll(c) < 0.6) || pick(c, list);
-  c.lastCall = call.id;
+  const call = nextCall(c, c, situationOf(c, c.run.rounds.length, wet, at + 1, near >= 0 && Math.abs(near - at) <= 3));
   c.day = { ...c.day, risk: plan.risk, v: cars.map((x) => x.v), half, call: call.id, names };
   c.phase = "call";
   c.film = filmOf(c, plan.odds == null || lucky ? plan.text : plan.bad);
@@ -829,5 +847,5 @@ export function viewOf(c) {
 // The same rules for several drivers in one world: lib/roadParty.js.
 export const inner = {
   PLANS, POINTS, PROJECTS, roll, int, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
 };
