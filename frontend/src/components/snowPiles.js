@@ -340,11 +340,13 @@ export function createPiles(look, getDpr) {
   // moving the snow after keeps it to one layout per frame. A card's place on
   // the page doesn't change while the page scrolls, so this costs nothing then.
   function track(vh) {
+    // A card or a row of buttons went away: look again now, not at the next
+    // measure, or its snow would hang in the air for up to half a second.
+    if (surfaces.some((s) => !s.el.isConnected)) measure();
     const vw = document.documentElement.clientWidth;
     const seen = [];
     for (const s of surfaces) {
-      // A card that is gone has no place any more: its snow waits where it is.
-      if (s.fixed || !s.canvas || !s.el.isConnected) continue;
+      if (s.fixed || !s.canvas) continue;
       const y0 = s.top + page.y;
       if (y0 < -60 || y0 > vh + 60) continue;
       const r = s.el.getBoundingClientRect();
