@@ -78,7 +78,7 @@ const split = (id) => {
 };
 
 let mixed = null; // { of, pools }: kept for as long as the league's pools are
-async function poolsFor(prisma, id) {
+export async function poolsFor(prisma, id) {
   const [game, pack] = split(id);
   if (game === "chess") return { chess: CHESS_POOL };
   if (game === "lights") return {};
@@ -90,7 +90,7 @@ async function poolsFor(prisma, id) {
 }
 
 // The names to pick from. Those of the league are on the page already.
-function optionsOf(id, pools) {
+export function optionsOf(id, pools) {
   const [game, pack] = split(id);
   if (pack === "nabs") return undefined;
   if (game === "driver") return { drivers: pools.driver.pool.map((d) => ({ id: d.id, name: d.name, country: d.country, team: d.team })) };
@@ -102,7 +102,7 @@ function optionsOf(id, pools) {
 }
 
 // What today's games are about. The two circuits are kept out of both games.
-async function todaysKeys(prisma, game) {
+export async function todaysKeys(prisma, game) {
   const rows = await prisma.$queryRawUnsafe(`SELECT "game","answer" FROM "GamePuzzle" WHERE "day" = ?`, dayOf());
   const of = game === "track" || game === "draw" ? ["track", "draw"] : [game];
   return rows.filter((r) => of.includes(r.game)).flatMap((r) => (r.game === "billion" ? JSON.parse(r.answer) : [r.answer]));

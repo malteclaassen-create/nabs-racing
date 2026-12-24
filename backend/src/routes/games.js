@@ -11,6 +11,7 @@ import {
 
 import { getRoad, beginRoad, chooseRoad } from "../services/roadService.js";
 import { listParties, openParty, getParty, joinParty, startParty, pickInParty, quitParty } from "../services/roadPartyService.js";
+import { getDuelLobby, getDuel, offerDuel, acceptDuel, declineDuel, nextInDuel, answerInDuel, duelsFor } from "../services/duelService.js";
 import { isEndless, getEndless, nextEndless, playEndless } from "../services/endlessService.js";
 
 const router = Router();
@@ -19,8 +20,8 @@ const router = Router();
 router.get("/today", optionalUser, async (req, res, next) => {
   try {
     const who = req.user?.discordId || null;
-    const [today, chessWaiting] = await Promise.all([getToday(prisma, who), chessWaitingFor(prisma, who)]);
-    res.json({ ...today, chessWaiting });
+    const [today, chessWaiting, duels] = await Promise.all([getToday(prisma, who), chessWaitingFor(prisma, who), duelsFor(prisma, who)]);
+    res.json({ ...today, chessWaiting, duels });
   } catch (e) {
     next(e);
   }
@@ -111,6 +112,20 @@ router.get("/endless/:game", optionalUser, look((id, req) => getEndless(prisma, 
 router.post("/endless/:game/next", requireUser, play((id, req) => nextEndless(prisma, id, endlessOf(req))));
 // POST .../play { n, id | move | points | ms | giveUp } -> the round after it
 router.post("/endless/:game/play", requireUser, play((id, req) => playEndless(prisma, id, endlessOf(req), req.body || {})));
+
+// --- the quiz duel of One in a Nabsillion
+
+// GET /api/games/duel -> offers, duels and the table of wins
+router.get("/duel", optionalUser, look((id) => getDuelLobby(prisma, id)));
+// GET /api/games/duel/:id -> one duel; the other side's play only once both are done
+router.get("/duel/:id", optionalUser, look((id, req) => getDuel(prisma, id, req.params.id)));
+// POST /api/games/duel { to: driver id or null for anyone, pack }
+router.post("/duel", requireUser, play((id, req) => offerDuel(prisma, id, req.body || {})));
+router.post("/duel/:id/accept", requireUser, play((id, req) => acceptDuel(prisma, id, req.params.id)));
+router.post("/duel/:id/decline", requireUser, play((id, req) => declineDuel(prisma, id, req.params.id)));
+router.post("/duel/:id/next", requireUser, play((id, req) => nextInDuel(prisma, id, req.params.id)));
+// { n: which question, id: the answer, null = none }
+router.post("/duel/:id/answer", requireUser, play((id, req) => answerInDuel(prisma, id, req.params.id, req.body?.n, req.body?.id ?? null)));
 
 // --- Road to F1: a career, one choice at a time
 
