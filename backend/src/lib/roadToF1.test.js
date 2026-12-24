@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { EVENTS } from "../data/roadEvents.js";
 import { CALLS } from "../data/roadCalls.js";
 import { F1_DRIVERS, F1_TEAMS } from "../data/roadToF1.js";
-import { begin, choose, ordinal, rankOf, scoreOf, viewOf } from "./roadToF1.js";
+import { STARTS, begin, choose, ordinal, rankOf, scoreOf, viewOf } from "./roadToF1.js";
 
 const ME = { name: "Test", number: 7, country: "de", style: "consistent" };
 // A whole career; `look` sees every step.
@@ -44,6 +44,24 @@ describe("Road to F1", () => {
     expect(() => choose(c, 3)).toThrow(RangeError);
     expect(() => choose(c, "constructor")).toThrow(RangeError);
   });
+
+  it("lets a start decide a place or two, never the race", () => {
+    const mid = (c, start) => choose(c, 1, { start }).film.cars.find((x) => x.me).mid;
+    const won = [], lost = [];
+    for (let seed = 1; seed <= 25; seed++) live(seed, (n, i) => (i * 7 + seed) % n, (c) => {
+      if (c.phase !== "raceday") return;
+      const plain = mid(c);
+      expect(mid(c, 350)).toBe(plain);
+      won.push(plain - mid(c, 180));
+      lost.push(mid(c, null) - plain);
+    });
+    const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+    expect(Math.min(...won, ...lost)).toBeGreaterThanOrEqual(0);
+    expect(mean(won)).toBeGreaterThan(0.5);
+    expect(mean(won)).toBeLessThan(3);
+    expect(mean(lost)).toBeLessThan(4);
+    expect(STARTS.at(-1).under).toBe(Infinity);
+  }, 30000);
 
   it("does not show the dice or how good anybody can get", () => {
     const text = JSON.stringify(viewOf(begin(ME, 3)));

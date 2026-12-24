@@ -208,7 +208,9 @@ function reserveOffers(c, n) {
 
 // --- choosing
 
-export function choose(old, option) {
+// `start`: the time in ms the driver took off the line of a big race, null for
+// moving too early. Left out it is a start like everybody else's.
+export function choose(old, option, { start } = {}) {
   if (!Number.isInteger(option)) throw new RangeError("no such option");
   const c = structuredClone(old);
   c.film = null;
@@ -230,7 +232,7 @@ export function choose(old, option) {
   if (c.phase === "raceday") {
     const plan = PLANS.find((p) => p.id === c.day.plans[option]);
     if (!plan) throw new RangeError("no such option");
-    return firstHalf(c, plan);
+    return firstHalf(c, plan, startOf(start));
   }
   if (c.phase === "call") {
     const o = CALLS.find((x) => x.id === c.day.call).options[option];
@@ -502,11 +504,26 @@ function score(c, wet, start, order, big) {
 
 // A big race, first half: the plan does what it does, and then there is a call
 // to make. What is still open stays open; nobody has retired yet.
-function firstHalf(c, plan) {
+// What a start is worth, in pace. Kept small: a career is made by its decisions,
+// and the time comes from the browser, so nothing quicker than people are counts.
+export const STARTS = [
+  { under: 100, id: "early", pace: -1.6 },
+  { under: 230, id: "great", pace: 1.2 },
+  { under: 300, id: "good", pace: 0.6 },
+  { under: 420, id: "fine", pace: 0 },
+  { under: Infinity, id: "slow", pace: -0.9 },
+];
+export function startOf(ms) {
+  if (ms === undefined) return STARTS[3];
+  if (ms === null || !Number.isFinite(ms)) return STARTS[0];
+  return STARTS.find((x) => ms < x.under);
+}
+
+function firstHalf(c, plan, start) {
   const { wet, grid } = c.day;
   const { field } = c.run;
   const lucky = plan.odds == null || roll(c) < plan.odds;
-  const cars = grid.map((k, i) => ({ k, v: raceValue(c, field[k], i, wet, wet ? 3.8 : 2.5, lucky ? plan.pace : plan.lose), i }));
+  const cars = grid.map((k, i) => ({ k, v: raceValue(c, field[k], i, wet, wet ? 3.8 : 2.5, (lucky ? plan.pace : plan.lose) + start.pace), i }));
   const half = [...cars].sort(by((x) => x.v - x.i * 0.3)).map((x) => x.k);
   const at = half.findIndex((k) => field[k].me);
   const near = half.findIndex((k) => field[k].rival);
