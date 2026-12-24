@@ -6,6 +6,27 @@ import { api } from "../api/client.js";
 
 const ON_KEY = "nabs_push_on"; // this browser was switched on by its owner
 
+const TOPICS_KEY = "nabs_push_topics"; // its switches, for when it has to sign up anew
+
+// The server knows a device by its address. A new address would start with the
+// standard switches, so the ones that were set go along with it.
+const save = async (sub, topics) => {
+  const answer = await api.pushSave(sub.toJSON(), topics);
+  try {
+    localStorage.setItem(TOPICS_KEY, JSON.stringify(answer.topics));
+  } catch {
+    /* no storage: a new address starts with the standard switches */
+  }
+  return answer.topics;
+};
+const lastTopics = () => {
+  try {
+    return JSON.parse(localStorage.getItem(TOPICS_KEY)) || undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const remembered = () => {
   try {
     return localStorage.getItem(ON_KEY) === "1";
@@ -82,7 +103,23 @@ export async function readPush() {
   if (pushSupport() !== "ready" || Notification.permission !== "granted") return null;
   const sub = await currentSubscription();
   if (!sub) return null;
-  return (await api.pushSave(sub.toJSON())).topics;
+  return save(sub);
+}
+
+const BLOCKED =
+  "Notifications are blocked for this site. Allow them in your browser or phone settings, then try again.";
+
+// This device's sign-up. Browsers drop one without telling the page, Chrome for
+// one when the Android app takes the notifications over. It was switched on, so as
+// long as they are allowed it simply signs up again.
+async function subscriptionNow(topics) {
+  const sub = await currentSubscription();
+  if (sub) return sub;
+  if (Notification.permission !== "granted") throw new Error(BLOCKED);
+  const fresh = await subscribe();
+  await save(fresh, topics);
+  remember(true);
+  return fresh;
 }
 
 // Must be called straight from a tap: browsers only ask for permission then.
@@ -91,25 +128,22 @@ export async function switchPushOn() {
   if (answer !== "granted") {
     throw new Error(
       answer === "denied"
-        ? "Notifications are blocked for this site. Allow them in your browser or phone settings, then try again."
+        ? BLOCKED
         : "Your browser did not get permission to show notifications."
     );
   }
   const sub = await subscribe();
-  const { topics } = await api.pushSave(sub.toJSON());
+  const topics = await save(sub);
   remember(true);
   return topics;
 }
 
 export async function savePushTopics(topics) {
-  const sub = await currentSubscription();
-  if (!sub) throw new Error("Notifications are off on this device.");
-  return (await api.pushSave(sub.toJSON(), topics)).topics;
+  return save(await subscriptionNow(topics), topics);
 }
 
-export async function testPush() {
-  const sub = await currentSubscription();
-  if (!sub) throw new Error("Notifications are off on this device.");
+export async function testPush(topics) {
+  const sub = await subscriptionNow(topics);
   await api.pushTest(sub.endpoint);
 }
 
@@ -140,7 +174,8 @@ export async function syncPush() {
   if (synced || !remembered() || pushSupport() !== "ready" || Notification.permission !== "granted") return;
   synced = true;
   try {
-    await api.pushSave((await subscribe()).toJSON());
+    const had = await currentSubscription();
+    await save(await subscribe(), had ? undefined : lastTopics());
   } catch {
     /* the next visit tries again */
   }

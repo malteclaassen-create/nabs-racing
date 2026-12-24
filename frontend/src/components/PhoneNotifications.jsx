@@ -111,7 +111,7 @@ export default function PhoneNotifications() {
             ))}
           </ul>
           <div className="grid gap-2 sm:grid-cols-2">
-            <button type="button" disabled={busy} onClick={() => run(testPush, "Sent. It should arrive in a few seconds.")} className={BUTTON}>
+            <button type="button" disabled={busy} onClick={() => run(() => testPush(topics), "Sent. It should arrive in a few seconds.")} className={BUTTON}>
               Send a test
             </button>
             <button
