@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 import { CALENDAR, JUNIOR_CALENDAR, F1_DRIVERS, F1_TEAMS, FIRST_YEAR, NEW_NAMES, PAST_TITLES, SERIES } from "../data/roadToF1.js";
 import { EVENTS } from "../data/roadEvents.js";
-import { CALLS } from "../data/roadCalls.js";
+import { CALLS, TRACKS } from "../data/roadCalls.js";
 
 export const STYLES = ["aggressive", "technical", "consistent"];
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -94,7 +94,7 @@ export function begin({ name, number, country, style, rival }, seed) {
     regs: 0,
     phase: "offers",
   };
-  c.me.best = 81 + Math.round(roll(c) * 11);
+  c.me.best = 83 + Math.round(roll(c) * 10);
   const known = new Set([...c.drivers, ...c.past].map((d) => d.name));
   c.rival = { ...(rival && !known.has(rival.name) ? { name: rival.name, country: rival.country } : newcomer(c, known)), edge: 2 + roll(c) * 3, me: 0, them: 0 };
   for (const t of c.teams) t.trend = int(c, 3) - 1;
@@ -208,7 +208,9 @@ function reserveOffers(c, n) {
 
 // --- choosing
 
-export function choose(old, option) {
+// `start`: the time in ms the driver took off the line of a big race, null for
+// moving too early. Left out it is a start like everybody else's.
+export function choose(old, option, { start } = {}) {
   if (!Number.isInteger(option)) throw new RangeError("no such option");
   const c = structuredClone(old);
   c.film = null;
@@ -230,7 +232,7 @@ export function choose(old, option) {
   if (c.phase === "raceday") {
     const plan = PLANS.find((p) => p.id === c.day.plans[option]);
     if (!plan) throw new RangeError("no such option");
-    return firstHalf(c, plan);
+    return firstHalf(c, plan, start);
   }
   if (c.phase === "call") {
     const o = CALLS.find((x) => x.id === c.day.call).options[option];
@@ -502,24 +504,76 @@ function score(c, wet, start, order, big) {
 
 // A big race, first half: the plan does what it does, and then there is a call
 // to make. What is still open stays open; nobody has retired yet.
-function firstHalf(c, plan) {
+// What a start is worth, in pace. Kept small: a career is made by its decisions,
+// and the time comes from the browser, so nothing quicker than people are counts.
+export const STARTS = [
+  { under: 100, id: "early", pace: -1.6 },
+  { under: 230, id: "great", pace: 1.2 },
+  { under: 300, id: "good", pace: 0.6 },
+  { under: 420, id: "fine", pace: 0 },
+  { under: Infinity, id: "slow", pace: -0.9 },
+];
+export function startOf(ms) {
+  if (ms === undefined) return STARTS[3];
+  if (ms === null || !Number.isFinite(ms)) return STARTS[0];
+  return STARTS.find((x) => ms < x.under);
+}
+
+// What a race is like halfway, for the `when` of a call.
+function situationOf(c, round, wet, place, rival) {
+  const [, , circuit] = venue(c, round);
+  return {
+    wet, rival, f1: c.series === "f1", kart: c.series === "kart", last: round === SERIES[c.series].rounds - 1, front: place <= 3, back: place >= 12,
+    ...Object.fromEntries(Object.entries(TRACKS).map(([kind, list]) => [kind, list.includes(circuit)])),
+  };
+}
+
+// The call for `who`, who keeps the ones they have had (`calls`, the latest
+// last): first those that are new to them, then those that are longest ago. The
+// more a call is about this very race, the likelier it is.
+function nextCall(c, who, is) {
+  const had = who.calls ?? (who.lastCall ? [who.lastCall] : []);
+  const fits = CALLS.filter((x) => Object.entries(x.when || {}).every(([key, value]) => is[key] === value));
+  const fresh = fits.filter((x) => !had.includes(x.id));
+  const list = fresh.length ? fresh : [...fits].sort((a, b) => had.indexOf(a.id) - had.indexOf(b.id)).slice(0, Math.ceil(fits.length / 3));
+  const call = pick(c, list.flatMap((x) => Array(1 + Object.values(x.when || {}).filter(Boolean).length).fill(x)));
+  who.calls = [...had.filter((id) => id !== call.id), call.id];
+  return call;
+}
+
+// What the page is told about a start; nothing if nobody made one.
+export const startView = (ms) => (ms === undefined ? undefined : { id: startOf(ms).id, ms });
+// A start as it comes from outside. Karts have no lights to press for.
+export const isStart = (ms) => ms == null || (Number.isInteger(ms) && ms >= 0 && ms <= 5000);
+
+function firstHalf(c, plan, ms) {
+  const start = startOf(c.series === "kart" ? undefined : ms);
   const { wet, grid } = c.day;
   const { field } = c.run;
   const lucky = plan.odds == null || roll(c) < plan.odds;
-  const cars = grid.map((k, i) => ({ k, v: raceValue(c, field[k], i, wet, wet ? 3.8 : 2.5, lucky ? plan.pace : plan.lose), i }));
+  const cars = grid.map((k, i) => ({ k, v: raceValue(c, field[k], i, wet, wet ? 3.8 : 2.5, (lucky ? plan.pace : plan.lose) + start.pace), i }));
   const half = [...cars].sort(by((x) => x.v - x.i * 0.3)).map((x) => x.k);
   const at = half.findIndex((k) => field[k].me);
   const near = half.findIndex((k) => field[k].rival);
   const names = { rival: c.rival?.name, mate: mateOf(c)?.name };
-  const is = { wet, f1: c.series === "f1", rival: near >= 0 && Math.abs(near - at) <= 3 };
-  const list = CALLS.filter((x) => x.id !== c.lastCall && Object.entries(x.when || {}).every(([key, value]) => is[key] === value));
-  // Wheel to wheel with the rival does not come round often.
-  const call = list.find((x) => x.id === "duel" && roll(c) < 0.6) || pick(c, list);
-  c.lastCall = call.id;
+  const call = nextCall(c, c, situationOf(c, c.run.rounds.length, wet, at + 1, near >= 0 && Math.abs(near - at) <= 3));
   c.day = { ...c.day, risk: plan.risk, v: cars.map((x) => x.v), half, call: call.id, names };
   c.phase = "call";
   c.film = filmOf(c, plan.odds == null || lucky ? plan.text : plan.bad);
+  if (c.series !== "kart" && ms !== undefined) c.film.cars[grid.findIndex((k) => field[k].me)].start = startView(ms);
   return c;
+}
+
+// The fight a call came down to, for the picture: who goes for it (`by`), on
+// whom (`on`), as places in the film, and whether they get past. Nothing if the
+// other car is not near.
+export function duelOf({ grid, half }, field, i, call, lucky, names) {
+  if (!call.duel) return null;
+  const [kind, whom] = call.duel;
+  const place = (k) => half.indexOf(grid[k]);
+  const other = grid.findIndex((k, x) => (whom === "ahead" ? place(x) === place(i) - 1 : !!names[whom] && field[k].name === names[whom]));
+  if (other < 0 || other === i || Math.abs(place(other) - place(i)) > 3) return null;
+  return kind === "cover" ? { by: other, on: i, past: false, cover: true } : { by: i, on: other, past: lucky };
 }
 
 function secondHalf(c, call) {
@@ -531,6 +585,8 @@ function secondHalf(c, call) {
     v: v[i] + bell(c, (wet ? 1.8 : 1.3) * field[k].spread) + (field[k].me ? (lucky ? call.pace : call.lose) : 0),
   }));
   const film = filmOf(c, null);
+  const duel = duelOf(c.day, field, grid.findIndex((k) => field[k].me), call, lucky, names);
+  if (duel) film.duel = duel;
   score(c, wet, grid, order, true);
   const out = order.find((o) => o.d.me).out;
   c.me.trust = clamp(c.me.trust + (call.trust || 0), -6, 6);
@@ -774,6 +830,11 @@ function dayView(c) {
     round: rounds.length + 1, total, last, name, country, circuit, wet: c.day.wet, grid: c.day.grid.findIndex((k) => field[k].me) + 1,
     rival: c.day.grid.findIndex((k) => field[k].rival) + 1 || null,
     position: at + 1, points: me.points, stake, seriesName: SERIES[c.series].name, team: me.team,
+    // Who stands where, for the picture of the grid.
+    cars: c.day.grid.map((k) => {
+      const { name: who, team, color, me: own, rival, p } = field[k];
+      return { name: who, team, color, me: !!own, rival: !!rival, ...(p != null && !own ? { player: true } : {}) };
+    }),
     options: c.day.plans.map((id) => PLANS.find((p) => p.id === id)).map(({ label, note, gamble }) => ({ label, note, gamble: !!gamble })),
     rounds,
   };
@@ -812,5 +873,5 @@ export function viewOf(c) {
 // The same rules for several drivers in one world: lib/roadParty.js.
 export const inner = {
   PLANS, POINTS, PROJECTS, roll, int, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
 };

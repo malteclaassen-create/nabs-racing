@@ -18,7 +18,7 @@ import { begin, inner, rankOf, scoreOf, totalsOf, viewOf } from "./roadToF1.js";
 
 const {
   PLANS, PROJECTS, roll, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
 } = inner;
 
 export const LADDER = ["kart", "f4", "f3", "f2", "f1", "f1", "f1", "f1", "f1", "f1"];
@@ -84,12 +84,14 @@ export const openFor = (w) => w.players.flatMap((p, i) => (!isAway(p) && p.picke
 export const isDeserted = (w) => w.players.every(isAway);
 
 // All of these change `w`; the service holds the only copy.
-export function pickFor(w, i, step, option) {
+// `start` as in `choose` of lib/roadToF1.js, for the plan of a big race.
+export function pickFor(w, i, step, option, start) {
   const p = w.players[i];
   p.missed = 0; // back, even if it was too late
   if (step !== w.step || p.picked != null) return false;
   if (!Number.isInteger(option) || option < 0 || option >= optionsOf(w, i)) throw new RangeError("no such option");
   p.picked = option;
+  p.start = w.phase === "raceday" && w.series !== "kart" ? start : undefined;
   return true;
 }
 export function leaveParty(w, i) {
@@ -304,12 +306,12 @@ function firstHalf(w) {
   const { field } = w.run;
   const did = w.players.map((p) => {
     const plan = PLANS.find((x) => x.id === plans[p.picked]);
-    return { plan, lucky: plan.odds == null || roll(w) < plan.odds };
+    return { plan, lucky: plan.odds == null || roll(w) < plan.odds, start: startOf(p.start) };
   });
   const cars = grid.map((k, i) => {
     const d = field[k];
     const x = did[d.p];
-    return { k, i, v: valueOf(w, d, i, wet, wet ? 3.8 : 2.5, x ? (x.lucky ? x.plan.pace : x.plan.lose) : 0) };
+    return { k, i, v: valueOf(w, d, i, wet, wet ? 3.8 : 2.5, x ? (x.lucky ? x.plan.pace : x.plan.lose) + x.start.pace : 0) };
   });
   const half = [...cars].sort(by((x) => x.v - x.i * 0.3)).map((x) => x.k);
   const placeOf = (i) => half.findIndex((k) => field[k].p === i);
@@ -317,16 +319,32 @@ function firstHalf(w) {
     // The nearest of the others, if they are close enough to fight.
     const near = w.players.map((_, k) => k).filter((k) => k !== i && Math.abs(placeOf(k) - placeOf(i)) <= 3).sort((a, b) => Math.abs(placeOf(a) - placeOf(i)) - Math.abs(placeOf(b) - placeOf(i)))[0];
     const mate = w.series === "f1" ? (p.partner ?? seatsOf(w, p.team)[0]) : null;
-    const is = { wet, f1: w.series === "f1", rival: near != null };
-    const list = CALLS.filter((x) => x.id !== p.lastCall && Object.entries(x.when || {}).every(([key, value]) => is[key] === value));
-    const call = list.find((x) => x.id === "duel" && roll(w) < 0.6) || pick(w, list);
-    p.lastCall = call.id;
+    const call = nextCall(w, p, situationOf(w, w.run.rounds.length, wet, placeOf(i) + 1, near != null));
     return { id: call.id, names: { rival: near != null ? w.players[near].me.name : null, mate: mate?.name } };
   });
   w.day = { ...w.day, half, calls, v: cars.map((x) => x.v), risk: did.map((x) => x.plan.risk) };
   w.phase = "call";
   w.film = filmOf(w);
+  for (const car of w.film.cars) if (car.p != null) car.start = startView(w.players[car.p].start);
+  w.players.forEach((p) => delete p.start);
   w.players.forEach((p, i) => (p.tale = did[i].lucky ? did[i].plan.text : did[i].plan.bad));
+}
+
+// What each player sees of the fights: their own, or else the one somebody else
+// starts with them. If two go for each other it is one fight for both, the one
+// that fits how they finished.
+function duelsOf(w, did, film) {
+  const at = w.players.map((_, i) => film.cars.findIndex((c) => c.p === i));
+  const own = w.players.map((_, i) => duelOf(w.day, w.run.field, at[i], did[i].call, did[i].lucky, w.day.calls[i].names));
+  const fits = ({ by, on, past }) => past === film.cars[by].end < film.cars[on].end;
+  return own.map((mine, i) => {
+    const theirs = own.filter((d, k) => d && k !== i && (d.by === at[i] || d.on === at[i]));
+    const back = mine && own.findIndex((d, k) => d && k !== i && [mine.by, mine.on].includes(at[k]) && [d.by, d.on].includes(at[i]));
+    if (!mine) return theirs[0] ?? null;
+    if (back == null || back < 0) return mine;
+    const pair = back < i ? [own[back], mine] : [mine, own[back]];
+    return pair.find(fits) ?? pair[0];
+  });
 }
 
 function secondHalf(w) {
@@ -350,6 +368,7 @@ function secondHalf(w) {
     const at = order.findIndex((o) => o.d === field[grid[i]]);
     Object.assign(car, { end: at + 1, out: order[at].out });
   });
+  film.duels = duelsOf(w, did, film);
   w.film = film;
   w.players.forEach((p, i) => {
     const { call, lucky } = did[i];
@@ -408,7 +427,7 @@ export function partyView(w, i) {
     past: [...w.past, ...w.players.filter((x) => x !== p).map((x) => ({ name: x.me.name, country: x.me.country, titles: totalsOf(x).titles }))],
     run: w.run && { field: w.run.field.map(mine), rounds: roundsOf(w.run.rounds, i) },
     day: w.day && { ...w.day, call: w.day.calls?.[i].id, names: w.day.calls?.[i].names },
-    film: w.film && { ...w.film, text: p.tale, cars: w.film.cars.map((car) => ({ ...car, p: undefined, me: car.p === i, player: car.p != null && car.p !== i })) },
+    film: w.film && { ...w.film, duels: undefined, duel: w.film.duels?.[i] ?? undefined, text: p.tale, cars: w.film.cars.map((car) => ({ ...car, p: undefined, me: car.p === i, player: car.p != null && car.p !== i })) },
   };
   const waiting = new Set(openFor(w));
   return {

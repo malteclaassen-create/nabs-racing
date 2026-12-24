@@ -7,7 +7,7 @@
 // it was shown on, so two taps at once count once.
 // ---------------------------------------------------------------------------
 import { randomInt } from "node:crypto";
-import { STYLES, begin, choose, viewOf } from "../lib/roadToF1.js";
+import { STYLES, begin, choose, isStart, viewOf } from "../lib/roadToF1.js";
 import { getBannedSet } from "../lib/members.js";
 import { OUTLINES } from "../lib/outlines.js";
 import { membersByDiscord, nabsDrivers } from "./gamesService.js";
@@ -94,12 +94,13 @@ export function checkDriver({ name, number, country, style }) {
   return { name: surname, number, country, style };
 }
 
-export async function chooseRoad(prisma, discordId, { n, option }) {
+export async function chooseRoad(prisma, discordId, { n, option, start }) {
   const row = await read(prisma, discordId);
   if (!row.career || n !== row.n) throw fail(409, "Your career has moved on. Reload the page.");
+  if (!isStart(start)) throw fail(400, "That start does not count.");
   let next;
   try {
-    next = choose(row.career, option);
+    next = choose(row.career, option, { start });
   } catch (e) {
     if (e instanceof RangeError) throw fail(400, "That is not on the table.");
     throw e;

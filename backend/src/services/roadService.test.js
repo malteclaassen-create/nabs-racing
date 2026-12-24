@@ -45,4 +45,21 @@ describe("Road to F1, kept", () => {
     expect(top).toHaveLength(1);
     expect(top[0]).toMatchObject({ name: "ann", me: true, score: best });
   }, 20000);
+
+  it("takes a start with the plan of a big race, but not just anything, and none in karts", async () => {
+    let now = await r.beginRoad(prisma, "ann", me);
+    const on = async (phase) => {
+      while (now.career.phase !== phase) now = await r.chooseRoad(prisma, "ann", { n: now.n, option: 0 });
+    };
+    await on("raceday");
+    for (const start of ["fast", -1, 1.5, 99999, {}]) await expect(r.chooseRoad(prisma, "ann", { n: now.n, option: 0, start })).rejects.toMatchObject({ status: 400 });
+    now = await r.chooseRoad(prisma, "ann", { n: now.n, option: 0, start: 210 });
+    expect(now.career.film.cars.some((c) => c.start)).toBe(false);
+    now = await r.chooseRoad(prisma, "ann", { n: now.n, option: 0 });
+    await on("raceday");
+    expect(now.career.day.outline).toBeTruthy();
+    expect(now.career.day.cars.findIndex((c) => c.me) + 1).toBe(now.career.day.grid);
+    now = await r.chooseRoad(prisma, "ann", { n: now.n, option: 0, start: null });
+    expect(now.career.film.cars.find((c) => c.me).start).toEqual({ id: "early", ms: null });
+  });
 });
