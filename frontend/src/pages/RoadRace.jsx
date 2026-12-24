@@ -283,7 +283,7 @@ export function TitleParty({ text, kind = "driver", color }) {
             style={{ left: `${(i * 37) % 100}%`, background: PAPER[i % PAPER.length], animationDelay: `${(i * 53) % 900}ms`, animationDuration: `${1800 + ((i * 71) % 1300)}ms` }}
           />
         ))}
-      <span className="road-trophy shrink-0"><Cup kind={kind} color={color} className="h-24 w-20" /></span>
+      <span className="road-trophy shrink-0"><Cup kind={kind} color={color} className="h-32 w-16" /></span>
       <span className="relative font-display text-lg font-extrabold uppercase leading-tight tracking-tight min-[430px]:text-2xl sm:text-3xl">{text}</span>
     </div>
   );

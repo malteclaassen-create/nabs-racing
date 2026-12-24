@@ -4,45 +4,78 @@ import { cabinetOf } from "./roadRace.mjs";
 
 // ---------------------------------------------------------------------------
 // What a career in Road to F1 has won (/games?play=road), the cups drawn here:
-// a tall one with handles for a driver's title, a wide bowl for the team's.
+// after the real ones of Formula 1, the tall gold one with the band around it for
+// the driver and the silver one with gold studs for the team.
 // ---------------------------------------------------------------------------
 
-const GOLD = ["#fff0b0", "#e9b52c", "#9a6a10"];
-const SILVER = ["#ffffff", "#b9c3d3", "#667288"];
+const GOLD = ["#fff3bd", "#eab82f", "#8f6110"];
+const SILVER = ["#ffffff", "#c3ccda", "#6b778d"];
 const BRONZE = ["#ffd9b5", "#c98247", "#7d4517"];
 const METAL = { driver: GOLD, team: SILVER, junior: BRONZE };
+const LINE = "#141c2c";
 
-export function Cup({ kind, color, className = "h-20 w-16" }) {
+// Half the width of the driver's trophy at a height, for the band around it.
+const waist = (y) => (y < 34 ? 8.4 + ((34 - y) / 14) ** 2 * 3.4 : 8.4 - ((y - 34) / 42) * 3.2);
+const BAND = Array.from({ length: 9 }, (_, k) => {
+  const y = 22 + k * 6;
+  return `M${24 - waist(y + 3)},${y + 3} Q24,${y + 4.6} ${24 + waist(y - 1.5)},${y - 1.5}`;
+}).join(" ");
+const ROPE = Array.from({ length: 13 }, (_, k) => {
+  const a = (k / 12) * Math.PI;
+  return [24 - Math.cos(a) * 19, 21 + Math.sin(a) * 3.2];
+});
+const STUDS = Array.from({ length: 7 }, (_, k) => 38 + k * 5.2);
+
+export function Cup({ kind, color, className = "h-20 w-12" }) {
   const [light, mid, dark] = METAL[kind];
   const id = `cup-${kind}`;
+  const fill = `url(#${id})`;
   return (
-    <svg viewBox="0 0 64 80" className={className} aria-hidden="true">
+    <svg viewBox="0 0 48 96" preserveAspectRatio="xMidYMax meet" className={className} aria-hidden="true" strokeLinejoin="round">
       <defs>
         <linearGradient id={id} x1="0" x2="1" y1="0" y2="0">
           <stop offset="0" stopColor={dark} />
-          <stop offset=".28" stopColor={light} />
-          <stop offset=".6" stopColor={mid} />
+          <stop offset=".3" stopColor={light} />
+          <stop offset=".62" stopColor={mid} />
           <stop offset="1" stopColor={dark} />
         </linearGradient>
       </defs>
-      {kind === "team" ? (
+      {kind === "driver" && (
         <>
-          <path d="M4,14 H60 Q58,38 38,43 L36,58 H28 L26,43 Q6,38 4,14 Z" fill={`url(#${id})`} />
-          <ellipse cx="32" cy="14" rx="28" ry="5" fill={dark} />
-          <ellipse cx="32" cy="13.4" rx="25" ry="3.4" fill="#0b1220" opacity=".55" />
-          <path d="M9,27 Q32,36 55,27 L53.4,31.4 Q32,40 10.6,31.4 Z" fill={color || mid} />
-        </>
-      ) : (
-        <>
-          <path d="M16,14 Q2,12 4,24 Q6,35 20,37 M48,14 Q62,12 60,24 Q58,35 44,37" fill="none" stroke={mid} strokeWidth="3.4" strokeLinecap="round" />
-          <path d="M14,8 H50 Q50,38 37,45 L35.5,58 H28.5 L27,45 Q14,38 14,8 Z" fill={`url(#${id})`} />
-          <ellipse cx="32" cy="8" rx="18" ry="3.6" fill={dark} />
-          <ellipse cx="32" cy="7.6" rx="15.6" ry="2.3" fill="#0b1220" opacity=".55" />
+          <path d="M5,7 C11,12 14.6,21 15.6,34 L18.8,77 H29.2 L32.4,34 C33.4,21 37,12 43,7 Z" fill={fill} stroke={LINE} />
+          <path d={BAND} fill="none" stroke={dark} strokeWidth="2.6" strokeLinecap="round" />
+          <path d={BAND} fill="none" stroke={light} strokeWidth="1.1" strokeLinecap="round" transform="translate(0 -.5)" />
+          <ellipse cx="24" cy="7" rx="19" ry="3.6" fill={mid} stroke={LINE} />
+          <ellipse cx="24" cy="6.7" rx="15.8" ry="2.2" fill="#5d3f0a" />
+          <ellipse cx="24" cy="16" rx="3" ry="3.4" fill={color || "#2f62c8"} stroke={dark} />
+          <path d="M16.6,76 H31.4 L33,82 H15 Z" fill={dark} stroke={LINE} />
+          <path d="M8,88 Q9,81.5 24,81.5 Q39,81.5 40,88 V92 Q24,96.5 8,92 Z" fill={fill} stroke={LINE} />
         </>
       )}
-      <path d="M22,58 H42 L45,64 H19 Z" fill={`url(#${id})`} />
-      <rect x="15" y="64" width="34" height="13" rx="2" fill="#141c2c" stroke="#46546f" strokeWidth=".8" />
-      <rect x="21" y="67.5" width="22" height="6" rx="1" fill={color || mid} />
+      {kind === "team" && (
+        <>
+          <path d="M5,21 C11.5,27 14.8,36 15.4,48 L16.6,77 H31.4 L32.6,48 C33.2,36 36.5,27 43,21 Z" fill={fill} stroke={LINE} />
+          <path d="M20.6,76 V41 Q20.6,36 24,33 Q27.4,36 27.4,41 V76" fill="#ffffff" fillOpacity=".3" stroke={dark} strokeWidth=".9" />
+          <path d="M24,38 V76" stroke={dark} strokeWidth=".9" />
+          {STUDS.map((y) => [17.9, 30.1].map((x) => <circle key={`${x} ${y}`} cx={x} cy={y} r="1.5" fill={GOLD[1]} stroke={GOLD[2]} strokeWidth=".6" />))}
+          <ellipse cx="24" cy="21" rx="19" ry="3.4" fill="#4b566b" stroke={LINE} />
+          {ROPE.map(([x, y], k) => <circle key={k} cx={x} cy={y} r="1.9" fill={GOLD[1]} stroke={GOLD[2]} strokeWidth=".7" />)}
+          <path d="M14.6,76 H33.4 L35.4,82.5 H12.6 Z" fill={GOLD[1]} stroke={LINE} />
+          <path d="M17,76.5 L16,82 M20.5,76.5 L20,82 M24,76.5 V82 M27.5,76.5 L28,82 M31,76.5 L32,82" stroke={GOLD[2]} strokeWidth=".9" />
+          <path d="M8,88 Q9,82 24,82 Q39,82 40,88 V92 Q24,96.5 8,92 Z" fill={fill} stroke={LINE} />
+          <path d="M14,89.2 Q24,91.6 34,89.2" fill="none" stroke={color || dark} strokeWidth="2.4" strokeLinecap="round" />
+        </>
+      )}
+      {kind === "junior" && (
+        <>
+          <path d="M12,40 Q1,38 3,48 Q5,57 15,58 M36,40 Q47,38 45,48 Q43,57 33,58" fill="none" stroke={mid} strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M10,35 H38 Q38,59 28.5,64 L27,76 H21 L19.5,64 Q10,59 10,35 Z" fill={fill} stroke={LINE} />
+          <ellipse cx="24" cy="35" rx="14" ry="2.8" fill={dark} stroke={LINE} />
+          <path d="M16,76 H32 L34,81 H14 Z" fill={fill} stroke={LINE} />
+          <rect x="11" y="81" width="26" height="12" rx="1.6" fill="#222c42" stroke={LINE} />
+          <rect x="16" y="84.2" width="16" height="5.4" rx="1" fill={color || mid} />
+        </>
+      )}
     </svg>
   );
 }
@@ -70,7 +103,7 @@ export function TrophyCabinet({ history }) {
               <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-3 rounded-xl bg-[#0b1220] px-3 pb-2 pt-3">
                 {shelves[kind].map((h) => (
                   <li key={h.year} className="w-14 text-center" title={`${h.seriesName} ${h.year}, ${h.team}`}>
-                    <Cup kind={kind} color={h.color} className="mx-auto h-16 w-12" />
+                    <Cup kind={kind} color={h.color} className="mx-auto h-24 w-12" />
                     <span className="mt-1 block font-mono text-[11px] font-bold tabular-nums text-white">{h.year}</span>
                     <span className="block truncate text-[10px] text-white/70">{kind === "junior" ? h.seriesName.replace("Formula ", "F") : h.team}</span>
                   </li>
