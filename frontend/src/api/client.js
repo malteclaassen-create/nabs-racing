@@ -429,7 +429,7 @@ function request(path, opts = {}) {
       if (data && typeof data === "object" && TOO_BIG.has(data)) return data;
       GET_CACHE.set(key, data);
       if (GET_CACHE.size > GET_CACHE_MAX) GET_CACHE.delete(GET_CACHE.keys().next().value);
-    } else {
+    } else if (method !== "GET") {
       GET_CACHE.clear();
     }
     return data;

@@ -25,7 +25,7 @@ import { countryNameOf } from "../lib/raceCountries.js";
 import { getBannedSet } from "../lib/members.js";
 import {
   CHESS_POOL, answersOf, getGamePools, gameView, drawView, chessView, lightsView, billionView, membersByDiscord,
-  markDrawing, settleStart, settleAnswer, closed, isOpen, inTime,
+  markDrawing, settleStart, settleAnswer, closed, isOpen, inTime, todaysQuestions,
 } from "./gamesService.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -103,9 +103,11 @@ export function optionsOf(id, pools) {
 
 // What today's games are about. The two circuits are kept out of both games.
 export async function todaysKeys(prisma, game) {
+  // The questions of the day are drawn when somebody first asks for them.
+  if (game === "billion") return todaysQuestions(prisma, (await getGamePools(prisma)).billion, dayOf());
   const rows = await prisma.$queryRawUnsafe(`SELECT "game","answer" FROM "GamePuzzle" WHERE "day" = ?`, dayOf());
   const of = game === "track" || game === "draw" ? ["track", "draw"] : [game];
-  return rows.filter((r) => of.includes(r.game)).flatMap((r) => (r.game === "billion" ? JSON.parse(r.answer) : [r.answer]));
+  return rows.filter((r) => of.includes(r.game)).map((r) => r.answer);
 }
 
 // One that was not on for a while: two thirds of the pool come before a repeat.

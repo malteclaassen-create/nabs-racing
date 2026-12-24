@@ -628,7 +628,7 @@ export async function playChessPuzzle(prisma, discordId, day, move) {
 // The day's seven questions are drawn once, like an answer, and kept as a list
 // of keys. One whose question no longer exists is replaced.
 const BILLION_REPEAT_DAYS = 14;
-async function todaysQuestions(prisma, { bank }, day) {
+export async function todaysQuestions(prisma, { bank }, day) {
   const read = async () => {
     const rows = await prisma.$queryRawUnsafe(`SELECT "answer" FROM "GamePuzzle" WHERE "day" = ? AND "game" = 'billion'`, day);
     return rows[0]?.answer ?? null;
