@@ -130,6 +130,7 @@ import { hotlapsShownFor, setHotlapsShown } from "../lib/attendanceHotlaps.js";
 import { applyTransfer, removeTransfer, readTransfers, syncRosterToTransfers, recordRosterMove } from "../services/driverTransfers.js";
 import { planMerge, mergeDrivers } from "../services/driverMerge.js";
 import { linkAccounts, unlinkAccount } from "../lib/accountLinks.js";
+import { unclaimedDrivers } from "../lib/unclaimedDrivers.js";
 import {
   dbLinkDrivers, dbUnlinkDriver, dbListPersons, getLinkedDriverIds, getPersonGroups,
   dbMergeDuplicateAnswers,
@@ -3873,12 +3874,13 @@ router.post("/drivers/bulk-delete", async (req, res, next) => {
 // GET /api/admin/members -> { members: [...], unclaimed: [...] }
 //   members   = all login accounts, each with the driver row it's linked to
 //               (the ACTIVE season's row when one exists, else the newest).
-//   unclaimed = active-season drivers nobody has logged in as yet.
+//   unclaimed = active-season drivers nobody has logged in as yet, a row per
+//               season; `personKey` says which rows are one person.
 router.get("/members", async (req, res, next) => {
   try {
     const [rows, drivers, activeSeasons, primarySeason, adminIds, stewardIds, raceControlIds] = await Promise.all([
       dbListMembers(prisma),
-      prisma.driver.findMany({ include: { team: true, season: true } }),
+      prisma.driver.findMany({ include: { team: true, season: { include: { series: true } } } }),
       // One active season PER SERIES since the series model — a roster row on
       // any of them counts as "current" here.
       prisma.season.findMany({ where: { isActive: true }, select: { id: true } }),
@@ -3953,7 +3955,7 @@ router.get("/members", async (req, res, next) => {
           })
         : [];
       m.newcomer = {
-        rows: fresh.map((r) => ({ id: r.id, name: r.name, team: r.team?.name || null, seasonName: r.season?.name || null })),
+        rows: fresh.map((r) => ({ id: r.id, name: r.name, seasonId: r.seasonId, team: r.team?.name || null, seasonName: r.season?.name || null })),
         answers: answers.map((a) => ({
           raceId: a.raceId,
           round: a.race?.number ?? null,
@@ -3965,14 +3967,13 @@ router.get("/members", async (req, res, next) => {
       };
     }
     const knownIds = new Set(rows.map((r) => String(r.discordId)));
-    const unclaimed = drivers
-      .filter(
-        (d) =>
-          activeIds.has(d.seasonId) &&
-          (!d.discordUserId || !knownIds.has(String(d.discordUserId)))
-      )
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((d) => ({ ...shapeDriver(d), preEnteredId: d.discordUserId || null }));
+    const { byDriver } = await getPersonGroups(prisma);
+    const unclaimed = unclaimedDrivers({ drivers, activeIds, knownIds, byDriver }).map(({ driver: d, personKey }) => ({
+      ...shapeDriver(d),
+      seriesName: d.season?.series?.name || null,
+      personKey,
+      preEnteredId: d.discordUserId || null,
+    }));
     res.json({ members, unclaimed });
   } catch (e) {
     next(e);

@@ -6,6 +6,8 @@ import { ErrorBox, DriverAvatar, Field, Notice } from "./ui.jsx";
 import { FilterChip, SearchField } from "./AdminFilters.jsx";
 import TeamLogo from "./TeamLogo.jsx";
 import IdChip from "./IdChip.jsx";
+import DriverPicker from "./DriverPicker.jsx";
+import { norm, onePerPerson } from "./driverPick.mjs";
 import AdminPersons from "./AdminPersons.jsx";
 import { useAsk } from "./overlay.jsx";
 import { fmtStamp, NO_VALUE } from "../utils/format.js";
@@ -250,7 +252,9 @@ export default function AdminMembers() {
   const mainCandidates = members
     .filter((m) => !m.mainDiscordId)
     .sort((a, b) => (a.displayName || a.username).localeCompare(b.displayName || b.username));
+  // A row per running season; what gets listed is one entry per person.
   const unclaimed = data?.unclaimed || [];
+  const unclaimedPeople = onePerPerson(unclaimed);
   // Accounts with a pending "I want to race" hand-raise float to the top —
   // that's the most actionable item in the whole tab. A second account has
   // nothing waiting: it drives as its main account.
@@ -404,10 +408,9 @@ export default function AdminMembers() {
   // linkable driver whose name/handle matches the account. Unlike the old
   // login-time matcher this never links by itself — the admin still reads the
   // name and clicks Link, so nobody can claim a profile just by renaming.
-  const norm = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
-  function suggestionFor(m) {
+  function suggestionFor(m, people = unclaimedPeople) {
     const keys = [norm(m.username), norm(m.displayName)].filter(Boolean);
-    return unclaimed.find((d) => keys.includes(norm(d.name)) || keys.includes(norm(d.discordName))) || null;
+    return people.find((d) => d.rows.some((r) => keys.includes(norm(r.name)) || keys.includes(norm(r.discordName)))) || null;
   }
 
   // One newcomer on the New drivers card. What the site found comes first
@@ -429,12 +432,13 @@ export default function AdminMembers() {
     // Their own rows (a second series signs them up too) are not somebody
     // they might be.
     const ownIds = new Set((nc.rows || []).map((r) => r.id));
-    const nameHit = suggestionFor(m);
-    const suggested = linkable[0]
-      ? { id: linkable[0].driverId, name: linkable[0].name }
-      : nameHit && !ownIds.has(nameHit.id)
-        ? nameHit
-        : null;
+    const linkableIds = new Set(linkable.map((x) => x.driverId));
+    const ownSeasons = new Set((nc.rows || []).map((r) => r.seasonId));
+    const others = onePerPerson(
+      unclaimed.filter((d) => !ownIds.has(d.id)),
+      ownSeasons
+    ).filter((p) => !p.rows.some((r) => linkableIds.has(r.id)));
+    const suggested = linkable[0] ? { id: linkable[0].driverId } : suggestionFor(m, others);
     const sel = linkChoice[m.discordId] ?? suggested?.id ?? "";
     return (
       <li key={m.discordId} className="py-4">
@@ -450,33 +454,15 @@ export default function AdminMembers() {
               >
                 Keep
               </button>
-              <select
-                aria-label={`${who} is the same driver as`}
-                className="input w-full py-1.5 text-sm sm:w-64"
+              <DriverPicker
+                label={`${who} is the same driver as`}
+                placeholder="Same driver as…"
+                className="w-full sm:w-64"
+                first={linkable.map((x) => ({ id: x.driverId, name: x.name, seasonName: x.seasonName }))}
+                options={others}
                 value={sel}
-                onChange={(e) => setLinkChoice((c) => ({ ...c, [m.discordId]: e.target.value }))}
-              >
-                <option value="">Same driver as…</option>
-                {linkable.length > 0 && (
-                  <optgroup label="Might be">
-                    {linkable.map((x) => (
-                      <option key={`m-${x.driverId}`} value={x.driverId}>
-                        {x.name}
-                        {x.seasonName ? ` (${x.seasonName})` : ""}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label="On a roster now">
-                  {unclaimed
-                    .filter((d) => !ownIds.has(d.id) && !linkable.some((x) => x.driverId === d.id))
-                    .map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} ({d.team?.name || NO_VALUE}){d.preEnteredId ? " · replaces typed ID" : ""}
-                      </option>
-                    ))}
-                </optgroup>
-              </select>
+                onChange={(id) => setLinkChoice((c) => ({ ...c, [m.discordId]: id }))}
+              />
               <button
                 className="btn-secondary py-1.5 text-sm disabled:opacity-50"
                 disabled={!sel || busy === m.discordId}
@@ -740,10 +726,10 @@ export default function AdminMembers() {
 
       {/* --- unlinked accounts first: this is the actual to-do list ---------- */}
       {unlinked.length > 0 && (
-        <div className="card overflow-hidden border-amber-500/50 p-0">
+        <div className="card border-amber-500/50 p-0">
           {/* A banded header rather than a bare heading: this card is a to-do
               list, and it has to read as one from across the tab. */}
-          <div className="border-b border-amber-500/30 bg-amber-500/10 px-5 py-4">
+          <div className="rounded-t-[inherit] border-b border-amber-500/30 bg-amber-500/10 px-5 py-4">
             <h3 className="flex flex-wrap items-center gap-2 font-display text-base font-extrabold uppercase tracking-tight text-dark">
               <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-warn" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />
@@ -779,19 +765,14 @@ export default function AdminMembers() {
                   }
                   actions={
                     <>
-                      <select
-                        aria-label={`Link ${m.displayName || m.username} to driver`}
-                        className="input w-full py-1.5 text-sm sm:w-64"
+                      <DriverPicker
+                        label={`Link ${m.displayName || m.username} to driver`}
+                        placeholder="Link to driver…"
+                        className="w-full sm:w-64"
+                        options={unclaimedPeople}
                         value={sel}
-                        onChange={(e) => setLinkChoice((c) => ({ ...c, [m.discordId]: e.target.value }))}
-                      >
-                        <option value="">Link to driver…</option>
-                        {unclaimed.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name} ({d.team?.name || NO_VALUE}){d.preEnteredId ? " · replaces typed ID" : ""}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(id) => setLinkChoice((c) => ({ ...c, [m.discordId]: id }))}
+                      />
                       <button
                         className="btn-primary py-1.5 text-sm disabled:opacity-50"
                         disabled={!sel || busy === m.discordId}
@@ -933,8 +914,8 @@ export default function AdminMembers() {
           at, keep or turn away. Doing nothing keeps them either way, so the
           card is tinted blue rather than amber. */}
       {newDrivers.length > 0 && (
-        <div className={`card overflow-hidden p-0 ${toCheck.length ? "border-sky-500/40" : ""}`}>
-          <div className={`px-5 py-4 ${toCheck.length ? "border-b border-sky-500/30 bg-sky-500/10" : ""}`}>
+        <div className={`card p-0 ${toCheck.length ? "border-sky-500/40" : ""}`}>
+          <div className={`rounded-t-[inherit] px-5 py-4 ${toCheck.length ? "border-b border-sky-500/30 bg-sky-500/10" : ""}`}>
             <h3 className="flex flex-wrap items-center gap-2 font-display text-base font-extrabold uppercase tracking-tight text-dark">
               <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-sky-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="10" cy="8" r="4" />
@@ -1174,16 +1155,16 @@ export default function AdminMembers() {
       <div className="card p-5">
         <h3 className="font-display text-base font-extrabold uppercase tracking-tight text-dark">
           Never logged in
-          <span className="ml-2 rounded-full bg-surface2 px-2 py-0.5 font-mono text-xs text-light">{unclaimed.length}</span>
+          <span className="ml-2 rounded-full bg-surface2 px-2 py-0.5 font-mono text-xs text-light">{unclaimedPeople.length}</span>
         </h3>
         <p className="mt-1 text-sm text-light">
           Drivers on the active season&rsquo;s roster without a Discord login yet. Worth a nudge on Discord so they get
           their profile, RSVP and market access. Tip: enter their Discord user ID in the <b>Drivers</b> tab now and
           their first login connects by itself, and the results post can @mention them right away.
         </p>
-        {unclaimed.length > 0 && (
+        {unclaimedPeople.length > 0 && (
           <ul className="mt-3 grid gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
-            {unclaimed.map((d) => (
+            {unclaimedPeople.map((d) => (
               <li key={d.id} className="flex items-center gap-2 py-1 text-sm">
                 <TeamLogo id={d.team?.id} name={d.team?.name || ""} color={d.team?.color || "#64748b"} size={16} />
                 <span className="font-semibold text-dark">{d.name}</span>
