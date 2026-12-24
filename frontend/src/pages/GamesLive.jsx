@@ -34,7 +34,7 @@ const KINDS = {
   },
   draw: {
     title: "Draw and guess",
-    intro: "Three to eight of you. One draws a circuit from memory, the others watch the line and guess which one it is. Everybody draws once, or twice if there are only three or four of you.",
+    intro: "Two to eight of you. One draws a circuit from memory, the others watch the line and guess which one it is. Two of you draw three times each, three or four twice, and everybody once if there are more.",
     Game: LiveDraw,
     unit: "Drawing",
     how: [

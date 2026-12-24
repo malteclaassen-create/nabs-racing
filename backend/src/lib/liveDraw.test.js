@@ -11,7 +11,8 @@ function drawing(order = [0, 1, 2]) {
 }
 
 describe("Draw and guess, the rules", () => {
-  it("lets three or four draw twice, never offers a circuit twice and passes over who is away", () => {
+  it("lets two draw three times and three or four twice, never offers a circuit twice and passes over who is away", () => {
+    expect(beginDraw([1, 0]).order).toEqual([1, 0, 1, 0, 1, 0]);
     expect(beginDraw([2, 0, 1]).order).toEqual([2, 0, 1, 2, 0, 1]);
     expect(beginDraw([2, 0, 1, 4, 3]).order).toHaveLength(5);
     const g = beginDraw([0, 1, 2]);

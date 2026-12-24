@@ -79,7 +79,7 @@ const KINDS = {
       const all = answersOf("draw", draw.pool, Date.now()).filter((t) => !today.has(t.id));
       if (all.length < D.CHOICES) throw fail(409, "There are no circuits to draw right now.");
       if (room.game) return; // tapped twice, the other one was quicker
-      if (leftIn(room) < D.MIN_PLAYERS) throw fail(409, "You need at least three players.");
+      if (leftIn(room) < D.MIN_PLAYERS) throw fail(409, "You need at least two players.");
       room.tracks = draw;
       room.circuits = all.map((t) => t.id);
       const order = room.players.map((_, i) => i);
@@ -207,7 +207,7 @@ const ACTIONS = {
     if (room.game) return;
     if (i !== 0) throw fail(403, "Whoever opened the lobby starts the game.");
     const { min, begin } = KINDS[room.kind];
-    if (room.players.length < min) throw fail(409, `You need at least ${min === 2 ? "two" : "three"} players.`);
+    if (room.players.length < min) throw fail(409, "You need at least two players.");
     await begin(room, prisma);
   },
   again(room) {

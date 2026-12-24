@@ -5,7 +5,7 @@
 //
 // `now` is always the server's time. Players go by their place in the room.
 // ---------------------------------------------------------------------------
-export const MIN_PLAYERS = 3;
+export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const CHOICES = 3;
 export const PICK_MS = 15_000;
@@ -27,10 +27,12 @@ export function guessPoints(leftMs) {
   return 4 + Math.round(6 * share);
 }
 
-// `order`: the players as they draw. Three or four of them draw twice.
+// `order`: the players as they draw. Two of them draw three times each, three or
+// four twice.
 export function beginDraw(order) {
+  const times = order.length <= 2 ? 3 : order.length <= 4 ? 2 : 1;
   return {
-    phase: null, turn: 0, order: order.length <= 4 ? [...order, ...order] : order, drawer: null,
+    phase: null, turn: 0, order: Array(times).fill(order).flat(), drawer: null,
     points: order.map(() => 0), offered: new Set(), choices: [], track: null, line: [], cuts: [], guesses: [], gained: null, endsAt: null,
   };
 }

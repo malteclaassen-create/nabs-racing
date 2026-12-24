@@ -37,7 +37,7 @@ export default function LiveDraw({ room, code, tracks, busy, onAct }) {
       <p className="text-sm text-medium">You have a minute to find out which one it is, and five guesses.</p>
     );
   } else if (phase === "draw") {
-    what = mine ? "Draw it, the others are guessing" : `${drawer} is drawing`;
+    what = mine ? `Draw it, ${people.length === 2 ? `${people.find((p) => !p.me).name} is` : "the others are"} guessing` : `${drawer} is drawing`;
     body = mine ? (
       <>
         <TrackName track={game.track} />
