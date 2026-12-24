@@ -16,6 +16,7 @@ import DuelGame from "./GamesDuel.jsx";
 import { duelNote } from "./duelPage.mjs";
 import RoadGame from "./GamesRoad.jsx";
 import RoadTogether, { useParties } from "./GamesRoadTogether.jsx";
+import LiveGame, { OpenLobbies } from "./GamesLive.jsx";
 import GamesTabs from "./GamesTabs.jsx";
 import { GuessGame, SignIn } from "./GamesGuess.jsx";
 import { timeLeft, withDeadline } from "./gamesPage.mjs";
@@ -87,6 +88,7 @@ export default function Games() {
   const game = wanted === "road" || Object.hasOwn(GAMES, wanted) ? wanted : null;
   const endless = !!game && params.get("view") === "endless";
   const duel = game === "billion" && (params.get("view") === "duel" || params.has("duel"));
+  const live = (game === "lights" || game === "draw") && params.get("view") === "live";
   const pack = params.get("pack") || undefined;
   const from = useRef(game);
   useEffect(() => {
@@ -131,9 +133,14 @@ export default function Games() {
           right={data && <NextPuzzle at={data.nextAt} onDue={today.reload} />}
         />
       )}
+      {!game && <OpenLobbies />}
       {game === "road" ? (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
           {params.get("view") === "together" ? <RoadTogether key={`${who}-${params.get("room")}`} code={params.get("room")} canPlay={isLoggedIn} /> : <RoadGame key={who} canPlay={isLoggedIn} />}
+        </div>
+      ) : live ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <LiveGame key={`${game}-${who}-${params.get("room")}`} game={game} code={params.get("room")} tracks={data?.tracks} canPlay={isLoggedIn} />
         </div>
       ) : today.error && !data ? (
         <ErrorBox message={today.error} onRetry={today.reload} />

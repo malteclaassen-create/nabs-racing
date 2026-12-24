@@ -249,6 +249,7 @@ export default function Privacy() {
             mode keeps the round you are in and your best, which is shown with your name. A quiz duel shows your name while its offer is open, and once both have played everybody can see your answers and the result; it stays without your name if you delete your account. Road to F1
             keeps your career and the driver you made up; the list of best careers shows your name, titles and wins. An open lobby for a career together shows
             your name to everybody, and a race is gone a day after it ends.
+            An open lobby for Lights Out live or Draw and guess shows your name to everybody too; your times, drawings and guesses there are only for the players in it and are not kept.
             Deleted with your account.
           </Item>
           <Item term="Chess:">

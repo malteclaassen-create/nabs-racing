@@ -201,6 +201,8 @@ app.use((req, res, next) => {
   next();
 });
 
+// A live game sends little and often, so nothing big gets in there.
+app.use("/api/games/live", express.json({ limit: "16kb" }));
 app.use(express.json({ limit: "12mb" }));
 
 // Works out once per request whether this caller is currently an admin, so the

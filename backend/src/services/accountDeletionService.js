@@ -38,6 +38,7 @@
 import { forgetChessMember } from "./chessService.js";
 import { forgetDuelMember } from "./duelService.js";
 import { forgetPartyMember } from "./roadPartyService.js";
+import { forgetLiveMember } from "./liveGamesService.js";
 import { rmSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { getLinkedDriverIds } from "../lib/persons.js";
@@ -221,6 +222,7 @@ export async function deleteMemberAccount(prisma, discordId) {
   } catch {
     /* no studio table on this database */
   }
+  forgetLiveMember(discordId);
   // Their daily games (services/gamesService.js), off the leaderboard with them.
   try {
     await prisma.$executeRawUnsafe(`DELETE FROM "GamePlay" WHERE "discordId" = ?`, discordId);
