@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Armchair, Bug, CalendarClock, ChevronDown, ChevronUp, Hand, RotateCcw, UserMinus, UserRoundPlus, UserRoundX } from "lucide-react";
+import { Armchair, Bug, CalendarClock, ChevronDown, ChevronRight, ChevronUp, Hand, RotateCcw, UserMinus, UserRoundPlus, UserRoundX } from "lucide-react";
 import { shrinkImage } from "../utils/imageResize.js";
 import { api, getToken, setToken } from "../api/client.js";
 import { useApi } from "../hooks/useApi.js";
@@ -994,10 +994,36 @@ function OfferAdminRow({ offer, reserves, busy, onAssign, onDelete }) {
 }
 
 // --- TRAFFIC ---------------------------------------------------------------
+// The pages of one day, opened under its row in the visitor list.
+function TrafficDayPages({ day }) {
+  const { data, loading, error, reload } = useApi(useCallback(() => api.adminTrafficDay(day), [day]));
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (loading || !data) return <p className="py-2 text-xs text-light">Loading…</p>;
+  if (data.pageCount === 0) return <p className="py-2 text-xs text-faint">No pages counted on this day.</p>;
+  const rest = data.pageCount - data.pages.length;
+  return (
+    <>
+      <p className="font-mono text-[11px] text-light">
+        {data.pageCount} different {data.pageCount === 1 ? "page" : "pages"}
+        {rest > 0 && `, the top ${data.pages.length} listed`}
+      </p>
+      <ul className="mt-1 max-h-72 divide-y divide-border overflow-y-auto pr-2">
+        {data.pages.map((p) => (
+          <li key={p.path} className="flex items-start justify-between gap-3 py-1.5">
+            <span className="min-w-0 break-all font-mono text-xs text-dark">{p.path}</span>
+            <span className="shrink-0 font-mono text-xs tabular-nums text-medium">{p.views}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 // The self-hosted visit counter: page views + anonymous daily-unique visitors
 // (see backend lib/traffic.js for the privacy story — no cookies, no service).
 function TrafficAdmin() {
   const { data, loading, error, reload } = useApi(useCallback(() => api.adminTraffic(), []));
+  const [openDay, setOpenDay] = useState(null);
 
   const Tile = ({ label, views, visitors }) => (
     <div className="rounded-xl border border-border p-4">
@@ -1039,29 +1065,45 @@ function TrafficAdmin() {
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <div className="card p-5">
+            <div className="card min-w-0 p-5">
               <CardHead eyebrow="Traffic" title="Last 14 days" />
               {data.days.length === 0 ? (
                 <p className="text-sm text-faint">Nothing counted yet. Numbers appear with the first visit.</p>
               ) : (
-                <ul className="space-y-1.5">
+                <ul className="space-y-0.5">
                   {data.days.map((d) => (
-                    <li key={d.day} className="flex items-center gap-3 text-sm">
-                      <span className="w-28 shrink-0 font-mono text-xs text-light">{fmtDay(d.day)}</span>
-                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface2">
-                        <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(3, (d.views / maxDay) * 100)}%` }} />
-                      </span>
-                      <span className="w-24 shrink-0 text-right font-mono text-xs tabular-nums text-medium">
-                        {d.visitors} · {d.views}
-                      </span>
+                    <li key={d.day}>
+                      <button
+                        type="button"
+                        aria-expanded={openDay === d.day}
+                        onClick={() => setOpenDay(openDay === d.day ? null : d.day)}
+                        className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-surface2 sm:gap-3 sm:py-1"
+                      >
+                        <ChevronRight
+                          aria-hidden="true"
+                          className={`h-3.5 w-3.5 shrink-0 text-light transition-transform ${openDay === d.day ? "rotate-90" : ""}`}
+                        />
+                        <span className="w-24 shrink-0 font-mono text-xs text-light">{fmtDay(d.day)}</span>
+                        <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface2">
+                          <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(3, (d.views / maxDay) * 100)}%` }} />
+                        </span>
+                        <span className="w-24 shrink-0 text-right font-mono text-xs tabular-nums text-medium">
+                          {d.visitors} · {d.views}
+                        </span>
+                      </button>
+                      {openDay === d.day && (
+                        <div className="mb-2 mt-1 rounded-lg border border-border p-3">
+                          <TrafficDayPages day={d.day} />
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-faint">visitors · page views</p>
+              <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-faint">visitors · page views. Click a day for its pages.</p>
             </div>
 
-            <div className="card p-5">
+            <div className="card min-w-0 p-5">
               <CardHead eyebrow="Traffic" title="Most visited (30 days)" />
               {data.topPages.length === 0 ? (
                 <p className="text-sm text-faint">Nothing counted yet.</p>

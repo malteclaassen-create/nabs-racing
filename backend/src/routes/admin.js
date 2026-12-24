@@ -48,7 +48,7 @@ import { RACE_TYPES, writeRaceType, readRaceTypes } from "../lib/raceTypes.js";
 import { overdueRounds } from "../lib/overdueRounds.js";
 import { writeSeasonHero, writeSeasonCar, writeSeasonPreviewLoop } from "../lib/seasonHero.js";
 import { DRIVER_ROLES, writeDriverRole } from "../lib/driverRoles.js";
-import { getTrafficStats } from "../lib/traffic.js";
+import { getTrafficDay, getTrafficStats } from "../lib/traffic.js";
 import { getWrappedViews, sendWrappedReminders } from "../lib/wrappedViews.js";
 import { isSeasonComplete } from "../lib/seasonComplete.js";
 import { readSignupSettings, writeSignupSettings, dbListSignups, dbSetSignupStatus, dbDeleteSignup } from "../lib/teamSignups.js";
@@ -1955,6 +1955,17 @@ router.post("/wrapped-views/remind", async (req, res, next) => {
 router.get("/traffic", async (req, res, next) => {
   try {
     res.json(await getTrafficStats(prisma));
+  } catch (e) {
+    next(e);
+  }
+});
+
+// GET /api/admin/traffic/2026-12-21 -> which pages were opened on that day.
+router.get("/traffic/:day", async (req, res, next) => {
+  try {
+    const out = await getTrafficDay(prisma, req.params.day);
+    if (!out) return res.status(400).json({ error: "Not a day" });
+    res.json(out);
   } catch (e) {
     next(e);
   }

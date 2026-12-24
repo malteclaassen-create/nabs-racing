@@ -93,3 +93,20 @@ export async function getTrafficStats(prisma) {
     topPages: pages.map((r) => ({ path: r.path, views: Number(r.views) })),
   };
 }
+
+// The pages of one single day, for a click on that day in the admin list.
+// `pages` is capped, `pageCount` is not: many different pages with a few views
+// each is what a crawler dressed up as a browser looks like.
+export const DAY_PAGES_MAX = 100;
+export async function getTrafficDay(prisma, day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || ""))) return null;
+  const rows = await prisma.$queryRaw`
+    SELECT "path", "views" FROM "TrafficView"
+    WHERE "day" = ${day}
+    ORDER BY "views" DESC, "path" ASC`;
+  return {
+    day,
+    pageCount: rows.length,
+    pages: rows.slice(0, DAY_PAGES_MAX).map((r) => ({ path: r.path, views: Number(r.views) })),
+  };
+}
