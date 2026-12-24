@@ -25,11 +25,13 @@ const GLASS = "rounded-lg bg-[#0b1220]/80 text-white";
 export default function RoadRace3D({ film, stage, start, launch = 0, load, onStart, onDone, onFail }) {
   const host = useRef(null);
   const scene = useRef(null);
+  const cutTimer = useRef(0);
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState("chase");
   const [lit, setLit] = useState(0);
   const [phase, setPhase] = useState("wait"); // wait -> lights -> out -> gone
   const [tele, setTele] = useState(null);
+  const [cut, setCut] = useState({ on: false, title: "" }); // the title card between two clips
   const lights = useRef({ timers: [], outAt: null, phase: "wait" });
   const calls = useRef({});
   calls.current = { onStart, onDone, onFail };
@@ -45,6 +47,11 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
         if (gone) return;
         scene.current = createRoadScene(host.current, {
           path: (film.outline || KART_TRACK).path, wet: film.wet, cars: first.current, template, onFrame: setTele,
+          onCut: (title) => {
+            setCut({ on: true, title });
+            clearTimeout(cutTimer.current);
+            cutTimer.current = setTimeout(() => setCut({ on: false, title }), 900);
+          },
           onLost: () => calls.current.onFail?.(),
         });
         setReady(true);
@@ -55,6 +62,7 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
       });
     return () => {
       gone = true;
+      clearTimeout(cutTimer.current);
       scene.current?.dispose();
       scene.current = null;
     };
@@ -65,7 +73,7 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
   useEffect(() => {
     if (!ready || !racing) return;
     const half = stage === "last" ? 1 : 0;
-    scene.current.play(cars, { half, launch, late: half || start == null ? 0 : Math.max(-0.1, (start - 300) / 1000) }, () => calls.current.onDone?.());
+    scene.current.play(cars, { half, launch, late: half || start == null ? 0 : (start - 250) / 1000 }, () => calls.current.onDone?.());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, stage]);
 
@@ -131,6 +139,10 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
       <div ref={host} className="absolute inset-0" role="img" aria-label={`The race at ${film.name}`} />
       {!ready && <p className="absolute inset-0 grid place-items-center text-sm font-bold text-white/80" role="status">The cars are on their way to the grid</p>}
 
+      <div className={`pointer-events-none absolute inset-0 grid place-items-center bg-[#0b1220] transition-opacity duration-300 ${cut.on ? "opacity-100" : "opacity-0"}`} aria-hidden={!cut.on}>
+        <p className="font-display text-4xl font-extrabold">{cut.title}</p>
+      </div>
+
       <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-3">
         <div className={`${GLASS} min-w-0 px-3 py-2`}>
           <p className="flex items-center gap-2 text-sm font-bold">
@@ -189,7 +201,7 @@ export default function RoadRace3D({ film, stage, start, launch = 0, load, onSta
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-end justify-between">
           <div className={`${GLASS} px-4 py-2`}>
             <p className="font-display text-4xl font-extrabold leading-none tabular-nums">{out ? "Out" : `P${rank}`}</p>
-            <p className="mt-1 text-xs text-white/75">{stage === "first" && !tele.playing && tele.t > 1 ? "Halfway" : tele.line && !out ? "Chequered flag" : `started ${ordinal(me + 1)}`}</p>
+            <p className="mt-1 text-xs text-white/75">{stage === "first" && cut.title ? "Halfway" : tele.line && !out ? "Chequered flag" : `started ${ordinal(me + 1)}`}</p>
           </div>
           {running && (
             <p className={`${GLASS} px-4 py-2 text-right font-mono text-2xl font-bold tabular-nums`}>

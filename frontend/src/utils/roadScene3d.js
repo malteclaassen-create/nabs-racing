@@ -1,13 +1,13 @@
 import * as T from "three";
 import { FORMULA_PAINT } from "./formula25Model.js";
-import { HALF_ROAD, LAP_M, makeClip, makeField, makeTrack } from "./roadTrack3d.mjs";
+import { HALF_ROAD, makeClips, makeTrack, slotOf } from "./roadTrack3d.mjs";
 
 // ---------------------------------------------------------------------------
 // A big race of Road to F1 in 3D (pages/RoadRace3D.jsx): the circuit with its
 // kerbs, stands and trees, the field in the teams' colours, rain when it rains.
 //
 //   lights(n)            the five on the gantry, 0 is out
-//   play(cars, options)  one half of the race (makeClip in roadTrack3d.mjs)
+//   play(cars, options)  one half of the race (makeClips in roadTrack3d.mjs)
 //   camera(mode)         "chase", "tv" or "heli"
 //
 // `onFrame` hears every frame where everybody is. Without a clip the field
@@ -29,23 +29,50 @@ const seeded = (seed) => () => {
 
 // A strip along the whole lap between two distances from the middle.
 function strip(track, a, b, y, colourAt, material, keep = () => true) {
-  const pos = [], col = [], c = new T.Color();
+  const pos = [], col = [], uv = [], c = new T.Color();
   const { pts, dir, n } = track;
   const p = (i, s) => [pts[i][0] - dir[i][1] * s, y, pts[i][1] + dir[i][0] * s];
   for (let i = 0; i < n; i++) {
     if (!keep(i)) continue;
     const j = (i + 1) % n;
     pos.push(...p(i, a), ...p(i, b), ...p(j, a), ...p(j, a), ...p(i, b), ...p(j, b));
+    const v = (i % n) * track.step, w = v + track.step;
+    uv.push(a, v, b, v, a, w, a, w, b, v, b, w);
     c.set(colourAt(i));
     for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   geo.computeVertexNormals();
   const mesh = new T.Mesh(geo, material);
   mesh.receiveShadow = true;
   return mesh;
+}
+
+// A little unevenness for the asphalt and the grass, `metres` wide and repeated.
+// Worked out here: a browser's own gradients and noise differ, and Safari's come
+// with coloured specks.
+function grain(metres, strength, coarse, anisotropy) {
+  const n = 256, rand = seeded(coarse), data = new Uint8Array(n * n * 4);
+  const cells = Array.from({ length: coarse * coarse }, rand);
+  const cell = (x, y) => cells[(((y % coarse) + coarse) % coarse) * coarse + (((x % coarse) + coarse) % coarse)];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = (x / n) * coarse, v = (y / n) * coarse, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j;
+    const soft = (cell(i, j) * (1 - f) + cell(i + 1, j) * f) * (1 - g) + (cell(i, j + 1) * (1 - f) + cell(i + 1, j + 1) * f) * g;
+    const k = 255 * (1 - strength * (0.55 * rand() + 0.45 * soft));
+    data.set([k, k, k, 255], (y * n + x) * 4);
+  }
+  const map = new T.DataTexture(data, n, n);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.repeat.set(1 / metres, 1 / metres);
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.anisotropy = anisotropy;
+  map.needsUpdate = true;
+  return map;
 }
 
 function instances(geometry, material, places, shadow = false) {
@@ -65,7 +92,7 @@ function instances(geometry, material, places, shadow = false) {
   return mesh;
 }
 
-function buildWorld(scene, track, look, wet, cars) {
+function buildWorld(scene, track, look, wet, cars, anisotropy) {
   const rand = seeded(7);
   const { pts, dir, bend, n, step } = track;
   const paint = (extra) => new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.95, ...extra });
@@ -81,10 +108,11 @@ function buildWorld(scene, track, look, wet, cars) {
   scene.add(ground);
 
   // Mown in stripes beside the road, which also shows how fast it goes by.
+  const turf = grain(9, 0.3, 18, anisotropy), tar = grain(5, wet ? 0.2 : 0.26, 9, anisotropy);
   const mown = (i) => (Math.floor(i / 4) % 2 ? look.grass : look.grass2);
-  scene.add(strip(track, -24, -HALF_ROAD, -0.06, mown, paint()), strip(track, HALF_ROAD, 24, -0.06, mown, paint()));
+  scene.add(strip(track, -24, -HALF_ROAD, -0.06, mown, paint({ map: turf })), strip(track, HALF_ROAD, 24, -0.06, mown, paint({ map: turf })));
   const shade = (i) => new T.Color(look.road).offsetHSL(0, 0, (((i * 7919) % 13) / 13 - 0.5) * 0.012);
-  scene.add(strip(track, -HALF_ROAD, HALF_ROAD, 0, shade, paint(wet ? { roughness: 0.3, envMapIntensity: 1.6 } : { roughness: 0.9 })));
+  scene.add(strip(track, -HALF_ROAD, HALF_ROAD, 0, shade, paint(wet ? { map: tar, roughness: 0.3, envMapIntensity: 1.6 } : { map: tar, roughness: 0.9 })));
   // The darker line where everybody drives.
   const rubber = new T.MeshBasicMaterial({ color: 0x0c0e12, transparent: true, opacity: wet ? 0.12 : 0.2, depthWrite: false, side: T.DoubleSide });
   const groove = strip(track, -2.2, 2.2, 0.012, () => "#000", rubber);
@@ -260,6 +288,7 @@ function nameTag(car) {
   g.fillStyle = car.me || car.rival ? "#0b1220" : "#ffffff";
   g.fillText(text, x + 28, 43, w - 38);
   const map = new T.CanvasTexture(canvas);
+  map.anisotropy = 4;
   map.colorSpace = T.SRGBColorSpace;
   const tag = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
   tag.scale.set(5, 1, 1);
@@ -289,15 +318,15 @@ function buildRain(scene, rand) {
 
 // Puffs behind the wheels: spray in the wet, smoke off a car that is out.
 function buildPuffs(scene, count, color, opacity) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 64;
-  const g = c.getContext("2d");
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, "rgba(255,255,255,1)");
-  grad.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  const map = new T.CanvasTexture(c);
+  // White all over and only the edge fades: see grain() for why it is no canvas.
+  const n = 64, data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const k = Math.max(0, 1 - Math.hypot(x - 31.5, y - 31.5) / 31.5);
+    data.set([255, 255, 255, 255 * k * k * (3 - 2 * k)], (y * n + x) * 4);
+  }
+  const map = new T.DataTexture(data, n, n);
+  map.magFilter = map.minFilter = T.LinearFilter;
+  map.needsUpdate = true;
   const list = Array.from({ length: count }, () => {
     const s = new T.Sprite(new T.SpriteMaterial({ map, color, transparent: true, opacity: 0, depthWrite: false }));
     s.userData.life = 0;
@@ -327,9 +356,9 @@ function buildPuffs(scene, count, color, opacity) {
   };
 }
 
-export function createRoadScene(stage, { path, wet, cars, template, onFrame, onLost }) {
+export function createRoadScene(stage, { path, wet, cars, template, onFrame, onCut, onLost }) {
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  let ratio = Math.min(window.devicePixelRatio || 1, 1.75);
+  let ratio = Math.min(window.devicePixelRatio || 1, 2.25);
   renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -339,7 +368,7 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
   stage.appendChild(renderer.domElement);
 
   const look = LOOKS[wet ? "wet" : "dry"];
-  const track = makeTrack(path);
+  const track = makeTrack(path, wet);
   const scene = new T.Scene();
   scene.fog = new T.Fog(look.fog, look.near, look.far);
   const camera = new T.PerspectiveCamera(50, 1, 0.3, 2500);
@@ -360,7 +389,7 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
   sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
 
-  const { bulbs } = buildWorld(scene, track, look, wet, cars);
+  const { bulbs } = buildWorld(scene, track, look, wet, cars, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   const draw = buildField(scene, template, cars);
   const tags = cars.map((c) => {
     const t = nameTag(c);
@@ -372,11 +401,12 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
   const smoke = buildPuffs(scene, 40, 0x6f757d, 0.6);
 
   let mode = "chase";
-  let clip = makeClip(track, cars, { half: 0 });
-  let field = makeField(track, clip, cars.length);
+  // The grid, for as long as nothing has begun.
+  const grid = cars.map((_, i) => ({ d: -5 - 8 * i, side: slotOf(i), v: 0, slide: 0, place: i + 1, stopped: false, since: 0 }));
+  let clip = null, queue = [], half = 0, pause = 0;
   let t = 0, rate = 0, playing = false, held = 0, onDone = null;
-  const me = clip.me;
-  const poses = cars.map((_, i) => ({ d: null, side: clip.slot(i), yaw: 0, roll: 0, v: 0, obj: new T.Object3D() }));
+  const me = cars.findIndex((c) => c.me);
+  const poses = cars.map((_, i) => ({ d: null, side: slotOf(i), yaw: 0, roll: 0, v: 0, obj: new T.Object3D() }));
   const eye = new T.Vector3(), gaze = new T.Vector3();
   let cut = true, lift = 0;
   let tvAt = null;
@@ -412,13 +442,13 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
       b.set(o.x, 0.8, o.z);
       fov = T.MathUtils.clamp((2 * Math.atan(11 / a.distanceTo(b)) * 180) / Math.PI, 11, 58);
       soft = 60;
-    } else if (!playing && t === 0) {
+    } else if (!clip) {
       // On the grid your car stands above the button, the field before it.
       chasePoint(p.d, 0, 12, 4.4, a);
       chasePoint(p.d, p.side * 0.5, -5, -1.6, b);
     } else {
       // Over the car behind, not through it.
-      const behind = field.cars.some((c, i) => i !== me && p.d - c.d > 3 && p.d - c.d < 15 && Math.abs(c.side - p.side) < 2.6);
+      const behind = poses.some((c, i) => i !== me && p.d - c.d > 3 && p.d - c.d < 15 && Math.abs(c.side - p.side) < 2.6);
       lift += ((behind ? 1.3 : 0) - lift) * (1 - Math.exp(-dt * 4));
       chasePoint(p.d, p.side * 0.75, 8.6 + p.v * 0.022, 2.9 + lift, a);
       chasePoint(p.d, p.side * 0.6, -13, 0.9, b);
@@ -436,43 +466,62 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
     cut = false;
   }
 
+  const fresh = () => {
+    poses.forEach((p) => (p.d = null));
+    cut = true;
+    tvAt = null;
+  };
+  const curtain = () => {
+    pause = 0.4;
+    onCut?.(half ? "Last lap" : "Halfway");
+  };
+  const next = () => {
+    clip = queue.shift()();
+    t = 0;
+    held = 0;
+    playing = true;
+    if (half || clip.title) fresh();
+  };
   let raf = 0, last = performance.now(), slow = 0, told = 0;
   function frame(ms) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0, (ms - last) / 1000));
     // A device that cannot keep up gets fewer pixels, then no shadows.
-    slow = slow * 0.97 + (ms - last > 30 ? 0.03 : 0);
+    // Thirty pictures a second is no reason: phones that save power, and pages
+    // inside another one, are held at that however easy the picture is.
+    slow = slow * 0.98 + (ms - last > 45 ? 0.02 : 0);
     last = ms;
-    if (slow > 0.7) {
+    if (slow > 0.6) {
       slow = 0;
-      if (ratio > 0.8) renderer.setPixelRatio((ratio *= 0.75));
-      else renderer.shadowMap.enabled = false;
+      if (ratio > 1.3) renderer.setPixelRatio((ratio = Math.max(1.25, ratio * 0.8)));
+      else sun.castShadow = false;
     }
-    if (playing) {
-      // The halfway stop is a slow-down, not a jolt.
+    if (pause > 0) {
+      // Behind the curtain: the next clip is worked out where nobody sees it.
+      pause -= dt;
+      if (pause <= 0) next();
+    } else if (playing) {
+      // Slow motion at the end of a half, and then the picture stands.
       const left = clip.seconds - t;
-      rate = clip.half ? 1 : Math.min(1, Math.max(0.04, left / 0.9));
+      rate = queue.length ? 1 : Math.min(1, Math.max(0.12, left / 0.5));
       t += dt * rate;
-      if (t >= clip.seconds - 0.02) {
+      if (queue.length && left < 0.3) curtain();
+      else if (t >= clip.seconds) {
         playing = false;
         held = 0.001;
         onDone?.();
       }
     } else if (held) held += dt;
-    const now = field.step(t, playing ? dt * rate : 0);
+    const now = clip ? clip.at(t) : grid;
     now.forEach((c, i) => {
       const p = poses[i];
       const fresh = p.d == null;
-      const { d, side } = field.cars[i];
-      const v = dt && !fresh ? (d - p.d) / dt : 0;
-      p.v += ((playing ? v : 0) - p.v) * (fresh ? 1 : 0.2);
-      p.d = d;
-      const was = p.side;
-      p.side = side;
+      const { d, side, v } = c;
+      Object.assign(p, { d, side, v });
       const at = track.at(d, p.side);
-      const drift = v > 4 && dt && !fresh ? T.MathUtils.clamp(Math.atan2((p.side - was) / dt, v), -0.05, 0.05) : 0;
+      const drift = v > 4 ? T.MathUtils.clamp(Math.atan2(c.slide, v), -0.05, 0.05) : 0;
       p.yaw = Math.atan2(at.dz, at.dx) + drift + (c.stopped ? T.MathUtils.clamp((p.side - 8) / 3, 0, 1) : 0);
-      p.roll += (T.MathUtils.clamp(track.bendAt(d) * p.v * p.v * 0.0011, -0.05, 0.05) - p.roll) * 0.1;
+      p.roll += (T.MathUtils.clamp(track.bendAt(d) * p.v * p.v * 0.0011, -0.05, 0.05) - p.roll) * (fresh ? 1 : 0.1);
       p.obj.position.set(at.x, 0.01, at.z);
       p.obj.rotation.set(-p.roll, -p.yaw, 0, "YXZ");
       p.obj.updateMatrix();
@@ -500,7 +549,7 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
     renderer.render(scene, camera);
     if (ms - told > 100) {
       told = ms;
-      onFrame?.({ now, t, playing, half: clip.half, kmh: Math.round(poses[me].v * 3.6), line: poses[me].d >= clip.line });
+      onFrame?.({ now, t, playing, half, kmh: Math.round(poses[me].v * 3.6), line: !!clip && poses[me].d >= clip.line });
     }
   }
 
@@ -521,35 +570,26 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
   raf = requestAnimationFrame(frame);
 
   const api = {
-    lap: LAP_M,
     lights(n) {
       bulbs.forEach((x, i) => x.material.color.set(i < n ? 0xff1f30 : 0x2a0d12));
     },
     play(list, options, done) {
-      clip = makeClip(track, list, options);
-      // Off the grid the cars are already standing where the clip begins.
-      field = makeField(track, clip, list.length);
-      t = 0;
-      held = 0;
-      if (options.half) {
-        // Somewhere else on the lap: a cut, not a journey.
-        poses.forEach((p) => (p.d = null));
-        cut = true;
-        tvAt = null;
-      }
-      playing = true;
+      queue = makeClips(track, list, options);
+      half = options.half;
       onDone = done;
+      // Off the grid it simply goes on; later it is a cut to somewhere else.
+      if (half) curtain();
+      else next();
     },
     skip() {
-      if (playing) {
-        poses.forEach((p) => (p.d = null));
-        field = makeField(track, clip, cars.length);
-        t = clip.seconds - 0.01;
-        cut = true;
-      }
+      if (!playing && pause <= 0) return;
+      pause = 0;
+      while (queue.length) next();
+      fresh();
+      t = clip.seconds - 0.01;
     },
-    camera(next) {
-      mode = next;
+    camera(to) {
+      mode = to;
       cut = true;
       tvAt = null;
     },

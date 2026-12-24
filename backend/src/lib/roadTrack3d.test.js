@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { CLIP_S, makeClip, makeField, makeTrack } from "../../../frontend/src/utils/roadTrack3d.mjs";
+import { makeClips, makeTrack } from "../../../frontend/src/utils/roadTrack3d.mjs";
 import { OUTLINES } from "./outlines.js";
 import { choose } from "./roadToF1.js";
 
@@ -18,39 +18,43 @@ function touching(p, q) {
 }
 
 describe("the 3D race", () => {
-  it.each(races.map((r) => [r.circuit, r]))("never puts one car inside another at %s", (_, race) => {
-    const track = makeTrack(OUTLINES[race.circuit].path);
-    let hits = 0, back = 0, late = 0, films = 0, held = 0;
+  it.each(races.map((r) => [r.circuit, r]))("is driven, not animated, at %s", (_, race) => {
+    const track = makeTrack(OUTLINES[race.circuit].path, race.career.day.wet);
+    let hits = 0, jerks = 0, moments = 0, fastest = 0, slowest = 0, back = 0, push = 0;
     for (let n = 0; n < 6; n++) {
       const first = choose({ ...race.career, dice: n * 7919 }, n % 3);
       const last = choose(first, n % 2);
-      for (const [half, film] of [[0, first.film], [1, last.film]]) {
-        const clip = makeClip(track, film.cars, { half, launch: (n % 5) - 2, late: n % 2 ? 0.4 : 0 });
-        const field = makeField(track, clip, film.cars.length);
-        // A quick computer and a slow phone.
-        const dt = n % 2 ? 1 / 20 : 1 / 60;
-        let before = null, now;
-        for (let t = 0; t < CLIP_S[half]; t += dt) {
-          now = field.step(t, before ? dt : 0);
-          const at = field.cars.map((c) => track.at(c.d, c.side));
-          at.forEach((p, i) => at.forEach((q, k) => k > i && touching(p, q) && hits++));
-          if (before) field.cars.forEach((c, i) => (back = Math.min(back, c.d - before[i])));
-          before = field.cars.map((c) => c.d);
+      for (const [half, { cars }] of [[0, first.film], [1, last.film]]) {
+        const clips = makeClips(track, cars, { half, launch: (n % 5) - 2, late: n % 2 ? 0.4 : 0 }).map((make) => make());
+        const me = cars.findIndex((c) => c.me);
+        for (const clip of clips) {
+          expect(clip.seconds).toBeLessThan(24); // nobody is stuck
+          let before = null;
+          for (let t = 0; t < clip.seconds; t += 1 / 30) {
+            const now = clip.at(t);
+            const at = now.map((c) => track.at(c.d, c.side));
+            at.forEach((p, i) => at.forEach((q, k) => k > i && touching(p, q) && hits++));
+            now.forEach((c, i) => {
+              fastest = Math.max(fastest, c.v * 3.6);
+              slowest = Math.min(slowest, c.v);
+              if (!before) return;
+              back = Math.min(back, c.d - before[i].d);
+              push = Math.max(push, (c.v - before[i].v) * 30);
+              moments += 1;
+              if ((c.v - before[i].v) * 30 < -45) jerks += 1;
+            });
+            before = now;
+          }
         }
-        // And it still ends in the order of the result, or very nearly.
-        const order = (of) => field.cars.map((_, i) => i).filter((i) => !now[i].stopped).sort(of);
-        const seen = order((a, b) => field.cars[b].d - field.cars[a].d);
-        const meant = order((a, b) => now[a].place - now[b].place);
-        const me = film.cars.findIndex((c) => c.me);
-        if (!now[me].stopped) held = Math.max(held, now[me].d - field.cars[me].d);
-        late += seen.filter((i, k) => meant[k] !== i).length;
-        films += 1;
+        // You are where the result says you are.
+        const end = clips.at(-1).at(Infinity)[me];
+        if (!end.stopped) expect(end.place).toBe(half ? cars[me].end : cars[me].mid);
       }
     }
     expect(hits).toBe(0);
-    expect(back).toBeGreaterThanOrEqual(0);
-    // Held up behind somebody, but never stuck there.
-    expect(held).toBeLessThan(40);
-    expect(late / films).toBeLessThan(3);
-  });
+    expect({ slowest, back }).toEqual({ slowest: 0, back: 0 });
+    expect(fastest).toBeLessThan(350);
+    expect(push).toBeLessThan(18); // no rockets
+    expect(jerks / moments).toBeLessThan(0.002);
+  }, 30000);
 });
