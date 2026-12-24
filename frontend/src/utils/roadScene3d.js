@@ -1,6 +1,6 @@
 import * as T from "three";
 import { FORMULA_PAINT } from "./formula25Model.js";
-import { HALF_ROAD, LAP_M, makeClip, makeTrack, sidesOf } from "./roadTrack3d.mjs";
+import { HALF_ROAD, LAP_M, makeClip, makeField, makeTrack } from "./roadTrack3d.mjs";
 
 // ---------------------------------------------------------------------------
 // A big race of Road to F1 in 3D (pages/RoadRace3D.jsx): the circuit with its
@@ -107,7 +107,7 @@ function buildWorld(scene, track, look, wet, cars) {
   for (let i = 0; i < n; i += 2) {
     for (const s of [-19, 19]) {
       const p = beside(i, s);
-      if (!clear(p.x, p.z, 15)) continue;
+      if (!clear(p.x, p.z, 18.4)) continue;
       const k = Math.floor(i / 6);
       // Boards on the way into a corner and along the start, a plain wall else.
       const ad = corner(i) || i < 60 || i > n - 60;
@@ -372,11 +372,12 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
 
   let mode = "chase";
   let clip = makeClip(track, cars, { half: 0 });
+  let field = makeField(track, clip, cars.length);
   let t = 0, rate = 0, playing = false, held = 0, onDone = null;
   const me = clip.me;
   const poses = cars.map((_, i) => ({ d: null, side: clip.slot(i), yaw: 0, roll: 0, v: 0, obj: new T.Object3D() }));
   const eye = new T.Vector3(), gaze = new T.Vector3();
-  let cut = true;
+  let cut = true, lift = 0;
   let tvAt = null;
 
   const chasePoint = (d, side, back, up, out) => {
@@ -415,7 +416,10 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
       chasePoint(p.d, 0, 12, 4.4, a);
       chasePoint(p.d, p.side * 0.5, -5, -1.6, b);
     } else {
-      chasePoint(p.d, p.side * 0.75, 8.6 + p.v * 0.022, 2.9, a);
+      // Over the car behind, not through it.
+      const behind = field.cars.some((c, i) => i !== me && p.d - c.d > 3 && p.d - c.d < 15 && Math.abs(c.side - p.side) < 2.6);
+      lift += ((behind ? 1.3 : 0) - lift) * (1 - Math.exp(-dt * 4));
+      chasePoint(p.d, p.side * 0.75, 8.6 + p.v * 0.022, 2.9 + lift, a);
       chasePoint(p.d, p.side * 0.6, -13, 0.9, b);
       fov = 50 + p.v * 0.22;
       soft = 11;
@@ -454,20 +458,19 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
         onDone?.();
       }
     } else if (held) held += dt;
-    const now = clip.at(t);
-    const sides = sidesOf(track, now, clip, t);
+    const now = field.step(t, playing ? dt * rate : 0);
     now.forEach((c, i) => {
       const p = poses[i];
       const fresh = p.d == null;
-      const d = fresh ? c.d : playing ? Math.max(p.d, c.d) : p.d;
+      const { d, side } = field.cars[i];
       const v = dt && !fresh ? (d - p.d) / dt : 0;
       p.v += ((playing ? v : 0) - p.v) * (fresh ? 1 : 0.2);
       p.d = d;
       const was = p.side;
-      p.side += (sides[i] - p.side) * (fresh ? 1 : playing ? 1 - Math.exp(-dt * rate * (c.stopped ? 1.6 : 2.6)) : 0);
+      p.side = side;
       const at = track.at(d, p.side);
-      const drift = v > 4 && dt ? Math.atan2((p.side - was) / dt, v) : 0;
-      p.yaw = Math.atan2(at.dz, at.dx) + drift + (c.stopped ? Math.min(1.1, c.since) * 0.9 : 0);
+      const drift = v > 4 && dt && !fresh ? T.MathUtils.clamp(Math.atan2((p.side - was) / dt, v), -0.05, 0.05) : 0;
+      p.yaw = Math.atan2(at.dz, at.dx) + drift + (c.stopped ? T.MathUtils.clamp((p.side - 8) / 3, 0, 1) : 0);
       p.roll += (T.MathUtils.clamp(track.bendAt(d) * p.v * p.v * 0.0011, -0.05, 0.05) - p.roll) * 0.1;
       p.obj.position.set(at.x, 0.01, at.z);
       p.obj.rotation.set(-p.roll, -p.yaw, 0, "YXZ");
@@ -523,6 +526,8 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
     },
     play(list, options, done) {
       clip = makeClip(track, list, options);
+      // Off the grid the cars are already standing where the clip begins.
+      field = makeField(track, clip, list.length);
       t = 0;
       held = 0;
       if (options.half) {
@@ -537,6 +542,7 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onL
     skip() {
       if (playing) {
         poses.forEach((p) => (p.d = null));
+        field = makeField(track, clip, cars.length);
         t = clip.seconds - 0.01;
         cut = true;
       }

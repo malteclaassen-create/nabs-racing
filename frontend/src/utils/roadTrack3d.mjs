@@ -110,9 +110,9 @@ export function makeClip(track, cars, { half, launch = 0, late = 0 }) {
   const gone = cars.map((c, i) => (half && c.out ? seconds * (0.4 + dice(i, 4) * 0.25) : Infinity));
   const placeOf = (i, t) => {
     const x = t / seconds, late1 = dice(i, 1) * 0.2;
-    if (half) return cars[i].mid + ((cars[i].out ? cars[i].mid : target[i]) - cars[i].mid) * part(x, 0.04 + late1 * 0.5, 0.74 + late1 * 0.5);
+    if (half) return cars[i].mid + ((cars[i].out ? cars[i].mid : target[i]) - cars[i].mid) * part(x, 0.02 + late1 * 0.5, 0.64 + late1 * 0.5);
     const one = i + 1 + (first.indexOf(i) - i) * part(x, 0.12, 0.3);
-    return one + (target[i] - one) * part(x, 0.26 + late1 * 0.5, 0.85 + late1 * 0.5);
+    return one + (target[i] - one) * part(x, 0.24 + late1 * 0.5, 0.76 + late1 * 0.5);
   };
   let run;
   let line = Infinity; // where the flag falls, in the leader's metres
@@ -151,14 +151,14 @@ export function makeClip(track, cars, { half, launch = 0, late = 0 }) {
 }
 
 // Where across the road each car wants to be: on the inside of the corner, and
-// next to a car that is alongside, never in it.
-export function sidesOf(track, now, clip, t) {
-  return now.map((a, i) => {
-    if (a.stopped) return 11;
+// to its own side of a car that is alongside. `field` are the cars as they are.
+function sidesOf(track, field, now, clip, t) {
+  return field.map((a, i) => {
+    if (now[i].stopped) return 11;
     let side = 0, near = 0;
-    now.forEach((b, k) => {
-      if (k === i || b.stopped) return;
-      const w = 1 - Math.max(0, Math.abs(a.d - b.d) - 5) / 6;
+    field.forEach((b, k) => {
+      if (k === i || now[k].stopped) return;
+      const w = 1 - Math.max(0, Math.abs(a.d - b.d) - 7) / 9;
       if (w <= 0) return;
       side += (i < k ? -1 : 1) * 2.4 * Math.min(1, w * 1.6);
       near = Math.max(near, Math.min(1, w));
@@ -169,4 +169,92 @@ export function sidesOf(track, now, clip, t) {
     const f = part(t, 1.6, 5);
     return clip.slot(i) * (1 - f) + want * f;
   });
+}
+
+// A car with a little air around it, in metres; the car itself is 5.6 by 2.
+const BODY = { long: 6.3, wide: 2.5 };
+const SHELL = { long: 5.9 / 2, wide: 2.3 / 2 };
+
+// Whether two cars, as they stand on the road, are in each other.
+export function touching(p, q, { long, wide } = SHELL) {
+  const x = q.x - p.x, z = q.z - p.z;
+  if (x * x + z * z > 4 * (long * long + wide * wide)) return false;
+  const c = Math.abs(p.dx * q.dx + p.dz * q.dz), s = Math.abs(p.dx * q.dz - p.dz * q.dx);
+  const reach = [long + long * c + wide * s, wide + long * s + wide * c];
+  return [p, q].every((o) => Math.abs(x * o.dx + z * o.dz) < reach[0] && Math.abs(z * o.dx - x * o.dz) < reach[1]);
+}
+const CATCH_UP = 16; // m/s a car may go quicker than planned after it was held up
+
+// The cars on the road. The clip says where each should be; here they are
+// solid: nobody moves sideways into a car that is alongside, and who has no way
+// past waits behind.
+export function makeField(track, clip, count) {
+  const field = Array.from({ length: count }, (_, i) => ({ d: null, side: clip.slot(i), aim: 0 }));
+  // The inside of a corner is shorter than the middle of the road, where the
+  // metres are counted, so cars need more of them there.
+  const room = (a, b) => {
+    const k = track.bendAt((a.d + b.d) / 2);
+    return BODY.long / clamp(1 - Math.max(k * a.side, k * b.side), 0.55, 1);
+  };
+  // The last word: a move that would end in another car is made shorter, or not
+  // at all. Nobody touches at the start, so nobody ever does.
+  const free = (i, d, side) => {
+    const p = track.at(d, side);
+    return field.every((b, k) => k === i || b.at == null || !touching(p, b.at));
+  };
+  const move = (i, d, side) => {
+    const a = field[i];
+    if (a.at == null) while (!free(i, d, side)) d -= 0.5;
+    else {
+      const tries = [[1, 1], [1, 0], [0.75, 0], [0.5, 0], [0.25, 0], [0, 1], [0, 0]];
+      const [f, g] = tries.find(([x, y]) => free(i, a.d + (d - a.d) * x, a.side + (side - a.side) * y)) || [0, 0];
+      d = a.d + (d - a.d) * f;
+      side = a.side + (side - a.side) * g;
+    }
+    Object.assign(a, { d, side, at: track.at(d, side) });
+  };
+  // From the front to the back: up to the car ahead and no further.
+  const queue = (goal, sides) => {
+    const order = field.map((_, i) => i).sort((a, b) => (field[b].d ?? goal[b]) - (field[a].d ?? goal[a]));
+    order.forEach((i, at) => {
+      const a = field[i];
+      let d = goal[i];
+      for (let k = 0; k < at; k++) {
+        const b = field[order[k]];
+        if (Math.abs(sides[i] - b.side) < BODY.wide - 1e-6) d = Math.min(d, b.d - room({ d, side: sides[i] }, b));
+      }
+      // Nobody rolls backwards.
+      move(i, a.d == null ? d : Math.max(a.d, d), sides[i]);
+    });
+  };
+  return {
+    cars: field,
+    step(t, dt) {
+      const now = clip.at(t);
+      if (field[0].d == null) {
+        const line = now.map((c) => ({ d: c.d }));
+        now.forEach((c, i) => (field[i].aim = c.d));
+        queue(now.map((c) => c.d), sidesOf(track, line, now, clip, t));
+        return now;
+      }
+      if (!dt) return now;
+      const want = sidesOf(track, field, now, clip, t);
+      const sides = field.map((a, i) => {
+        const go = (want[i] - a.side) * (1 - Math.exp(-dt * (now[i].stopped ? 1.6 : 2.6)));
+        let side = a.side + clamp(go, -4.5 * dt, 4.5 * dt);
+        field.forEach((b, k) => {
+          if (k === i || Math.abs(a.d - b.d) >= room(a, b)) return;
+          if (b.side > a.side) side = Math.min(side, Math.max(a.side, b.side - BODY.wide));
+          else side = Math.max(side, Math.min(a.side, b.side + BODY.wide));
+        });
+        return side;
+      });
+      queue(field.map((a, i) => {
+        const pace = Math.max(0, now[i].d - a.aim);
+        a.aim = now[i].d;
+        return Math.min(now[i].d, a.d + pace + CATCH_UP * dt);
+      }), sides);
+      return now;
+    },
+  };
 }
