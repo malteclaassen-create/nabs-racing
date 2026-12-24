@@ -819,6 +819,12 @@ export const api = {
   notifications: () => request("/notifications", { userAuth: true }),
   notificationsCount: () => request("/notifications/count", { userAuth: true }),
   markNotificationsSeen: () => request("/notifications/seen", { method: "POST", userAuth: true }),
+  // The bell on this device (utils/phonePush.js).
+  pushKey: () => request("/notifications/push", { userAuth: true }),
+  pushSave: (subscription, topics) =>
+    request("/notifications/push", { method: "POST", body: { subscription, topics }, userAuth: true }),
+  pushRemove: (endpoint) => request("/notifications/push/remove", { method: "POST", body: { endpoint }, userAuth: true }),
+  pushTest: (endpoint) => request("/notifications/push/test", { method: "POST", body: { endpoint }, userAuth: true }),
   adminNotificationSettings: () => request("/admin/notification-settings", { auth: true }),
   saveNotificationSettings: (settings) =>
     request("/admin/notification-settings", { method: "PUT", body: { settings }, auth: true }),

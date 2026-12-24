@@ -23,6 +23,7 @@ import { ensureNewsReactionTables } from "./newsReactions.js";
 import { ensureSeasonAwardTable } from "./seasonAwards.js";
 import { ensureWrappedViewTable } from "./wrappedViews.js";
 import { ensureTeamSignupTable } from "./teamSignups.js";
+import { ensurePushTable } from "./push.js";
 
 // Add a column only if it isn't already there (SQLite has no
 // ADD COLUMN IF NOT EXISTS). `def` is everything after the name, e.g. "INTEGER".
@@ -999,6 +1000,8 @@ export async function ensureAppSchema(prisma) {
   await ensureDuelTable(prisma);
   await ensureRoadTables(prisma);
   await ensurePartyTable(prisma);
+  // Phones that get the bell as push messages.
+  await ensurePushTable(prisma);
 
   await migrateLiveLinksToSeries(prisma);
   await resetReferralsOnce(prisma);

@@ -5,6 +5,7 @@ import { api } from "../api/client.js";
 import { useAuth } from "../hooks/useAuth.js";
 import { useVisiblePoll } from "../hooks/useVisiblePoll.js";
 import { useTour } from "./Tour.jsx";
+import { pushSupport, syncPush } from "../utils/phonePush.js";
 import { motionOff } from "../hooks/motion.js";
 import { GearIcon } from "./SettingsPanel.jsx";
 import { ArrowLeftRight, Bell, Camera, ChatBubble, Clock, FlagCheckered, Inbox, Medal, Megaphone, Newspaper, RatingCard, UserPlus, ChessKnight } from "./icons/filled.jsx";
@@ -68,7 +69,7 @@ function timeAgo(iso) {
 const POLL_MS = 60_000;
 
 export default function NotificationBell({ className = "" }) {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, user } = useAuth();
   const navigate = useNavigate();
   const { startTour } = useTour();
   const [open, setOpen] = useState(false);
@@ -83,6 +84,11 @@ export default function NotificationBell({ className = "" }) {
     if (isLoggedIn) return;
     setUnread(0);
     setItems(null);
+  }, [isLoggedIn]);
+
+  // A device that is switched on tells the server its current push address.
+  useEffect(() => {
+    if (isLoggedIn) syncPush();
   }, [isLoggedIn]);
 
   // Unread badge: poll once a minute while logged in; refetch on login/logout.
@@ -249,6 +255,19 @@ export default function NotificationBell({ className = "" }) {
               )}
             </div>
 
+            {/* Only while this device could have them and does not. A login without a
+                driver has no settings panel yet to switch them on in. */}
+            {user?.driverId && pushOffer() && (
+              <Link
+                to="/profile?tab=settings#phone"
+                onClick={close}
+                className="flex w-full items-center gap-2.5 border-t border-border px-4 py-3 text-left text-sm font-semibold text-medium transition hover:bg-surface2 hover:text-dark"
+              >
+                <Bell className="h-4 w-4" />
+                Get these on this device
+              </Link>
+            )}
+
             {/* Settings live down here, and that is the whole point: theme and
                 the Lite performance mode are otherwise a panel of the personal
                 area, which needs a Discord login behind it. A visitor who just
@@ -272,6 +291,11 @@ export default function NotificationBell({ className = "" }) {
     </div>
   );
 }
+
+const pushOffer = () => {
+  const support = pushSupport();
+  return support === "ready" ? Notification.permission === "default" : support !== "unsupported";
+};
 
 // "3 new" chip next to the header while the freshly-opened list still carries
 // unread rows; nothing when everything was seen before.

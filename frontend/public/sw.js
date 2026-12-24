@@ -142,3 +142,52 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// ---------------------------------------------------------------------------
+// The bell on the phone (backend/src/lib/push.js sends, utils/phonePush.js
+// switches it on). A message is { title, body, link, tag }.
+// ---------------------------------------------------------------------------
+self.addEventListener("push", (event) => {
+  let n = {};
+  try {
+    n = event.data?.json() || {};
+  } catch {
+    /* shown as a plain note below: browsers insist that every push shows something */
+  }
+  event.waitUntil(
+    self.registration.showNotification(n.title || "NABS Racing League", {
+      body: n.body || "",
+      icon: "/icon-192.png",
+      badge: "/badge-96.png",
+      tag: n.tag || undefined,
+      // A replaced note rings again: it says something new (your move, again).
+      renotify: !!n.tag,
+      data: { link: n.link || "/" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  let link = event.notification.data?.link || "/";
+  // A guided walk-through (Tour.jsx) starts from the address here.
+  if (link.startsWith("tour:")) link = `/?tour=${encodeURIComponent(link.slice(5))}`;
+  const url = new URL(link, self.location.origin);
+  event.waitUntil(
+    (async () => {
+      if (url.origin === self.location.origin) {
+        const open = await self.clients.matchAll({ type: "window" });
+        const page = open.find((c) => c.focused) || open[0];
+        if (page) {
+          try {
+            const there = (await page.navigate(url.href)) || page;
+            return await there.focus();
+          } catch {
+            /* cannot be steered: a new window below */
+          }
+        }
+      }
+      return self.clients.openWindow(url.href);
+    })()
+  );
+});

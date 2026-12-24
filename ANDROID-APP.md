@@ -4,7 +4,7 @@ The NABS Racing app for Android phones, handed out as a download from the site
 rather than through the Play Store. This guide is for the league admin. Most of
 it is done once.
 
-**What the app is.** Two things in one:
+**What the app is.** Three things in one:
 
 - **The website, full screen.** Open the app and nabsracing.com opens in the
   phone's browser with no address bar, with the browser's own login. Nothing of
@@ -15,6 +15,11 @@ it is done once.
   of the widget, takes a picture of it, and puts that on the home screen. The
   page runs the iPhone widgets' own code (`nabs-core.js`), so a new widget
   version reaches Android phones with their next refresh, without a new app.
+
+- **Notifications** (from version 1.5). A member turns them on inside the app:
+  My Profile -> Settings -> Notifications. They are the site's own bell entries,
+  sent by the server (`backend/src/lib/push.js`). The same switch works in a
+  normal browser, and on an iPhone once the site is on the home screen.
 
 **Where things are.**
 

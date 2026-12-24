@@ -240,7 +240,9 @@ export default function Privacy() {
           </Item>
           <Item term="Notifications:">
             the entries behind the bell, and the moment you last opened it, so that unread ones can
-            stay marked unread.
+            stay marked unread. If you turn on notifications for a device, we also keep the address your
+            browser gives us for it and which kinds you want. Turning them off there, signing out or
+            deleting your account ends it.
           </Item>
           <Item term="Daily games:">
             your guesses, quiz answers, reaction times and track drawing for each day you play. The leaderboard shows
@@ -300,6 +302,11 @@ export default function Privacy() {
             only on pages that embed a stream or a video. Those players are loaded from their
             providers, which means your browser contacts them and their own privacy terms apply. We
             use YouTube's no-cookie player wherever YouTube offers it.
+          </Item>
+          <Item term="Your browser's push service">
+            only if you turn on notifications for a device. They travel through the company that makes
+            the browser (Google, Apple, Mozilla or Microsoft). The text is encrypted, so that company
+            can see that something was sent, but not what it says.
           </Item>
           <Item term="Our hosting provider">
             operates the server the site and its database run on.

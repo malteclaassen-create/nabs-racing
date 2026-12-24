@@ -646,6 +646,19 @@ model Notification {
   @@index([createdAt])
 }
 
+// A browser or phone that gets the bell as push messages (lib/push.js). Raw
+// SQL like Notification. topics = JSON array of the switches that are on.
+model PushDevice {
+  endpoint  String @id
+  discordId String
+  p256dh    String
+  auth      String
+  topics    String
+  createdAt String
+
+  @@index([discordId])
+}
+
 // Member-only download catalogue (self-hosted Assetto Corsa resources: tracks,
 // safety car, CSP, Real Penalty, the F1 car, replays…). The large binaries live
 // on the host's disk under backend/downloads/; this row only holds the metadata

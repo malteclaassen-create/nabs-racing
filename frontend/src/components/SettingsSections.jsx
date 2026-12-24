@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Snowflake } from "lucide-react";
 import SlidingTabs from "./SlidingTabs.jsx";
+import PhoneNotifications from "./PhoneNotifications.jsx";
 import { useTheme } from "../hooks/useTheme.js";
 import { useGraphics } from "../hooks/useGraphics.js";
 import { useWinter } from "../hooks/useWinter.js";
@@ -265,6 +266,14 @@ export default function SettingsSections() {
           </Link>
         </Setting>
       </Card>
+
+      {isLoggedIn && (
+        <Card eyebrow="Notifications">
+          <Setting title="On this device" hint="What the bell shows can also reach you while the site is closed. Each phone and computer has its own switch.">
+            <PhoneNotifications />
+          </Setting>
+        </Card>
+      )}
 
       {/* Only a signed-in member has a picture in the bar to press, so this
           setting is only a question for one. */}

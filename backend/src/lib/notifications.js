@@ -23,6 +23,7 @@ import { dbListSeries } from "./series.js";
 import { stillToAnswer, reachableDiscordIds, splitByReach } from "./stillToAnswer.js";
 import { cardUnlockInputs } from "../services/driverProfileService.js";
 import { readReserveRules, seatBlock } from "./reserveRules.js";
+import { pushNotification } from "./push.js";
 
 // Type keys the frontend maps to icons: RESULTS | REMINDER | DOWNLOAD | MARKET.
 // New kinds (achievements, card frames, ...) just add a key + an icon.
@@ -47,10 +48,12 @@ export async function dbCreateNotification(
 ) {
   const id = randomUUID();
   const now = new Date().toISOString();
-  await prisma.$executeRaw`
+  const added = await prisma.$executeRaw`
     INSERT OR IGNORE INTO "Notification"
       ("id","type","title","body","link","recipientId","dedupeKey","createdAt")
     VALUES (${id}, ${type}, ${title}, ${body}, ${link}, ${recipientId}, ${dedupeKey}, ${now})`;
+  // Only an entry that is really new rings a phone, never a repeat.
+  if (Number(added) > 0) pushNotification(prisma, { id, type, title, body, link, recipientId, dedupeKey });
 }
 
 // Admin to-dos (type ADMIN: a server reset to answer, a login without a

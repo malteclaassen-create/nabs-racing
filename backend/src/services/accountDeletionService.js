@@ -36,6 +36,7 @@
 // not roll back a deletion the member has already been told about, and a
 // leftover file nothing points at is harmless.
 import { forgetChessMember } from "./chessService.js";
+import { forgetPushMember } from "../lib/push.js";
 import { forgetDuelMember } from "./duelService.js";
 import { forgetPartyMember } from "./roadPartyService.js";
 import { forgetLiveMember } from "./liveGamesService.js";
@@ -223,6 +224,8 @@ export async function deleteMemberAccount(prisma, discordId) {
     /* no studio table on this database */
   }
   forgetLiveMember(discordId);
+  // The phones that got their notifications.
+  await forgetPushMember(prisma, discordId).catch(() => {});
   // Their daily games (services/gamesService.js), off the leaderboard with them.
   try {
     await prisma.$executeRawUnsafe(`DELETE FROM "GamePlay" WHERE "discordId" = ?`, discordId);
