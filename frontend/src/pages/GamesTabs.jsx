@@ -31,6 +31,7 @@ export default function GamesTabs({ game, value }) {
         { key: "today", label: game === "chess" ? "Daily puzzle" : "Today" },
         { key: "endless", label: "Endless" },
         ...(game === "chess" ? [{ key: "1v1", label: "1 v 1" }] : []),
+        ...(game === "billion" ? [{ key: "duel", label: "Duel" }] : []),
       ]}
     />
   );

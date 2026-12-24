@@ -1224,3 +1224,21 @@ model ChessGame {
 
   @@index([status])
 }
+
+// A quiz duel of One in a Nabsillion (services/duelService.js).
+model GameDuel {
+  id        String  @id
+  byId      String
+  toId      String?
+  pack      String
+  status    String
+  keys      String
+  byRounds  String  @default("[]")
+  toRounds  String  @default("[]")
+  result    String?
+  version   Int     @default(1)
+  endsAt    BigInt
+  updatedAt BigInt
+
+  @@index([status, updatedAt])
+}

@@ -12,6 +12,8 @@ import { COVERS } from "./GamesCovers.jsx";
 import BillionGame from "./GamesBillion.jsx";
 import ChessGame from "./GamesChess.jsx";
 import EndlessGame from "./GamesEndless.jsx";
+import DuelGame from "./GamesDuel.jsx";
+import { duelNote } from "./duelPage.mjs";
 import RoadGame from "./GamesRoad.jsx";
 import RoadTogether, { useParties } from "./GamesRoadTogether.jsx";
 import GamesTabs from "./GamesTabs.jsx";
@@ -84,6 +86,7 @@ export default function Games() {
   const wanted = params.get("play") || "";
   const game = wanted === "road" || Object.hasOwn(GAMES, wanted) ? wanted : null;
   const endless = !!game && params.get("view") === "endless";
+  const duel = game === "billion" && (params.get("view") === "duel" || params.has("duel"));
   const pack = params.get("pack") || undefined;
   const from = useRef(game);
   useEffect(() => {
@@ -138,10 +141,14 @@ export default function Games() {
         // The career and the table go below the six cards, over the whole width.
         <div className="cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Object.keys(GAMES).map((key, i) => (
-            <CoverCard key={key} game={key} state={stateOf(key)} waiting={key === "chess" ? data?.chessWaiting : 0} i={i} />
+            <CoverCard key={key} game={key} state={stateOf(key)} waiting={key === "chess" ? data?.chessWaiting : 0} note={key === "billion" ? duelNote(data?.duels) : null} i={i} />
           ))}
           <RoadCard i={Object.keys(GAMES).length} />
           <Leaderboard board={board} i={Object.keys(GAMES).length + 1} />
+        </div>
+      ) : duel && data ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <DuelGame key={who} id={params.get("duel")} data={data} canPlay={isLoggedIn} />
         </div>
       ) : endless && data ? (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -168,7 +175,7 @@ export default function Games() {
 }
 
 // One game on the overview, built like a card on /news.
-function CoverCard({ game, state, waiting, i }) {
+function CoverCard({ game, state, waiting, note, i }) {
   const { title, summary } = GAMES[game];
   const Cover = COVERS[game];
   const begun = !!(state?.guesses?.length || state?.attempts?.length || state?.rounds?.length || state?.current || state?.tried);
@@ -186,6 +193,7 @@ function CoverCard({ game, state, waiting, i }) {
       <div className="flex flex-1 flex-col p-4">
         <h2 className="font-display text-lg font-extrabold leading-tight tracking-tight text-dark">{title}</h2>
         <p className="mt-2 text-sm leading-relaxed text-light">{summary}</p>
+        {note && <p className="mt-2 text-xs font-semibold text-accent">{note}</p>}
         <div className="mt-auto flex min-h-[2rem] items-center gap-1.5 pt-3 text-xs font-semibold text-medium">
           {waiting > 0 ? (
             <span className="text-accent">{waiting === 1 ? "A chess game is waiting for you" : `${waiting} chess games are waiting for you`}</span>

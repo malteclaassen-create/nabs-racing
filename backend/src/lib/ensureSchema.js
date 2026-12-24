@@ -11,6 +11,7 @@
 import { ensureGameTables } from "../services/gamesService.js";
 import { ensureChessTable } from "../services/chessService.js";
 import { ensureEndlessTable } from "../services/endlessService.js";
+import { ensureDuelTable } from "../services/duelService.js";
 import { ensureRoadTables } from "../services/roadService.js";
 import { ensurePartyTable } from "../services/roadPartyService.js";
 import { getActiveSeries } from "./series.js";
@@ -995,6 +996,7 @@ export async function ensureAppSchema(prisma) {
   // Chess between members (services/chessService.js, migration chess).
   await ensureChessTable(prisma);
   await ensureEndlessTable(prisma);
+  await ensureDuelTable(prisma);
   await ensureRoadTables(prisma);
   await ensurePartyTable(prisma);
 

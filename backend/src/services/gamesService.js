@@ -639,7 +639,12 @@ async function todaysQuestions(prisma, { bank }, day) {
   const recent = await prisma.$queryRawUnsafe(
     `SELECT "answer" FROM "GamePuzzle" WHERE "game" = 'billion' AND "day" >= ? AND "day" < ?`, shiftDay(day, -BILLION_REPEAT_DAYS), day
   );
-  const drawn = JSON.stringify(drawQuestions(bank, new Set(recent.flatMap((r) => JSON.parse(r.answer))), (n) => randomInt(n), keys));
+  // Nor one of a quiz duel (duelService.js) that is still on or was played in
+  // the last day: its answers have been seen.
+  const duels = await prisma.$queryRawUnsafe(
+    `SELECT "keys" AS "answer" FROM "GameDuel" WHERE "status" IN ('open','active') OR ("status" = 'done' AND "updatedAt" > ?)`, Date.now() - 86_400_000
+  ).catch(() => []);
+  const drawn = JSON.stringify(drawQuestions(bank, new Set([...recent, ...duels].flatMap((r) => JSON.parse(r.answer))), (n) => randomInt(n), keys));
   if (kept) {
     await prisma.$executeRawUnsafe(
       `UPDATE "GamePuzzle" SET "answer" = ? WHERE "day" = ? AND "game" = 'billion' AND "answer" = ?`, drawn, day, kept

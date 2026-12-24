@@ -20,9 +20,10 @@ import { billionText, withDeadline } from "./gamesPage.mjs";
 
 // `calls`: the endless mode's own next and answer. There one question follows
 // the other until one is missed (`state.lost`), and `tries` is null.
-// `pack`: what the questions are about (GamesEndless.jsx).
+// `pack`: what the questions are about (GamesEndless.jsx). `texts`: a quiz duel's
+// own { intro, total, note } (GamesDuel.jsx).
 const ABOUT = { nabs: "NABS", f1: "Formula 1", mixed: "NABS and Formula 1" };
-export default function BillionGame({ pack = "nabs", state, day, data, canPlay, onState, onScored, calls }) {
+export default function BillionGame({ pack = "nabs", state, day, data, canPlay, onState, onScored, calls, texts }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const { current, rounds } = state;
@@ -83,15 +84,15 @@ export default function BillionGame({ pack = "nabs", state, day, data, canPlay, 
         ) : phase === "quay" ? (
           <div className="relative mx-3 space-y-4 rounded-xl bg-[#060e1e]/85 p-4">
             <p className="text-sm text-white/85">
-              {calls ? `One question about ${ABOUT[pack]} after another, with many right answers each, until you miss one.` : "Seven questions about NABS with many right answers each."} Find one nobody else would think of: the rarer it is, the
-              deeper you dive. You have {state.seconds} seconds per question, and they start when you press the button.
+              {texts ? texts.intro : <>{calls ? `One question about ${ABOUT[pack]} after another, with many right answers each, until you miss one.` : "Seven questions about NABS with many right answers each."} Find one nobody else would think of: the rarer it is, the
+              deeper you dive. You have {state.seconds} seconds per question, and they start when you press the button.</>}
             </p>
             {canPlay && <NextButton onClick={next} disabled={busy} label="Start" />}
           </div>
         ) : (
           !diving && (
             <div className="content-in relative mx-3 mb-3 mt-auto space-y-4 rounded-xl bg-[#060e1e]/85 p-4">
-              {state.done ? <Total state={state} day={day} last={last} /> : <Verdict round={last} />}
+              {state.done ? texts?.total || <Total state={state} day={day} last={last} /> : <Verdict round={last} />}
               {state.lost && (
                 <p className="text-sm font-bold">
                   {rounds.length > 1 ? `This run is over: ${rounds.length - 1} right in a row, ${state.score} points.` : "This run is over before it began."}
@@ -108,7 +109,7 @@ export default function BillionGame({ pack = "nabs", state, day, data, canPlay, 
       {/* The last one is written out above until all seven are done. */}
       {!current && !diving && <Rounds rounds={state.done ? rounds : rounds.slice(0, -1)} />}
       <p className="text-xs leading-relaxed text-light">
-        An obvious answer is worth 15, then 35, 60, 85 and 100 for one in a nabsillion. It goes by how often somebody did it in {pack === "f1" ? "Formula 1 since 1950" : pack === "mixed" ? "all NABS seasons or in Formula 1 since 1950" : "all NABS seasons"}. Three wrong names end a question{calls ? " and the run." : ". 700 is the most you can get, and every 70 is a point on the leaderboard."}
+        {texts ? texts.note : <>An obvious answer is worth 15, then 35, 60, 85 and 100 for one in a nabsillion. It goes by how often somebody did it in {pack === "f1" ? "Formula 1 since 1950" : pack === "mixed" ? "all NABS seasons or in Formula 1 since 1950" : "all NABS seasons"}. Three wrong names end a question{calls ? " and the run." : ". 700 is the most you can get, and every 70 is a point on the leaderboard."}</>}
       </p>
     </>
   );
