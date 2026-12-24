@@ -12,6 +12,7 @@ export const TAB_GROUPS = [
     label: "Race weekend",
     tabs: [
       { id: "races", label: "Races & results", scoped: true },
+      { id: "server", label: "Server entry list", scoped: true },
       { id: "attendance", label: "Attendance", scoped: true },
       { id: "votes", label: "Combo votes", scoped: true },
     ],
@@ -54,6 +55,7 @@ export const JOBS = [
   { tab: "races", title: "Mystery track", words: "mystery track hidden secret reveal" },
   { tab: "races", title: "Round poster, recording and timetable", words: "poster picture image video youtube recording stream timetable practice qualifying" },
   { tab: "races", title: "A round's own points (finale, double points)", words: "finale double points multiplier round table" },
+  { tab: "server", title: "Entry list file for the race server", words: "entry_list.ini entrylist server file download export skin steam guid car slots" },
   { tab: "attendance", title: "Who turned up and who said yes", words: "attendance signups sign-ups no show csv export present" },
   { tab: "votes", title: "Combo vote: members pick the next car and track", words: "vote voting poll combo combos car track next round week sahara pick choose members" },
   { tab: "votes", title: "Race the winning combo", words: "vote winner result combo apply round car track tie closed" },

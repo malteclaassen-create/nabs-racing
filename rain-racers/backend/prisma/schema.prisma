@@ -73,6 +73,11 @@ model Season {
   ballastMode       String         @default("OFF")
   ballastTable      String?
   restrictorTable   String?
+  // For the race server's entry_list.ini: the car's folder name, the skins to
+  // hand out (comma separated) and the places on the server (null = no limit).
+  acCar             String?
+  acSkins           String?
+  acSlots           Int?
   createdAt         DateTime       @default(now())
   races             Race[]
   liveries          Livery[]
@@ -126,6 +131,8 @@ model Entry {
   teamId   Int?
   team     Team?  @relation(fields: [teamId], references: [id], onDelete: SetNull)
   number   Int?
+  // the driver's own skin on the race server (folder name)
+  acSkin   String?
 
   @@unique([seasonId, driverId])
 }
@@ -185,6 +192,10 @@ model Race {
   // This round's own points table for all its races as JSON; null = the
   // season's.
   pointsTable      String?
+  // The round's own car and skins on the race server (folder names); null =
+  // the season's.
+  acCar            String?
+  acSkins          String?
   importedAt       DateTime?
   results          Result[]
   qualifying       QualiResult[]

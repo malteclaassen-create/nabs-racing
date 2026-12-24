@@ -15,6 +15,7 @@ import { restartLive, probeServer } from "../live/relay.js";
 import { loadHistory } from "../lib/history.js";
 import { pollOut, comboName, POLL_INCLUDE, MIN_OPTIONS, MAX_OPTIONS } from "../lib/polls.js";
 import { ballastFor, entryListLines, BALLAST_MODES } from "../lib/ballast.js";
+import { buildEntryList, ENTRY_LIST_MODES } from "../lib/entryList.js";
 
 const router = Router();
 router.use("/admin", requireAdmin);
@@ -304,6 +305,9 @@ router.put("/admin/seasons/:id", wrap(async (req, res) => {
   if (b.ballastMode !== undefined) data.ballastMode = BALLAST_MODES.includes(b.ballastMode) ? b.ballastMode : "OFF";
   if (b.ballastTable !== undefined) data.ballastTable = tableJson(b.ballastTable);
   if (b.restrictorTable !== undefined) data.restrictorTable = tableJson(b.restrictorTable);
+  if (b.acCar !== undefined) data.acCar = optText(b.acCar, 120);
+  if (b.acSkins !== undefined) data.acSkins = optText(b.acSkins, 5000);
+  if (b.acSlots !== undefined) data.acSlots = optInt(b.acSlots) > 0 ? optInt(b.acSlots) : null;
   const season = await prisma.season.update({ where: { id: id(req.params.id) }, data });
   if (b.isCurrent) await makeCurrent(season);
   res.json(season);
@@ -368,6 +372,7 @@ router.put("/admin/entries/:id", wrap(async (req, res) => {
   const data = {};
   if (req.body?.teamId !== undefined) data.teamId = optInt(req.body.teamId);
   if (req.body?.number !== undefined) data.number = optInt(req.body.number);
+  if (req.body?.acSkin !== undefined) data.acSkin = optText(req.body.acSkin, 120);
   const entry = await prisma.entry.update({ where: { id: id(req.params.id) }, data });
   if ("teamId" in data) await recomputeResultTeams(prisma, entry.seasonId, entry.driverId);
   res.json(entry);
@@ -592,6 +597,8 @@ function raceData(body) {
   if (body.notes !== undefined) data.notes = optText(body.notes, 5000);
   if (body.raceCount != null) data.raceCount = Math.max(1, Math.min(MAX_RACES, optInt(body.raceCount) ?? 1));
   if (body.car !== undefined) data.car = optText(body.car, 120);
+  if (body.acCar !== undefined) data.acCar = optText(body.acCar, 120);
+  if (body.acSkins !== undefined) data.acSkins = optText(body.acSkins, 5000);
   if (body.mysteryTrack !== undefined) data.mysteryTrack = !!body.mysteryTrack;
   if (body.videoUrl !== undefined) data.videoUrl = /^https:\/\//.test(text(body.videoUrl, 500)) ? text(body.videoUrl, 500) : null;
   if (body.imageUrl !== undefined) data.imageUrl = imageRef(body.imageUrl);
@@ -639,6 +646,34 @@ router.get("/admin/races/:id/ballast", wrap(async (req, res) => {
   const drivers = await prisma.driver.findMany({ where: { id: { in: ballast.drivers.map((d) => d.driver.id) } }, select: { id: true, steamGuid: true } });
   const guid = new Map(drivers.map((d) => [d.id, d.steamGuid]));
   res.json({ ...ballast, entryList: entryListLines(ballast, (driverId) => guid.get(driverId) || null) });
+}));
+
+// The round's whole entry_list.ini, with who is missing from it and why.
+router.get("/admin/races/:id/entry-list", wrap(async (req, res) => {
+  const race = await prisma.race.findUnique({ where: { id: id(req.params.id) }, include: { season: true } });
+  if (!race) throw fail(404, "Race not found.");
+  const { seasonId, season } = race;
+  const [entries, signups, races, settings, manualPoints, teamIds, teams] = await Promise.all([
+    prisma.entry.findMany({ where: { seasonId }, include: { driver: true } }),
+    prisma.signup.findMany({ where: { raceId: race.id }, include: { user: { include: { driver: true } } } }),
+    seasonRaces(seasonId),
+    getSettings(),
+    prisma.manualPoints.findMany({ where: { seasonId } }),
+    teamsAtRound(seasonId, race.round),
+    prisma.team.findMany({ where: { seriesId: season.seriesId } }),
+  ]);
+  const teamName = new Map(teams.map((t) => [t.id, t.name]));
+  res.json(
+    buildEntryList({
+      season,
+      race,
+      entries,
+      signups,
+      ballast: ballastFor(race, races, settings, { season, manualPoints }),
+      teamOf: (driverId) => teamName.get(teamIds.get(driverId)),
+      mode: ENTRY_LIST_MODES.includes(req.query.mode) ? req.query.mode : "yes",
+    }),
+  );
 }));
 
 router.delete("/admin/races/:id", wrap(async (req, res) => {

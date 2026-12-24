@@ -11,6 +11,7 @@ import EntriesAdmin from "./EntriesAdmin.jsx";
 import TeamsAdmin from "./TeamsAdmin.jsx";
 import SeriesAdmin from "./SeriesAdmin.jsx";
 import DriversAdmin from "./DriversAdmin.jsx";
+import ServerListAdmin from "./ServerListAdmin.jsx";
 import AttendanceAdmin from "./AttendanceAdmin.jsx";
 import MembersAdmin from "./MembersAdmin.jsx";
 import DownloadsAdmin from "./DownloadsAdmin.jsx";
@@ -33,6 +34,7 @@ import LiveriesAdmin from "./LiveriesAdmin.jsx";
 
 const PAGES = {
   races: RacesAdmin,
+  server: ServerListAdmin,
   attendance: AttendanceAdmin,
   votes: VotesAdmin,
   liveries: LiveriesAdmin,

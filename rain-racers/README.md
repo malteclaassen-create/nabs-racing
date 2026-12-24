@@ -27,6 +27,8 @@ teams, if it has any):
   picture) on the series' Liveries page, the admin downloads, approves or
   sends it back with a note, and approved ones show in the gallery
 - **Sign-ups** for the next races with Discord
+- **Server entry list**: the race server's `entry_list.ini` for a round, made
+  from the entry list and the sign-ups, with Steam ids, skins and ballast
 - **Combo votes**: the league puts up a few car and track combos for a
   round nobody knows yet (Sahara Saturdays), the members vote, and the
   winner is raced
@@ -117,7 +119,15 @@ they fold into one line.
    takes off points; the arrows change the order by hand.
 8. **Attendance:** every driver against every round: raced, what they
    answered in the sign-up, and who said yes and did not start (CSV export).
-9. **Combo votes** (a calendar nobody knows, like Sahara Saturdays): pick
+9. **Server entry list:** set the car (its folder name in
+   `content/cars`), the skins to hand out and the places on the server once
+   per season; a round can have a car of its own. Then pick the round and
+   download its `entry_list.ini`. The page names who is left out and why (no
+   Steam id, no driver linked to the Discord account, no place left). The
+   server's `server_cfg.ini` needs the same car under `CARS`. A server
+   manager writes its own `entry_list.ini` when it starts an event, so there
+   the drivers go into the event's entry list.
+10. **Combo votes** (a calendar nobody knows, like Sahara Saturdays): pick
    the round (one already on the calendar, or a new one a week after the
    last), when voting closes, and the combos (car, track, a note). The vote
    shows on the series page and the round's page; members signed in with
