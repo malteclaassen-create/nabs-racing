@@ -3,16 +3,20 @@ package com.nabsracing.app
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import com.google.androidbrowserhelper.trusted.LauncherActivity
 import com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 // The app's front door opens without throwing, with this app's manifest
@@ -35,6 +39,20 @@ class LaunchSmokeTest {
     fun theActivitiesTheLauncherSwitchesOnAreDeclared() {
         val context = Robolectric.buildActivity(LauncherActivity::class.java).get()
         context.packageManager.getActivityInfo(ComponentName(context, ManageDataLauncherActivity::class.java), 0)
+    }
+
+    // Chrome looks for the app that opens the site's address and gives it the
+    // notifications; in 1.5 none did, and they came from Chrome as "possible spam".
+    // A sign-in coming back must not land in the app when it began in the browser.
+    @Test
+    fun theAppOpensTheHomePageAndNothingElseOfTheSite() {
+        val packages = RuntimeEnvironment.getApplication().packageManager
+        fun opens(url: String) = packages.queryIntentActivities(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)), PackageManager.MATCH_DEFAULT_ONLY,
+        ).any { it.activityInfo.packageName == "com.nabsracing.app" }
+        assertTrue(opens("https://nabsracing.com/"))
+        assertTrue(opens("https://nabsracing.com"))
+        assertFalse(opens("https://nabsracing.com/auth/discord/callback?code=x"))
     }
 
     // The widget's settings open, with the driver name first: below the widget
