@@ -455,13 +455,14 @@
         }
        ],
        "car": "Formula 4 (KERS)",
-       "image": "fis-2-r5.jpg"
+       "image": "fis-2-r5.jpg",
+       "videoUrl": "https://www.youtube.com/watch?v=HS2kY5ks5N8"
       },
       {
        "round": 6,
        "name": "Hněv Panny Marie",
-       "track": "",
-       "mysteryTrack": true,
+       "track": "Most",
+       "mysteryTrack": false,
        "startsAt": "2026-11-04T19:10:00.000Z",
        "raceCount": 2,
        "timetable": [
@@ -487,7 +488,8 @@
         }
        ],
        "car": "Formula 4 (KERS)",
-       "image": "fis-2-r6.jpg"
+       "image": "fis-2-r6.jpg",
+       "videoUrl": "https://www.youtube.com/watch?v=xfYXVDy1KiA"
       },
       {
        "round": 7,
@@ -513,7 +515,8 @@
          "length": "27 laps"
         }
        ],
-       "car": "Formula 4 (KERS)"
+       "car": "Formula 4 (KERS)",
+       "videoUrl": "https://www.youtube.com/watch?v=96M_0Xwi7d0"
       },
       {
        "round": 8,
@@ -544,7 +547,8 @@
          "length": "18 laps"
         }
        ],
-       "car": "Formula 4 (KERS)"
+       "car": "Formula 4 (KERS)",
+       "videoUrl": "https://www.youtube.com/watch?v=Rn_gaO8h8Sg"
       },
       {
        "round": 9,
@@ -602,7 +606,8 @@
         8,
         8,
         8
-       ]
+       ],
+       "videoUrl": "https://www.youtube.com/watch?v=CQQStxMlWd0"
       }
      ]
     }
