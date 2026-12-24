@@ -34,7 +34,9 @@ dropped ones, so the totals match. `pointsAdjust` is what Grid Finder paid on to
 the fastest-lap point in FIS 2 and one stewards' deduction of 10.
 
 The results of Protosprint, the Ultimate Touring Challenge, Fictional F3,
-Vacation Tour (round 1) and Miata Madness come from the league's AC Server
+Vacation Tour (round 1), Miata Madness and Sahara Saturdays rounds 5 and 6
+(7 and 14 November 2026, collected on 24 December 2026; the season had no
+other race nights after round 4, so its calendar ends there) come from the league's AC Server
 Manager (<https://sahara.emperorservers.com/results>, collected on 26 October
 2026): its result files, read with the site's own importer (`parseAcResult`).
 A driver's names are tied together by the Steam id in those files (and in

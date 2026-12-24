@@ -744,273 +744,54 @@
       },
       {
        "round": 5,
-       "name": "Week 44",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-10-31T19:10:00.000Z",
+       "name": "R8 LMS at Nicchiarella",
+       "track": "Nicchiarella",
+       "mysteryTrack": false,
+       "startsAt": "2026-11-07T19:55:00.000Z",
        "raceCount": 2,
        "timetable": [
         {
-         "label": "Practice",
-         "at": "2026-10-31T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
          "label": "Qualifying",
-         "at": "2026-10-31T19:00:00.000Z",
-         "length": "10 min"
+         "at": "2026-11-07T19:31:00.000Z"
         },
         {
          "label": "Race 1",
-         "at": "2026-10-31T19:10:00.000Z",
-         "length": "20 min"
+         "at": "2026-11-07T19:55:00.000Z"
         },
         {
          "label": "Race 2",
-         "at": "2026-10-31T19:30:00.000Z",
-         "length": "20 min"
+         "at": "2026-11-07T20:17:00.000Z"
         }
-       ]
+       ],
+       "car": "Audi R8 LMS"
       },
       {
        "round": 6,
-       "name": "Week 45",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-11-07T19:10:00.000Z",
-       "raceCount": 2,
+       "name": "BTCC and Praga at Motegi",
+       "track": "Twin Ring Motegi",
+       "mysteryTrack": false,
+       "startsAt": "2026-11-14T19:34:00.000Z",
+       "raceCount": 3,
        "timetable": [
         {
-         "label": "Practice",
-         "at": "2026-11-07T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
          "label": "Qualifying",
-         "at": "2026-11-07T19:00:00.000Z",
-         "length": "10 min"
+         "at": "2026-11-14T19:17:00.000Z"
         },
         {
-         "label": "Race 1",
-         "at": "2026-11-07T19:10:00.000Z",
-         "length": "20 min"
+         "label": "Race 1 · BTCC Ford Focus",
+         "at": "2026-11-14T19:34:00.000Z"
         },
         {
-         "label": "Race 2",
-         "at": "2026-11-07T19:30:00.000Z",
-         "length": "20 min"
+         "label": "Race 2 · BTCC Alfa Romeo Giulietta / Honda Civic",
+         "at": "2026-11-14T20:04:00.000Z"
+        },
+        {
+         "label": "Race 3 · Praga R1",
+         "at": "2026-11-14T20:50:00.000Z"
         }
-       ]
-      },
-      {
-       "round": 7,
-       "name": "Week 46",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-11-14T19:10:00.000Z",
-       "raceCount": 2,
-       "timetable": [
-        {
-         "label": "Practice",
-         "at": "2026-11-14T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
-         "label": "Qualifying",
-         "at": "2026-11-14T19:00:00.000Z",
-         "length": "10 min"
-        },
-        {
-         "label": "Race 1",
-         "at": "2026-11-14T19:10:00.000Z",
-         "length": "20 min"
-        },
-        {
-         "label": "Race 2",
-         "at": "2026-11-14T19:30:00.000Z",
-         "length": "20 min"
-        }
-       ]
-      },
-      {
-       "round": 8,
-       "name": "Week 47",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-11-21T19:10:00.000Z",
-       "raceCount": 2,
-       "timetable": [
-        {
-         "label": "Practice",
-         "at": "2026-11-21T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
-         "label": "Qualifying",
-         "at": "2026-11-21T19:00:00.000Z",
-         "length": "10 min"
-        },
-        {
-         "label": "Race 1",
-         "at": "2026-11-21T19:10:00.000Z",
-         "length": "20 min"
-        },
-        {
-         "label": "Race 2",
-         "at": "2026-11-21T19:30:00.000Z",
-         "length": "20 min"
-        }
-       ]
-      },
-      {
-       "round": 9,
-       "name": "Week 48",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-11-28T19:10:00.000Z",
-       "raceCount": 2,
-       "timetable": [
-        {
-         "label": "Practice",
-         "at": "2026-11-28T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
-         "label": "Qualifying",
-         "at": "2026-11-28T19:00:00.000Z",
-         "length": "10 min"
-        },
-        {
-         "label": "Race 1",
-         "at": "2026-11-28T19:10:00.000Z",
-         "length": "20 min"
-        },
-        {
-         "label": "Race 2",
-         "at": "2026-11-28T19:30:00.000Z",
-         "length": "20 min"
-        }
-       ]
-      },
-      {
-       "round": 10,
-       "name": "Week 49",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-12-05T19:10:00.000Z",
-       "raceCount": 2,
-       "timetable": [
-        {
-         "label": "Practice",
-         "at": "2026-12-05T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
-         "label": "Qualifying",
-         "at": "2026-12-05T19:00:00.000Z",
-         "length": "10 min"
-        },
-        {
-         "label": "Race 1",
-         "at": "2026-12-05T19:10:00.000Z",
-         "length": "20 min"
-        },
-        {
-         "label": "Race 2",
-         "at": "2026-12-05T19:30:00.000Z",
-         "length": "20 min"
-        }
-       ]
-      },
-      {
-       "round": 11,
-       "name": "Week 50",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-12-12T19:10:00.000Z",
-       "raceCount": 2,
-       "timetable": [
-        {
-         "label": "Practice",
-         "at": "2026-12-12T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
-         "label": "Qualifying",
-         "at": "2026-12-12T19:00:00.000Z",
-         "length": "10 min"
-        },
-        {
-         "label": "Race 1",
-         "at": "2026-12-12T19:10:00.000Z",
-         "length": "20 min"
-        },
-        {
-         "label": "Race 2",
-         "at": "2026-12-12T19:30:00.000Z",
-         "length": "20 min"
-        }
-       ]
-      },
-      {
-       "round": 12,
-       "name": "Week 51",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-12-19T19:10:00.000Z",
-       "raceCount": 2,
-       "timetable": [
-        {
-         "label": "Practice",
-         "at": "2026-12-19T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
-         "label": "Qualifying",
-         "at": "2026-12-19T19:00:00.000Z",
-         "length": "10 min"
-        },
-        {
-         "label": "Race 1",
-         "at": "2026-12-19T19:10:00.000Z",
-         "length": "20 min"
-        },
-        {
-         "label": "Race 2",
-         "at": "2026-12-19T19:30:00.000Z",
-         "length": "20 min"
-        }
-       ]
-      },
-      {
-       "round": 13,
-       "name": "Week 52",
-       "track": "",
-       "mysteryTrack": true,
-       "startsAt": "2026-12-26T19:10:00.000Z",
-       "raceCount": 2,
-       "timetable": [
-        {
-         "label": "Practice",
-         "at": "2026-12-26T18:00:00.000Z",
-         "length": "60 min"
-        },
-        {
-         "label": "Qualifying",
-         "at": "2026-12-26T19:00:00.000Z",
-         "length": "10 min"
-        },
-        {
-         "label": "Race 1",
-         "at": "2026-12-26T19:10:00.000Z",
-         "length": "20 min"
-        },
-        {
-         "label": "Race 2",
-         "at": "2026-12-26T19:30:00.000Z",
-         "length": "20 min"
-        }
-       ]
+       ],
+       "car": "BTCC Ford Focus, BTCC Alfa Romeo Giulietta / Honda Civic, Praga R1",
+       "notes": "Three races, each in another car."
       }
      ]
     }
