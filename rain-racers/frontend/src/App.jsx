@@ -15,6 +15,7 @@ import Liveries from "./pages/Liveries.jsx";
 import Live from "./pages/Live.jsx";
 import Info from "./pages/Info.jsx";
 import History from "./pages/History.jsx";
+import Register from "./pages/Register.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import { useRainTransition, RainOverlay, setTransitionPrefs, useTransitionPrefs, TRANSITION_STYLES } from "./components/RainTransition.jsx";
 import { usePrefs, changePref, loadPrefs, resetPrefs } from "./prefs.js";
@@ -103,7 +104,12 @@ function MemberSettings({ onSignOut }) {
               Driver: {me.user.driver.name}
             </Link>
           ) : (
-            <div className="text-xs text-muted">Not linked to a driver yet</div>
+            <div className="text-xs text-muted">No driver yet</div>
+          )}
+          {me.user.canRegister && (
+            <Link to="/register" className="text-xs font-semibold underline hover:text-ink">
+              {me.user.registration === "PENDING" ? "Registration waiting" : me.user.driver ? "Add your Steam id" : "Register as a driver"}
+            </Link>
           )}
         </div>
       </div>
@@ -369,6 +375,9 @@ function Footer() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-4">
+          <Link to="/register" className="hover:text-ink">
+            Register
+          </Link>
           {settings?.discordInvite && (
             <a href={settings.discordInvite} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-ink">
               <SocialIcon name="discord" />
@@ -447,6 +456,7 @@ function Shell({ transition }) {
               <Route path="/drivers/:id" element={<DriverPage />} />
               <Route path="/races/:id" element={<RacePage />} />
               <Route path="/live" element={<Live />} />
+              <Route path="/register" element={<Register />} />
               <Route path="/info" element={<Info />} />
               <Route path="/history" element={<History />} />
               <Route path="/admin/*" element={<Admin />} />

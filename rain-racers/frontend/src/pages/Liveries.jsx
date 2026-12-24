@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useRef, useState } from "react";
 import { useSite, useApi } from "../site.jsx";
 import { api } from "../api.js";
@@ -80,7 +81,10 @@ function MyLivery({ data, onChange }) {
     return (
       <section className="card p-6">
         <h2 className="h2">Send in your livery</h2>
-        <p className="text-sm text-muted">Your Discord account isn't linked to a driver yet. Ask an admin to link it, then you can upload your skin here.</p>
+        <p className="text-sm text-muted">Your Discord account isn't linked to a driver yet. Once you are registered you can upload your skin here.</p>
+        <Link to="/register" className="btn-accent mt-4 inline-flex">
+          {me.user.registration === "PENDING" ? "See your registration" : "Register as a driver"}
+        </Link>
       </section>
     );
   }

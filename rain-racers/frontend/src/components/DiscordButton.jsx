@@ -6,7 +6,8 @@ import { SocialIcon } from "./ui.jsx";
 // up; then a click says so instead of opening a dead page. The note floats
 // under the button in the header (`floating`) and sits below it everywhere
 // else, where a card or the phone menu would cut it off.
-export default function DiscordButton({ children, className = "", floating = false }) {
+// `next`: the page to come back to after signing in.
+export default function DiscordButton({ children, className = "", floating = false, next = null }) {
   const { me } = useSite();
   const [note, setNote] = useState(false);
   useEffect(() => {
@@ -24,7 +25,7 @@ export default function DiscordButton({ children, className = "", floating = fal
   );
   if (me.discordEnabled) {
     return (
-      <a href="/api/auth/discord" className={look}>
+      <a href={`/api/auth/discord${next ? `?next=${encodeURIComponent(next)}` : ""}`} className={look}>
         {body}
       </a>
     );

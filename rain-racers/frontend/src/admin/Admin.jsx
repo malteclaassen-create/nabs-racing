@@ -183,8 +183,8 @@ function AdminSearch({ onGo }) {
 // What is waiting on the admins. Gone when nothing is.
 function TodoCard({ todo, onRound, onGo }) {
   if (!todo) return null;
-  const { overdue, unlinked, votes = [] } = todo;
-  if (!overdue.length && !unlinked && !votes.length) return null;
+  const { overdue, unlinked, registrations = 0, votes = [] } = todo;
+  if (!overdue.length && !unlinked && !registrations && !votes.length) return null;
   return (
     <section className="mb-6 rounded-2xl border border-line bg-card p-4 sm:p-5">
       <h2 className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted">
@@ -192,6 +192,19 @@ function TodoCard({ todo, onRound, onGo }) {
         To do
       </h2>
       <ul className="divide-y divide-line">
+        {registrations > 0 && (
+          <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
+            <span className="min-w-0">
+              <span className="block font-bold text-ink">
+                {registrations} driver {registrations === 1 ? "registration" : "registrations"} to check
+              </span>
+              <span className="block text-sm text-muted">They get a place on the entry list once confirmed.</span>
+            </span>
+            <button type="button" className="btn-ghost py-1.5" onClick={() => onGo("members")}>
+              Check
+            </button>
+          </li>
+        )}
         {overdue.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
             <span className="min-w-0">
@@ -259,7 +272,12 @@ function Office() {
       .catch(() => setTodo(null));
   }, []);
   useEffect(loadTodo, [loadTodo, tab]);
-  const badges = { races: todo?.overdue.length || 0, votes: todo?.votes?.length || 0, members: todo?.unlinked || 0 };
+  // a tab that has dealt with something on the list says so
+  useEffect(() => {
+    window.addEventListener("rr:todo", loadTodo);
+    return () => window.removeEventListener("rr:todo", loadTodo);
+  }, [loadTodo]);
+  const badges = { races: todo?.overdue.length || 0, votes: todo?.votes?.length || 0, members: (todo?.unlinked || 0) + (todo?.registrations || 0) };
 
   const go = (id) => navigate(`/admin/${id}`);
   const signOut = async () => {

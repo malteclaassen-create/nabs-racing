@@ -499,7 +499,7 @@ router.delete("/admin/drivers/:id", wrap(async (req, res) => {
 // of a running season that are over (3 hours after the start) and have no
 // results yet, and Discord accounts not linked to a driver.
 router.get("/admin/todo", wrap(async (_req, res) => {
-  const [overdue, unlinked, closedVotes] = await Promise.all([
+  const [overdue, unlinked, registrations, closedVotes] = await Promise.all([
     prisma.race.findMany({
       where: {
         startsAt: { lt: new Date(Date.now() - 3 * 3600 * 1000) },
@@ -510,7 +510,9 @@ router.get("/admin/todo", wrap(async (_req, res) => {
       orderBy: { startsAt: "asc" },
       include: { season: { select: { id: true, name: true, seriesId: true, series: { select: { name: true, color: true } } } } },
     }),
-    prisma.user.count({ where: { driver: { is: null } } }),
+    // a waiting registration has its own line
+    prisma.user.count({ where: { driver: { is: null }, NOT: { registration: { is: { status: "PENDING" } } } } }),
+    prisma.registration.count({ where: { status: "PENDING" } }),
     // combo votes that have closed without a combo picked for their round
     prisma.poll.findMany({
       where: { closesAt: { lt: new Date() }, appliedOptionId: null, race: { results: { none: {} } } },
@@ -532,6 +534,7 @@ router.get("/admin/todo", wrap(async (_req, res) => {
       season: r.season.name,
     })),
     unlinked,
+    registrations,
     votes: closedVotes.map((p) => ({
       id: p.id,
       round: p.race.round,

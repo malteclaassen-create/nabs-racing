@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import { useSite } from "../site.jsx";
 import DiscordButton from "./DiscordButton.jsx";
@@ -56,6 +57,20 @@ export default function Signup({ raceId, status, onChange }) {
           </button>
         ))}
       </div>
+      {me.user.canRegister && status !== "out" && (
+        <p className="mt-2 text-sm text-amber-300">
+          {me.user.registration === "PENDING" ? (
+            "Your driver registration is waiting for an admin."
+          ) : (
+            <>
+              You need to be registered as a driver to get a place.{" "}
+              <Link to="/register" className="font-semibold underline">
+                Register
+              </Link>
+            </>
+          )}
+        </p>
+      )}
       {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
     </div>
   );

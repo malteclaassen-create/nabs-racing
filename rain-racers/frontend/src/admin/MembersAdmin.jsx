@@ -1,5 +1,6 @@
 import { api } from "../api.js";
 import { useSite } from "../site.jsx";
+import Registrations from "./Registrations.jsx";
 import { useAdminList, useAction, Message, Section, confirmDelete } from "./common.jsx";
 
 export default function MembersAdmin() {
@@ -9,9 +10,16 @@ export default function MembersAdmin() {
   const { message, run } = useAction();
 
   return (
+    <div className="space-y-6">
+    <Registrations
+      onDone={() => {
+        reload();
+        reloadDrivers();
+      }}
+    />
     <Section title="Members">
       <p className="mb-4 text-sm text-muted">
-        Everyone who has signed in with Discord. Link a member to their driver, so the entry lists show their driver name and team.
+        Everyone who has signed in with Discord. New drivers register themselves on the Register page and show up above to confirm. Or link a member to their driver, so the entry lists show their driver name and team.
         {!me.discordEnabled && " Discord login is not set up on the server yet (see the README)."}
       </p>
       <Message message={message} />
@@ -47,5 +55,6 @@ export default function MembersAdmin() {
         {data?.length === 0 && <li className="py-3 text-sm text-muted">Nobody has signed in yet.</li>}
       </ul>
     </Section>
+    </div>
   );
 }

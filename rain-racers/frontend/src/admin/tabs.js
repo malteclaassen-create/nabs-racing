@@ -68,6 +68,7 @@ export const JOBS = [
   { tab: "entries", title: "Team change during the season", words: "transfer move team change" },
   { tab: "teams", title: "Teams and their colours", words: "team colour color logo add" },
   { tab: "drivers", title: "Drivers: name, number, country, Steam id", words: "driver rename number country flag steam guid merge" },
+  { tab: "members", title: "Confirm a new driver's registration", words: "register registration new driver confirm approve reject join steam id" },
   { tab: "members", title: "Link a Discord account to a driver", words: "member discord account link user login" },
   { tab: "liveries", title: "Check the liveries drivers sent in", words: "livery liveries skin skins paint design approve reject submit download" },
   { tab: "live", title: "Live timing servers, one per series", words: "live timing server servers socket wss race control emperor second two series" },

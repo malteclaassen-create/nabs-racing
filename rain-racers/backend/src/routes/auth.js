@@ -3,6 +3,7 @@ import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import prisma from "../db.js";
 import { ADMIN_PIN, ADMIN_PIN_IS_PLACEHOLDER, DISCORD, DISCORD_ENABLED, IS_PROD } from "../config.js";
 import { readCookies, signIn, signInAdmin, signOut, requireUser } from "../auth.js";
+import { canRegister } from "../lib/registrations.js";
 import { readPrefs, cleanPrefs } from "../lib/memberPrefs.js";
 
 const router = Router();
@@ -47,8 +48,9 @@ router.post("/auth/logout", (_req, res) => {
   res.json({ ok: true });
 });
 
-router.get("/me", (req, res) => {
+router.get("/me", async (req, res) => {
   const u = req.user;
+  const registration = u && canRegister(u) ? await prisma.registration.findUnique({ where: { userId: u.id }, select: { status: true } }).catch(() => null) : null;
   res.json({
     user: u
       ? {
@@ -56,6 +58,9 @@ router.get("/me", (req, res) => {
           name: u.name,
           avatar: u.avatar,
           driver: u.driver ? { id: u.driver.id, name: u.driver.name } : null,
+          // whether the registration form is for them, and where theirs stands
+          canRegister: canRegister(u),
+          registration: registration?.status ?? null,
           prefs: readPrefs(u.prefs),
         }
       : null,
@@ -87,10 +92,14 @@ router.put("/me/prefs", requireUser, async (req, res) => {
 // the name and the avatar, nothing else. A random state in a short-lived
 // cookie ties the answer to the browser that asked.
 
-router.get("/auth/discord", (_req, res) => {
+// The page to come back to: a path of this site, nothing else.
+const nextPage = (v) => (typeof v === "string" && /^\/[a-z0-9][a-z0-9/_-]{0,100}$/i.test(v) ? v : "/");
+
+router.get("/auth/discord", (req, res) => {
   if (!DISCORD_ENABLED) return res.status(503).send("Discord login is not set up on this server.");
   const state = randomBytes(16).toString("hex");
   res.cookie("rr_oauth", state, { httpOnly: true, sameSite: "lax", secure: IS_PROD, maxAge: 10 * 60 * 1000, path: "/" });
+  res.cookie("rr_next", nextPage(req.query.next), { httpOnly: true, sameSite: "lax", secure: IS_PROD, maxAge: 10 * 60 * 1000, path: "/" });
   const url = new URL("https://discord.com/oauth2/authorize");
   url.search = new URLSearchParams({
     client_id: DISCORD.clientId,
@@ -105,7 +114,8 @@ router.get("/auth/discord", (_req, res) => {
 
 router.get("/auth/discord/callback", async (req, res) => {
   const { code, state } = req.query;
-  const expected = readCookies(req).rr_oauth;
+  const { rr_oauth: expected, rr_next: next } = readCookies(req);
+  res.clearCookie("rr_next", { path: "/" });
   res.clearCookie("rr_oauth", { path: "/" });
   if (!code || !state || !expected || state !== expected) return res.redirect("/?login=failed");
 
@@ -138,7 +148,7 @@ router.get("/auth/discord/callback", async (req, res) => {
       update: { name, avatar },
     });
     signIn(res, user);
-    res.redirect("/");
+    res.redirect(nextPage(next));
   } catch (err) {
     console.error("Discord login failed:", err.message);
     res.redirect("/?login=failed");

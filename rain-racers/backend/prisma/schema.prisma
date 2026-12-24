@@ -81,6 +81,7 @@ model Season {
   createdAt         DateTime       @default(now())
   races             Race[]
   liveries          Livery[]
+  registrations     Registration[]
   entries           Entry[]
   transfers         Transfer[]
   manualPoints      ManualPoints[]
@@ -163,7 +164,27 @@ model User {
   signups   Signup[]
   votes     PollVote[]
   liveries  Livery[]
+  registration Registration?
   createdAt DateTime @default(now())
+}
+
+// A member's registration as a driver, waiting for an admin (PENDING) or sent
+// back with a note (REJECTED). Confirming it makes the driver and deletes it.
+model Registration {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // the season they want to race in (null = none picked)
+  seasonId   Int?
+  season     Season?  @relation(fields: [seasonId], references: [id], onDelete: SetNull)
+  name       String
+  number     Int?
+  country    String?
+  steamGuid  String
+  status     String   @default("PENDING") // PENDING | REJECTED
+  reviewNote String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 // A round: one race day with one or more races (results R1, R2, ...).

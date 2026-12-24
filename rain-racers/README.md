@@ -27,6 +27,8 @@ teams, if it has any):
   picture) on the series' Liveries page, the admin downloads, approves or
   sends it back with a note, and approved ones show in the gallery
 - **Sign-ups** for the next races with Discord
+- **Driver registration**: new drivers send in their name, number, country and
+  Steam id themselves (`/register`), an admin confirms it
 - **Server entry list**: the race server's `entry_list.ini` for a round, made
   from the entry list and the sign-ups, with Steam ids, skins and ballast
 - **Combo votes**: the league puts up a few car and track combos for a
@@ -209,8 +211,10 @@ as a read-only site that the admin fills in.
 3. Put the three values into the environment: `DISCORD_CLIENT_ID`,
    `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`.
 
-Only the Discord name and avatar are read (scope `identify`). Under
-**Admin → Members** a member can be linked to their driver, so the entry
+Only the Discord name and avatar are read (scope `identify`). A new driver fills in the form on
+`/register`; confirming it under **Admin → Members** creates the driver (or
+links the known one with that Steam id) and puts them on the entry list of the
+season they picked. There a member can also be linked to their driver, so the entry
 lists show the driver name and team. Discord ids listed in
 `ADMIN_DISCORD_IDS` get the admin area without the PIN.
 
