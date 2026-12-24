@@ -33,7 +33,7 @@ export async function ensureRoadTables(prisma) {
 
 // The circuit a race is on, for its picture; a kart track has none here.
 const OUTLINES = JSON.parse(readFileSync(new URL("../data/circuitOutlines.json", import.meta.url), "utf8"));
-const outlineOf = (id) => (OUTLINES[id] ? { box: OUTLINES[id].box, path: OUTLINES[id].path } : null);
+export const outlineOf = (id) => (OUTLINES[id] ? { box: OUTLINES[id].box, path: OUTLINES[id].path } : null);
 function pageOf(career) {
   const v = viewOf(career);
   for (const x of [v.day, v.film]) if (x) x.outline = outlineOf(x.circuit);
@@ -78,16 +78,22 @@ export async function getRoad(prisma, discordId) {
 export async function beginRoad(prisma, discordId, { n, name, number, country, style }) {
   const row = await read(prisma, discordId);
   if (n !== row.n) throw fail(409, "Your career has moved on. Reload the page.");
+  const driver = checkDriver({ name, number, country, style });
+  const seed = randomInt(1, 2 ** 31);
+  // Somebody from the league to race against all the way up.
+  const league = (await nabsDrivers(prisma)).filter((d) => d.country && d.name.length <= 18 && d.name.toLowerCase() !== driver.name.toLowerCase());
+  const rival = league.length ? league[randomInt(league.length)] : undefined;
+  return save(prisma, discordId, row.n, { seed, ...begin({ ...driver, rival }, seed) });
+}
+
+// The driver somebody made up, or what is wrong with it.
+export function checkDriver({ name, number, country, style }) {
   const surname = String(name || "").trim().replace(/\s+/g, " ");
   if (!/^[\p{L}][\p{L}\p{M}' .-]{0,15}$/u.test(surname)) throw fail(400, "A surname needs 1 to 16 letters.");
   if (!Number.isInteger(number) || number < 1 || number > 99) throw fail(400, "Pick a number from 1 to 99.");
   if (!/^[a-z]{2}(-[a-z]{3})?$/.test(country || "")) throw fail(400, "Pick a country.");
   if (!STYLES.includes(style)) throw fail(400, "Pick a driving style.");
-  const seed = randomInt(1, 2 ** 31);
-  // Somebody from the league to race against all the way up.
-  const league = (await nabsDrivers(prisma)).filter((d) => d.country && d.name.length <= 18 && d.name.toLowerCase() !== surname.toLowerCase());
-  const rival = league.length ? league[randomInt(league.length)] : undefined;
-  return save(prisma, discordId, row.n, { seed, ...begin({ name: surname, number, country, style, rival }, seed) });
+  return { name: surname, number, country, style };
 }
 
 export async function chooseRoad(prisma, discordId, { n, option }) {

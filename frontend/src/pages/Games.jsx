@@ -13,6 +13,7 @@ import BillionGame from "./GamesBillion.jsx";
 import ChessGame from "./GamesChess.jsx";
 import EndlessGame from "./GamesEndless.jsx";
 import RoadGame from "./GamesRoad.jsx";
+import RoadTogether, { useParties } from "./GamesRoadTogether.jsx";
 import GamesTabs from "./GamesTabs.jsx";
 import { GuessGame, SignIn } from "./GamesGuess.jsx";
 import { timeLeft, withDeadline } from "./gamesPage.mjs";
@@ -129,7 +130,7 @@ export default function Games() {
       )}
       {game === "road" ? (
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <RoadGame key={who} canPlay={isLoggedIn} />
+          {params.get("view") === "together" ? <RoadTogether key={`${who}-${params.get("room")}`} code={params.get("room")} canPlay={isLoggedIn} /> : <RoadGame key={who} canPlay={isLoggedIn} />}
         </div>
       ) : today.error && !data ? (
         <ErrorBox message={today.error} onRetry={today.reload} />
@@ -204,9 +205,12 @@ function CoverCard({ game, state, waiting, i }) {
 
 function RoadCard({ i }) {
   const Cover = COVERS.road;
+  // Somebody waiting in a lobby is news for whoever is on this page.
+  const { data } = useParties(45_000);
+  const open = data?.lobbies[0];
   return (
     <Link
-      to="/games?play=road"
+      to={open || data?.mine ? "/games?play=road&view=together" : "/games?play=road"}
       className="cover-card card group flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:border-brand/50 sm:col-span-2 sm:flex-row lg:col-span-3"
       style={{ "--i": i }}
     >
@@ -218,9 +222,15 @@ function RoadCard({ i }) {
       <div className="flex flex-1 flex-col justify-center p-4 sm:p-6">
         <h2 className="font-display text-lg font-extrabold leading-tight tracking-tight text-dark sm:text-xl">Road to F1</h2>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-light">
-          A whole career, from your first kart to Formula 1. Pick your teams, make the hard decisions and try to beat seven world titles.
+          A whole career, from your first kart to Formula 1. Pick your teams, make the hard decisions and try to beat seven world titles. Alone, or together with up to three others.
         </p>
-        <p className="mt-3 text-xs font-semibold text-medium">Play as many careers as you like</p>
+        {data?.mine ? (
+          <p className="mt-3 text-xs font-semibold text-accent">{data.mine.running ? "Your race with the others is still on" : "Your lobby is open"}</p>
+        ) : open ? (
+          <p className="mt-3 text-xs font-semibold text-accent">{open.players[0].name} has a lobby open and is looking for drivers</p>
+        ) : (
+          <p className="mt-3 text-xs font-semibold text-medium">Play as many careers as you like</p>
+        )}
       </div>
     </Link>
   );

@@ -100,3 +100,20 @@ export function roadText({ career: { me, end }, url }) {
   const some = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return [`NABS Road to F1: ${me.name} #${me.number}, ${end.rank}`, `${some(titles, "title")}, ${some(wins, "win")}, ${some(podiums, "podium")} in ${some(races, "race")}. Score ${end.score}`, url].join("\n");
 }
+
+// Road to F1 together: what the server just said on top of what the page has.
+// `idle` is nothing new, `same` only who has picked. An answer that was
+// overtaken by a newer one is dropped, unless the server has restarted since.
+export function mergeParty(old, next, now) {
+  if (next.idle && old) return old;
+  const [boot, v] = next.v.split(".");
+  const [oldBoot, oldV] = (old?.v || "").split(".");
+  if (boot === oldBoot && Number(v) < Number(oldV)) return old;
+  return next.same ? { ...old, ...next, at: now } : { ...next, at: now };
+}
+
+// How a race of several careers ended, as a Discord message.
+export function partyText({ result, url }) {
+  const line = (r, i) => `${i + 1}. ${r.name} #${r.number}: ${r.score} (${r.totals.titles} ${r.totals.titles === 1 ? "title" : "titles"}, ${r.totals.wins} ${r.totals.wins === 1 ? "win" : "wins"})`;
+  return ["NABS Road to F1, together", ...result.map(line), url].join("\n");
+}

@@ -247,7 +247,8 @@ export default function Privacy() {
             your name, picture, points, your best time, percentage and quiz score of the day, and how many days in
             a row you have played. Your drawing is only shown to you. Endless
             mode keeps the round you are in and your best, which is shown with your name. Road to F1
-            keeps your career and the driver you made up; the list of best careers shows your name, titles and wins.
+            keeps your career and the driver you made up; the list of best careers shows your name, titles and wins. An open lobby for a career together shows
+            your name to everybody, and a race is gone a day after it ends.
             Deleted with your account.
           </Item>
           <Item term="Chess:">

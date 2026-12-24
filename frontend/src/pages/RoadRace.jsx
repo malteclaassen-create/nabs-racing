@@ -148,9 +148,9 @@ export function RaceFilm({ film, number, still = false, onDone }) {
       <div className="grid items-center gap-x-4 gap-y-2 p-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
         <Circuit outline={film.outline} className="h-56 w-full sm:h-72" label={`The race at ${film.name}`}>
           {/* Your car last, so it is on top. */}
-          {[...film.cars.keys()].sort((a, b) => (a === me) - (b === me)).map((i) => (
+          {[...film.cars.keys()].sort((a, b) => (a === me) - (b === me) || !!film.cars[a].player - !!film.cars[b].player).map((i) => (
             <g key={i} ref={(el) => (dots.current[i] = el)}>
-              <circle r={i === me ? 3.4 : 1.9} fill={paintOf(film.cars[i])} stroke={i === me ? "#ffffff" : film.cars[i].rival ? "#ffd24a" : "#0b1220"} strokeWidth={i === me || film.cars[i].rival ? 1 : 0.5} />
+              <circle r={i === me ? 3.4 : film.cars[i].player ? 2.9 : 1.9} fill={paintOf(film.cars[i])} stroke={i === me ? "#ffffff" : film.cars[i].rival || film.cars[i].player ? "#ffd24a" : "#0b1220"} strokeWidth={i === me || film.cars[i].rival || film.cars[i].player ? 1 : 0.5} />
             </g>
           ))}
         </Circuit>
@@ -170,7 +170,7 @@ export function RaceFilm({ film, number, still = false, onDone }) {
                 >
                   <span className="w-4 text-right font-mono tabular-nums text-white/70">{r}</span>
                   <span className="h-3 w-1 rounded-sm" style={{ background: paintOf(car) }} />
-                  <span className="min-w-0 truncate">{car.name}{i === me && ` #${number}`}</span>
+                  <span className={`min-w-0 truncate ${car.player ? "font-bold text-[#ffd24a]" : ""}`}>{car.name}{i === me && ` #${number}`}</span>
                   {car.rival && <span className="ml-auto shrink-0 text-[10px] font-bold text-[#ffd24a]">Rival</span>}
                 </li>
               );

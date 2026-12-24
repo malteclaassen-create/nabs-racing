@@ -10,6 +10,7 @@ import {
 } from "../services/chessService.js";
 
 import { getRoad, beginRoad, chooseRoad } from "../services/roadService.js";
+import { listParties, openParty, getParty, joinParty, startParty, pickInParty, quitParty } from "../services/roadPartyService.js";
 import { isEndless, getEndless, nextEndless, playEndless } from "../services/endlessService.js";
 
 const router = Router();
@@ -119,6 +120,22 @@ router.get("/road", optionalUser, look((id) => getRoad(prisma, id)));
 router.post("/road/begin", requireUser, play((id, req) => beginRoad(prisma, id, req.body || {})));
 // POST /api/games/road/choose { n, option } -> the career after it
 router.post("/road/choose", requireUser, play((id, req) => chooseRoad(prisma, id, req.body || {})));
+
+// --- Road to F1 together
+
+// GET /api/games/road/parties -> { lobbies, mine }, straight from memory
+router.get("/road/parties", optionalUser, look((id) => listParties(prisma, id)));
+// POST /api/games/road/party { open, name, number, country, style }
+router.post("/road/party", requireUser, play((id, req) => openParty(prisma, id, req.body || {})));
+// GET /api/games/road/party/:code?v=..&step=3 -> the lobby or the race. With the
+// version the page has, the answer waits for the next one.
+router.get("/road/party/:code", optionalUser, (req, res, next) =>
+  look((id) => getParty(prisma, id, req.params.code, req.query.v, (stop) => res.once("close", stop)))(req, res, next));
+router.post("/road/party/:code/join", requireUser, play((id, req) => joinParty(prisma, id, req.params.code, req.body || {})));
+router.post("/road/party/:code/start", requireUser, play((id, req) => startParty(prisma, id, req.params.code)));
+// { step, option }
+router.post("/road/party/:code/pick", requireUser, play((id, req) => pickInParty(prisma, id, req.params.code, req.body || {})));
+router.post("/road/party/:code/leave", requireUser, play((id, req) => quitParty(prisma, id, req.params.code)));
 
 // POST /api/games/:game/guess { day, id } -> that puzzle after the guess
 router.post("/:game/guess", requireUser, play((id, req) => {

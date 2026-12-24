@@ -324,8 +324,8 @@ function shakeUp(c) {
 
 const fill = (text, e) => text.replace(/\{(\w+)\}/g, (_, k) => e.names[k]);
 
-function nextEvent(c) {
-  if (c.series === "reserve" || roll(c) > EVENT_ODDS) return null;
+function nextEvent(c, sure = false) {
+  if (c.series === "reserve" || (!sure && roll(c) > EVENT_ODDS)) return null;
   const car = c.series === "f1" ? teamOf(c, c.team).car : c.contract.car;
   const fits = (e) =>
     e.in.includes(c.series) && !c.seen.includes(e.id) &&
@@ -341,9 +341,9 @@ function nextEvent(c) {
   c.seen.push(e.id);
   const taken = new Set();
   const names = c.series === "f1"
-    ? { team: teamOf(c, c.team).name, mate: seatsOf(c, c.team)[0].name, rival: pick(c, c.drivers.filter((d) => d.team !== c.team).sort(by((d) => d.ovr)).slice(0, 5)).name }
+    ? { team: teamOf(c, c.team).name, mate: mateOf(c).name, rival: pick(c, c.drivers.filter((d) => d.team !== c.team).sort(by((d) => d.ovr)).slice(0, 5)).name }
     : { team: c.contract.team, mate: newcomer(c, taken).name, rival: newcomer(c, taken).name };
-  if (c.rival && (c.series !== "f1" || c.drivers.some((d) => d.rival && d.team !== c.team))) names.rival = c.rival.name;
+  if (c.rival && (c.rival.player || c.series !== "f1" || c.drivers.some((d) => d.rival && d.team !== c.team))) names.rival = c.rival.name;
   c.mate = names.mate;
   const ev = { id: e.id, names };
   return { ...ev, title: fill(e.title, ev), text: fill(e.text, ev), options: e.options.map((o) => ({ label: fill(o.label, ev), gamble: o.odds != null })) };
@@ -366,35 +366,41 @@ const changeOf = (fx) => [
 
 // --- a season
 
-function fieldOf(c) {
+// The driver of this career as an entry in the field.
+function entryOf(c) {
   const { me } = c;
   const quirks = { aggressive: { quali: 1.6, spread: 1.15, risk: 1.5 }, technical: { quali: 0.3, spread: 1, risk: 1 }, consistent: { quali: -0.3, spread: 0.75, risk: 0.55 } }[me.style];
-  const own = { me: true, name: me.name, country: me.country, ...quirks };
-  if (c.series === "f1") {
-    const t = teamOf(c, c.team);
-    const fit = [-1.8, 0, 1.8][fitOf(me.style, t.trait) + 1];
-    return [
-      { ...own, team: t.name, color: t.color, pace: (t.car + c.now.car) * 0.6 + (me.ovr + c.now.form + fit) * 0.4, risk: own.risk * (1 + c.now.risk) },
-      ...c.drivers.filter((d) => d.team !== c.team || d.name === mateOf(c)?.name).map((d) => {
-        const dt = teamOf(c, d.team);
-        return { name: d.name, country: d.country, rival: d.rival, team: dt.name, color: dt.color, pace: dt.car * 0.6 + d.ovr * 0.4, quali: 0, spread: 1, risk: 1 };
-      }),
-    ];
-  }
+  const own = { me: true, name: me.name, country: me.country, ...quirks, risk: quirks.risk * (1 + c.now.risk) };
+  if (c.series !== "f1") return { ...own, team: c.contract.team, color: null, pace: (c.contract.car + c.now.car) * 0.45 + (me.ovr + c.now.form) * 0.55 };
+  const t = teamOf(c, c.team);
+  const fit = [-1.8, 0, 1.8][fitOf(me.style, t.trait) + 1];
+  return { ...own, team: t.name, color: t.color, pace: (t.car + c.now.car) * 0.6 + (me.ovr + c.now.form + fit) * 0.4 };
+}
+function f1Entry(c, d) {
+  const t = teamOf(c, d.team);
+  return { name: d.name, country: d.country, rival: d.rival, team: t.name, color: t.color, pace: t.car * 0.6 + d.ovr * 0.4, quali: 0, spread: 1, risk: 1 };
+}
+const juniorEntry = (c, who, team, car) => ({ ...who, team, color: null, pace: car * 0.45 + (SERIES[c.series].level + bell(c, 4.5)) * 0.55, quali: 0, spread: 1, risk: 1 });
+
+function fieldOf(c) {
+  const own = entryOf(c);
+  if (c.series === "f1") return [own, ...c.drivers.filter((d) => d.team !== c.team || d.name === mateOf(c)?.name).map((d) => f1Entry(c, d))];
   const s = SERIES[c.series];
   const taken = new Set([c.mate, c.rival?.name]);
+  const elsewhere = () => pick(c, s.teams.filter((x) => x !== c.contract.team));
   const rivals = Array.from({ length: s.field - 1 }, (_, i) => {
     const project = i === 0 ? c.contract.car : 72 + roll(c) * 18;
     if (i === 1 && c.rival) {
       const { name, country, edge } = c.rival;
-      return { name, country, rival: true, team: pick(c, s.teams.filter((x) => x !== c.contract.team)), color: null, pace: 84 * 0.45 + (s.level + edge + bell(c, 2)) * 0.55, quali: 0, spread: 1, risk: 1 };
+      return { name, country, rival: true, team: elsewhere(), color: null, pace: 84 * 0.45 + (s.level + edge + bell(c, 2)) * 0.55, quali: 0, spread: 1, risk: 1 };
     }
     const who = i === 0 && c.mate ? { name: c.mate, country: null } : newcomer(c, taken);
-    return { ...who, team: i === 0 ? c.contract.team : pick(c, s.teams.filter((x) => x !== c.contract.team)), color: null, pace: project * 0.45 + (s.level + bell(c, 4.5)) * 0.55, quali: 0, spread: 1, risk: 1 };
+    return juniorEntry(c, who, i === 0 ? c.contract.team : elsewhere(), project);
   });
-  return [{ ...own, team: c.contract.team, color: null, pace: (c.contract.car + c.now.car) * 0.45 + (me.ovr + c.now.form) * 0.55, risk: own.risk * (1 + c.now.risk) }, ...rivals];
+  return [own, ...rivals];
 }
-const mateOf = (c) => (c.series === "f1" ? seatsOf(c, c.team)[0] : null);
+// In a shared career it can be another player (`partner`).
+const mateOf = (c) => (c.series === "f1" ? seatsOf(c, c.team)[0] ?? c.partner : null);
 
 // The weekends the driver has a say in: one in karts, else one on the way and
 // the last one. Everything between is worked out at once.
@@ -553,41 +559,50 @@ function filmOf(c, text) {
 }
 
 function endSeason(c) {
-  const s = SERIES[c.series];
   const { field, rounds } = c.run;
   c.run = null;
   c.day = null;
   c.phase = "recap";
+  const { table, teams } = tablesOf(c, field);
+  return closeSeason(c, { field, rounds, table, teams, own: table.find((d) => d.me) });
+}
+
+// The final standings; the champion among the others is remembered.
+function tablesOf(c, field) {
   const table = standings(field);
-  const own = table.find((d) => d.me);
+  if (c.series !== "f1") return { table, teams: null };
+  const sum = new Map();
+  for (const d of table) sum.set(d.team, (sum.get(d.team) || 0) + d.points);
+  const teams = [...sum].map(([team, points]) => ({ team, points, color: c.teams.find((t) => t.name === team).color })).sort(by((t) => t.points));
+  const champion = !table[0].me && table[0].p == null && c.drivers.find((d) => d.name === table[0].name);
+  if (champion) champion.titles += 1;
+  return { table, teams };
+}
+
+// What the season means for one driver (`own` in the table).
+function closeSeason(c, { field, rounds, table, teams, own }) {
+  const s = SERIES[c.series];
   const position = table.indexOf(own) + 1;
   // Where the car alone would have ended up.
-  const due = [...field].sort(by((d) => d.pace - (d.me ? (c.me.ovr + c.now.form) * (c.series === "f1" ? 0.4 : 0.55) - (c.series === "f1" ? 86 : s.level) * (c.series === "f1" ? 0.4 : 0.55) : 0))).indexOf(own) + 1;
+  const share = c.series === "f1" ? 0.4 : 0.55;
+  const skill = (c.me.ovr + c.now.form - (c.series === "f1" ? 86 : s.level)) * share;
+  const due = [...field].sort(by((d) => d.pace - (d === own ? skill : 0))).indexOf(own) + 1;
   c.swing = due - position;
-  const mate = c.series === "f1" ? table.find((d) => !d.me && d.team === own.team) : null;
-
-  let teams = null;
-  if (c.series === "f1") {
-    const sum = new Map();
-    for (const d of table) sum.set(d.team, (sum.get(d.team) || 0) + d.points);
-    teams = [...sum].map(([team, points]) => ({ team, points, color: c.teams.find((t) => t.name === team).color })).sort(by((t) => t.points));
-    if (position > 1) c.drivers.find((d) => d.name === table[0].name).titles += 1;
-  }
-  const teamName = c.series === "f1" ? own.team : c.contract.team;
+  const mate = c.series === "f1" ? table.find((d) => d !== own && d.team === own.team) : null;
   // Who of the two was better this year.
   const them = table.findIndex((d) => d.rival) + 1;
   if (them) c.rival[position < them ? "me" : "them"] += 1;
   const firstOf = (key, test) => (c.series === "f1" && !c.history.some((h) => h[key]) ? rounds.find(test)?.name : undefined);
   c.history.push({
-    year: c.year, age: c.me.age, series: c.series, team: teamName, color: own.color, position, points: own.points, wins: own.wins,
-    podiums: own.podiums, poles: own.poles, races: s.rounds, out: own.out, title: position === 1, teamTitle: teams?.[0].team === teamName,
+    year: c.year, age: c.me.age, series: c.series, team: own.team, color: own.color, position, points: own.points, wins: own.wins,
+    podiums: own.podiums, poles: own.poles, races: s.rounds, out: own.out, title: position === 1, teamTitle: teams?.[0].team === own.team,
     firstPodium: firstOf("firstPodium", (r) => r.place && r.place <= 3), firstWin: firstOf("firstWin", (r) => r.place === 1),
     ovr: Math.round(c.me.ovr),
   });
   c.season = {
     rival: them ? { name: c.rival.name, position: them, points: table[them - 1].points, me: c.rival.me, them: c.rival.them } : null,
     rounds, teams, champion: table[0].name, mate: mate && { name: mate.name, points: mate.points, position: table.indexOf(mate) + 1 },
-    table: table.map((d) => ({ name: d.name, country: d.country, team: d.team, color: d.color, points: d.points, wins: d.wins, me: !!d.me, rival: !!d.rival })),
+    table: table.map((d) => ({ name: d.name, country: d.country, team: d.team, color: d.color, points: d.points, wins: d.wins, me: d === own, rival: !!d.rival, ...(d.p != null && d !== own ? { player: true } : {}) })),
   };
   const big = c.series === "f1" ? 1 : { kart: 0.15, f4: 0.25, f3: 0.4, f2: 0.6 }[c.series];
   c.me.fame = clamp(c.me.fame + big * ((position === 1 ? 22 : position <= 3 ? 9 : position <= 8 ? 3 : -2) + Math.min(10, own.wins * 1.5)), 0, 100);
@@ -632,18 +647,27 @@ export const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : { 1: 
 // --- the winter: everybody a year older, some gone, some new
 
 function winter(c) {
+  ageDriver(c);
+  c.year += 1;
+  ageWorld(c);
+  return c;
+}
+
+function ageDriver(c, pace = c.me.style === "technical" ? 1.12 : 1) {
   const last = c.history.at(-1);
   const { me } = c;
-  const grow = (c.contract.grow || 1) * (me.style === "technical" ? 1.12 : 1) * (last.series === "reserve" ? 0.8 : 1);
+  const grow = (c.contract.grow || 1) * pace * (last.series === "reserve" ? 0.8 : 1);
   const g = growth(me.age, me.ovr, me.best);
   const boost = (last.title ? 0.6 : 0) + clamp((c.swing || 0) * 0.06, -0.4, 0.4);
   // Good years help, but nobody gets much further than they were made to.
   me.ovr = clamp(me.ovr + (g > 0 ? g * grow : g) + (me.ovr < me.best ? boost : Math.min(0, boost)) + bell(c, 0.4), 40, Math.max(me.ovr, me.best + 2));
   me.age += 1;
-  c.year += 1;
   c.season = null;
   c.headline = null;
   c.mate = null;
+}
+
+function ageWorld(c) {
   for (const d of c.drivers) {
     const age = c.year - d.born;
     d.ovr = clamp(d.ovr + growth(age, d.ovr, d.best) * (age >= 32 ? 0.8 : 1.5) + bell(c, 0.5), 70, 98);
@@ -655,7 +679,6 @@ function winter(c) {
     return roll(c) >= odds || rememberTitles(c, d);
   });
   fillSeats(c);
-  return c;
 }
 
 // Free seats go to the best driver of a slower team, and the last one free to
@@ -663,7 +686,7 @@ function winter(c) {
 function fillSeats(c) {
   const taken = new Set([...c.drivers, ...c.past].map((d) => d.name));
   const teams = [...c.teams].sort(by((t) => t.car));
-  const free = (t) => 2 - seatsOf(c, t.id).length - (c.series === "f1" && c.team === t.id ? 1 : 0);
+  const free = (t) => 2 - seatsOf(c, t.id).length - (c.crew ?? (c.series === "f1" ? [c.team] : [])).filter((id) => id === t.id).length;
   teams.forEach((t, i) => {
     while (free(t) > 0) {
       const below = new Set(teams.slice(i + 1).map((x) => x.id));
@@ -785,3 +808,9 @@ export function viewOf(c) {
     end: c.end ?? null,
   };
 }
+
+// The same rules for several drivers in one world: lib/roadParty.js.
+export const inner = {
+  PLANS, POINTS, PROJECTS, roll, int, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
+  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
+};

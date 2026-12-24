@@ -67,3 +67,15 @@ test("a finished career reads well on Discord", async () => {
   assert.equal(text, "NABS Road to F1: Test #7, Race winner\n0 titles, 1 win, 4 podiums in 96 races. Score 120\nu");
   assert.deepEqual([1, 2, 3, 12, 22].map(ordinal), ["1st", "2nd", "3rd", "12th", "22nd"]);
 });
+
+test("a shared career: ticks go on top, old answers are dropped, a restart counts", async () => {
+  const { mergeParty, partyText } = await import("./gamesPage.mjs");
+  const a = mergeParty(null, { v: "x.4", step: 2, career: 1, players: 1 }, 10);
+  const b = mergeParty(a, { v: "x.5", step: 2, same: true, players: 2 }, 20);
+  assert.deepEqual([b.career, b.players, b.at], [1, 2, 20]);
+  assert.equal(mergeParty(b, { v: "x.4", step: 2, same: true, players: 1 }, 30), b);
+  assert.equal(mergeParty(b, { v: "x.5", idle: true }, 30), b);
+  assert.equal(mergeParty(b, { v: "y.1", step: 0, career: 9 }, 40).career, 9);
+  const r = (name, titles) => ({ name, number: 7, score: titles * 100, totals: { titles, wins: 1 } });
+  assert.equal(partyText({ result: [r("Ann", 1), r("Bob", 0)], url: "u" }), "NABS Road to F1, together\n1. Ann #7: 100 (1 title, 1 win)\n2. Bob #7: 0 (0 titles, 1 win)\nu");
+});

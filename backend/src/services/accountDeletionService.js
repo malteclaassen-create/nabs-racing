@@ -36,6 +36,7 @@
 // not roll back a deletion the member has already been told about, and a
 // leftover file nothing points at is harmless.
 import { forgetChessMember } from "./chessService.js";
+import { forgetPartyMember } from "./roadPartyService.js";
 import { rmSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { getLinkedDriverIds } from "../lib/persons.js";
@@ -226,6 +227,7 @@ export async function deleteMemberAccount(prisma, discordId) {
     await prisma.$executeRawUnsafe(`DELETE FROM "GameRoad" WHERE "discordId" = ?`, discordId);
     await prisma.$executeRawUnsafe(`DELETE FROM "GameRoadResult" WHERE "discordId" = ?`, discordId);
     await forgetChessMember(prisma, discordId);
+    await forgetPartyMember(prisma, discordId);
   } catch {
     /* no games table on this database */
   }
