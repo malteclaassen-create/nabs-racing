@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { EVENTS } from "../data/roadEvents.js";
 import { CALLS, TRACKS } from "../data/roadCalls.js";
-import { CALENDAR, F1_DRIVERS, F1_TEAMS } from "../data/roadToF1.js";
+import { CALENDAR, F1_DRIVERS, F1_TEAMS, SERIES } from "../data/roadToF1.js";
 import { STARTS, begin, choose, ordinal, rankOf, scoreOf, viewOf } from "./roadToF1.js";
 
 const ME = { name: "Test", number: 7, country: "de", style: "consistent" };
@@ -9,7 +9,7 @@ const ME = { name: "Test", number: 7, country: "de", style: "consistent" };
 function live(seed, pick, look = () => {}) {
   let c = begin(ME, seed);
   for (let i = 0; c.phase !== "over"; i++) {
-    if (i > 300) throw new Error("this career never ends");
+    if (i > 600) throw new Error("this career never ends");
     look(c, viewOf(c));
     const n = c.phase === "offers" ? c.offers.length : c.phase === "event" ? c.event.options.length : c.phase === "raceday" ? c.day.plans.length : c.phase === "call" ? viewOf(c).day.options.length : 1;
     c = choose(c, pick(n, i));
@@ -49,7 +49,7 @@ describe("Road to F1", () => {
     const mid = (c, start) => choose(c, 1, { start }).film.cars.find((x) => x.me).mid;
     const won = [], lost = [];
     for (let seed = 1; seed <= 25; seed++) live(seed, (n, i) => (i * 7 + seed) % n, (c) => {
-      if (c.phase !== "raceday") return;
+      if (c.phase !== "raceday" || !c.day.lights) return;
       const plain = mid(c);
       expect(mid(c, 350)).toBe(plain);
       won.push(plain - mid(c, 180));
@@ -62,6 +62,39 @@ describe("Road to F1", () => {
     expect(mean(lost)).toBeLessThan(4);
     expect(STARTS.at(-1).under).toBe(Infinity);
   }, 30000);
+
+  it("has five races a year to decide in Formula 1, and lights only in the last one", () => {
+    const years = { kart: new Set(), f4: new Set(), f3: new Set(), f2: new Set(), f1: new Set() };
+    for (let seed = 1; seed <= 8; seed++) {
+      let days = [];
+      live(seed, (n, i) => (i * 7 + seed) % n, (c, v) => {
+        if (v.phase === "raceday") {
+          days.push(v.day.round);
+          expect(v.day.lights).toBe(v.day.last && c.series !== "kart");
+          // Without lights there is no start to be good or bad at.
+          if (!v.day.lights) expect(choose(c, 1, { start: 180 })).toEqual(choose(c, 1));
+        }
+        if (v.phase === "call") expect(v.film.lights).toBe(c.day.lights);
+        if (v.phase === "recap" && v.season.rounds) {
+          expect(days.at(-1)).toBe(SERIES[c.series].rounds);
+          days.forEach((d, i) => i && expect(d - days[i - 1]).toBeGreaterThan(1));
+          years[c.series].add(days.length);
+          days = [];
+        }
+      });
+    }
+    expect(Object.values(years).map((x) => [...x])).toEqual([[1], [2], [3], [4], [5]]);
+  }, 30000);
+
+  it("goes on with a year that was begun with two big races", () => {
+    let c = begin(ME, 4);
+    while (c.series !== "f1" || c.phase !== "raceday") c = choose(c, 0);
+    c.run.big = [c.run.rounds.length, 23];
+    delete c.day.lights; // as it was stored
+    expect(viewOf(c).day.lights).toBe(false);
+    c = choose(choose(c, 1, { start: 200 }), 0);
+    expect(viewOf(c).day).toMatchObject({ round: 24, last: true, lights: true });
+  });
 
   it("does not show the dice or how good anybody can get", () => {
     const text = JSON.stringify(viewOf(begin(ME, 3)));

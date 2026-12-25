@@ -24,8 +24,10 @@ describe("the 3D race", () => {
     for (let n = 0; n < 6; n++) {
       const first = choose({ ...race.career, dice: n * 7919 }, n % 3, { start: [undefined, null, 200, 280, 700][n % 5] });
       const last = choose(first, n % 2);
-      for (const [half, { cars }] of [[0, first.film], [1, last.film]]) {
-        const clips = makeClips(track, cars, { half }).map((make) => make());
+      // From the grid, joined halfway, and to the flag.
+      for (const [half, { cars }, start] of [[0, first.film, true], [0, first.film, false], [1, last.film]]) {
+        const clips = makeClips(track, cars, { half, start }).map((make) => make());
+        if (!half) expect(clips).toHaveLength(start ? 2 : 1);
         const me = cars.findIndex((c) => c.me);
         for (const clip of clips) {
           expect(clip.seconds).toBeLessThan(24); // nobody is stuck

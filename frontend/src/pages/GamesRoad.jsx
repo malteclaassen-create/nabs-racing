@@ -438,7 +438,7 @@ function RaceDay({ career, live, busy, picked, news, air }) {
           {air.able && day.outline && picked == null && (
             <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm text-medium">
               <input type="checkbox" className="h-5 w-5 accent-primary" checked={air.want} onChange={air.toggle} />
-              Race in 3D, with your own start on the lights
+              {day.lights ? "Race in 3D, with your own start on the lights" : "Race in 3D"}
             </label>
           )}
         </div>

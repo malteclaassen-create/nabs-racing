@@ -14,7 +14,8 @@ for (let seed = 1; found.size < want.length && seed < 6000; seed++) {
       const venue = { Italy: "Monza", Belgium: "Spa", Monaco: "Monaco", Japan: "Suzuka" }[v.day.name];
       const hit = want.find(([k, wet]) => k === venue && wet === v.day.wet);
       if (hit && !found.has(venue) && v.day.grid >= 6 && v.day.grid <= 12 && v.day.rival && Math.abs(v.day.rival - v.day.grid) < 5)
-        found.set(venue, { circuit: venue, outline: OUTLINES[venue], career: c });
+        // On the site only the last race of a year has the lights; here they all do.
+        found.set(venue, { circuit: venue, outline: OUTLINES[venue], career: { ...c, day: { ...c.day, lights: true } } });
     }
     c = choose(c, c.phase === "raceday" ? 1 : 0);
   }

@@ -30,7 +30,7 @@ const load = async () => {
 };
 // Everybody on the grid, before anything is known.
 const gridFilm = (race, c) => ({
-  name: viewOf(c).day.name, wet: c.day.wet, outline: race.outline, round: 0,
+  name: viewOf(c).day.name, wet: c.day.wet, outline: race.outline, round: 0, lights: true,
   cars: c.day.grid.map((k) => {
     const { name, team, color, me, rival } = c.run.field[k];
     return { name, team, color, me: !!me, rival: !!rival };

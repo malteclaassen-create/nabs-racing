@@ -46,7 +46,7 @@ describe("Road to F1, kept", () => {
     expect(top[0]).toMatchObject({ name: "ann", me: true, score: best });
   }, 20000);
 
-  it("takes a start with the plan of a big race, but not just anything, and none in karts", async () => {
+  it("takes a start with the plan of a big race, but not just anything, and only where there are lights", async () => {
     let now = await r.beginRoad(prisma, "ann", me);
     const on = async (phase) => {
       while (now.career.phase !== phase) now = await r.chooseRoad(prisma, "ann", { n: now.n, option: 0 });
@@ -59,6 +59,14 @@ describe("Road to F1, kept", () => {
     await on("raceday");
     expect(now.career.day.outline).toBeTruthy();
     expect(now.career.day.cars.findIndex((c) => c.me) + 1).toBe(now.career.day.grid);
+    // Only the last race of the year has lights. A page from before that rule may
+    // still send a start for the others.
+    expect(now.career.day.lights).toBe(false);
+    now = await r.chooseRoad(prisma, "ann", { n: now.n, option: 0, start: null });
+    expect(now.career.film.cars.some((c) => c.start)).toBe(false);
+    now = await r.chooseRoad(prisma, "ann", { n: now.n, option: 0 });
+    await on("raceday");
+    expect(now.career.day).toMatchObject({ last: true, lights: true });
     now = await r.chooseRoad(prisma, "ann", { n: now.n, option: 0, start: null });
     expect(now.career.film.cars.find((c) => c.me).start).toEqual({ id: "early", ms: null });
   });

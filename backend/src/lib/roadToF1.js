@@ -8,7 +8,7 @@
 // the option picked and returns the next one, `viewOf` is what the page may see:
 // not the dice, not how good somebody can still get.
 //
-// phase: "offers" -> ("event" -> "outcome") -> "raceday" -> "call" (once or twice) -> "recap"
+// phase: "offers" -> ("event" -> "outcome") -> "raceday" -> "call" (once per big race) -> "recap"
 // -> "offers" ... "over"
 // ---------------------------------------------------------------------------
 import { CALENDAR, JUNIOR_CALENDAR, F1_DRIVERS, F1_TEAMS, FIRST_YEAR, NEW_NAMES, PAST_TITLES, SERIES } from "../data/roadToF1.js";
@@ -404,11 +404,16 @@ function fieldOf(c) {
 // In a shared career it can be another player (`partner`).
 const mateOf = (c) => (c.series === "f1" ? seatsOf(c, c.team)[0] ?? c.partner : null);
 
-// The weekends the driver has a say in: one in karts, else one on the way and
-// the last one. Everything between is worked out at once.
-function bigRaces(c, rounds) {
-  return c.series === "kart" ? [rounds - 1] : [2 + int(c, rounds - 5), rounds - 1];
+// The weekends the driver has a say in: the last one, and the others spread over
+// the year, never two in a row. Everything between is worked out at once.
+const BIG = { kart: 1, f4: 2, f3: 3, f2: 4, f1: 5 };
+function bigRaces(c, rounds, many = BIG[c.series]) {
+  const wide = (rounds - 4) / (many - 1);
+  return [...Array.from({ length: many - 1 }, (_, i) => 2 + Math.floor(i * wide) + int(c, Math.floor(wide) - 1)), rounds - 1];
 }
+// The driver makes the start only in the last race of the year: on the lights
+// every time it wears off. The other big races are joined on the way.
+const hasLights = (c) => c.series !== "kart" && c.run.rounds.length === SERIES[c.series].rounds - 1;
 
 function race(c) {
   c.event = null;
@@ -437,7 +442,7 @@ function raceOn(c) {
     const grid = gridOf(c);
     if (big.includes(rounds.length)) {
       c.phase = "raceday";
-      c.day = { wet, grid, plans: PLANS.filter((p) => p.wet == null || p.wet === wet).map((p) => p.id) };
+      c.day = { wet, grid, lights: hasLights(c), plans: PLANS.filter((p) => p.wet == null || p.wet === wet).map((p) => p.id) };
       return c;
     }
     runRace(c, wet, grid);
@@ -543,11 +548,12 @@ function nextCall(c, who, is) {
 
 // What the page is told about a start; nothing if nobody made one.
 export const startView = (ms) => (ms === undefined ? undefined : { id: startOf(ms).id, ms });
-// A start as it comes from outside. Karts have no lights to press for.
+// A start as it comes from outside. It only counts where there are lights.
 export const isStart = (ms) => ms == null || (Number.isInteger(ms) && ms >= 0 && ms <= 5000);
 
-function firstHalf(c, plan, ms) {
-  const start = startOf(c.series === "kart" ? undefined : ms);
+function firstHalf(c, plan, sent) {
+  const ms = c.day.lights ? sent : undefined;
+  const start = startOf(ms);
   const { wet, grid } = c.day;
   const { field } = c.run;
   const lucky = plan.odds == null || roll(c) < plan.odds;
@@ -560,7 +566,7 @@ function firstHalf(c, plan, ms) {
   c.day = { ...c.day, risk: plan.risk, v: cars.map((x) => x.v), half, call: call.id, names };
   c.phase = "call";
   c.film = filmOf(c, plan.odds == null || lucky ? plan.text : plan.bad);
-  if (c.series !== "kart" && ms !== undefined) c.film.cars[grid.findIndex((k) => field[k].me)].start = startView(ms);
+  if (ms !== undefined) c.film.cars[grid.findIndex((k) => field[k].me)].start = startView(ms);
   return c;
 }
 
@@ -606,7 +612,7 @@ function filmOf(c, text) {
   const { field, rounds } = c.run;
   const [name, country, circuit] = venue(c, rounds.length);
   return {
-    round: rounds.length + 1, name, country, circuit, wet: c.day.wet, text,
+    round: rounds.length + 1, name, country, circuit, wet: c.day.wet, lights: !!c.day.lights, text,
     cars: c.day.grid.map((k) => {
       const { name: who, team, color, me, rival } = field[k];
       return { name: who, team, color, me: !!me, rival: !!rival, mid: c.day.half.indexOf(k) + 1 };
@@ -827,7 +833,7 @@ function dayView(c) {
     : gap <= left * 25 ? (last ? `${other.name} leads by ${gap}. Win today, and it could still be yours.` : `${other.name} leads the championship, ${gap} points ahead of you.`)
       : last ? "The title is gone. A good last race would still look nice." : "The title is far away. A result like this one gets noticed, though.";
   return {
-    round: rounds.length + 1, total, last, name, country, circuit, wet: c.day.wet, grid: c.day.grid.findIndex((k) => field[k].me) + 1,
+    round: rounds.length + 1, total, last, name, country, circuit, wet: c.day.wet, lights: !!c.day.lights, grid: c.day.grid.findIndex((k) => field[k].me) + 1,
     rival: c.day.grid.findIndex((k) => field[k].rival) + 1 || null,
     position: at + 1, points: me.points, stake, seriesName: SERIES[c.series].name, team: me.team,
     // Who stands where, for the picture of the grid.
@@ -873,5 +879,5 @@ export function viewOf(c) {
 // The same rules for several drivers in one world: lib/roadParty.js.
 export const inner = {
   PLANS, POINTS, PROJECTS, roll, int, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
+  entryOf, f1Entry, juniorEntry, bigRaces, hasLights, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
 };

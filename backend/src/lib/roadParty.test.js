@@ -94,7 +94,7 @@ describe("Road to F1 together", () => {
   it("counts the start of everybody who made one, and shows it to all", () => {
     const at = (starts) => {
       const w = beginParty(FOUR.slice(0, 3), 5);
-      while (w.phase !== "raceday" || w.series !== "f4") advance(w);
+      while (w.phase !== "raceday" || !w.day.lights) advance(w);
       expect(partyView(w, 1).career.day.cars.filter((c) => c.player)).toHaveLength(2);
       starts.forEach((ms, i) => pickFor(w, i, w.step, w.day.plans.indexOf("own"), ms));
       const value = () => w.players.map((_, i) => w.day.v[w.day.grid.findIndex((k) => w.run.field[k].p === i)]);
@@ -108,6 +108,19 @@ describe("Road to F1 together", () => {
     expect(raced.v[1] - plain.v[1]).toBeCloseTo(-1.6);
     expect(raced.v[2]).toBe(plain.v[2]);
     expect(raced.cars.map((c) => c.start.id).sort()).toEqual(["early", "great"]);
+  });
+
+  it("fits into one evening: two big races a year, the start only in the last", () => {
+    const days = [];
+    play(2, 9, (m, s) => s % m, (w, views) => {
+      if (w.phase !== "raceday") return;
+      const { day } = views[0].career;
+      (days[w.season] ??= []).push(day.lights);
+      if (day.lights) return;
+      pickFor(w, 0, w.step, 0, 200);
+      expect(w.players[0].start).toBeUndefined();
+    });
+    expect(days).toEqual(LADDER.map((s) => (s === "kart" ? [false] : [false, true])));
   });
 
   it("shows two players who fight the same fight", () => {

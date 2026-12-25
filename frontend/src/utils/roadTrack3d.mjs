@@ -321,23 +321,15 @@ function duelFrames(track, order, { by, on }, shape) {
 // known). `start`: { id, ms } for whoever made one themselves; ms is null for
 // moving too early.
 const LAUNCH = { early: -2, great: 2, good: 1, fine: 0, slow: -1 }; // places off the line
-export function makeClips(track, cars, { half, duel }) {
+// `start`: whether the first half begins on the grid or is joined halfway.
+export function makeClips(track, cars, { half, duel, start: standing = false }) {
   const count = cars.length;
   const me = cars.findIndex((c) => c.me);
   const grid = cars.map((_, i) => i);
   const by = (of) => [...grid].sort((a, b) => of(a) - of(b));
   const mid = by((i) => cars[i].mid);
   if (!half) {
-    // Out of the first corners: some of what happens until halfway.
-    const early = by((i) => (i + cars[i].mid) / 2 - (LAUNCH[cars[i].start?.id] ?? 0) - (i === me ? 0.01 : 0));
-    let corner = 40;
-    while (corner < 1100 && track.speedAt(corner) > 60) corner += STEP_M;
-    const out = corner + 170;
-    const start = drive(track, {
-      count, order: grid, goal: early, standing: true, front: -5, late: (i) => (cars[i].start ? 0.1 + clamp(((cars[i].start.ms ?? 250) - 250) / 1000, 0, 1.1) : 0.05 + dice(i, 7) * 0.18),
-      until: (f, t) => t > 11 && (f[me].d > out || t > 20),
-    });
-    // Later: a fast piece of road, so that the picture does not stop in a corner.
+    // A fast piece of road, so that the picture does not stop in a corner.
     let spot = LAP_M * 0.5, fastest = -1;
     for (let d = LAP_M * 0.25; d < LAP_M * 0.85; d += 20) {
       let v = Infinity;
@@ -348,10 +340,20 @@ export function makeClips(track, cars, { half, duel }) {
     const before = by((i) => cars[i].mid + clamp(i + 1 - cars[i].mid, -1.6, 1.6));
     const lead = before.indexOf(me) * 0.35;
     const seconds = 8;
-    const later = () => best(track, me, mid, { count, order: before, front: backFrom(track, spot, seconds - lead), until: (f, t) => t >= seconds });
+    const later = () => clipOf(best(track, me, mid, { count, order: before, front: backFrom(track, spot, seconds - lead), until: (f, t) => t >= seconds }), { me, line: Infinity, title: "Halfway" });
+    if (!standing) return [later];
+    // Out of the first corners: some of what happens until halfway.
+    const early = by((i) => (i + cars[i].mid) / 2 - (LAUNCH[cars[i].start?.id] ?? 0) - (i === me ? 0.01 : 0));
+    let corner = 40;
+    while (corner < 1100 && track.speedAt(corner) > 60) corner += STEP_M;
+    const out = corner + 170;
+    const start = drive(track, {
+      count, order: grid, goal: early, standing: true, front: -5, late: (i) => (cars[i].start ? 0.1 + clamp(((cars[i].start.ms ?? 250) - 250) / 1000, 0, 1.1) : 0.05 + dice(i, 7) * 0.18),
+      until: (f, t) => t > 11 && (f[me].d > out || t > 20),
+    });
     // The second is only worked out when its turn comes: the lights have just gone
     // out, and that is no moment to keep anybody waiting.
-    return [() => clipOf(start, { me, line: Infinity, title: null }), () => clipOf(later(), { me, line: Infinity, title: "Halfway" })];
+    return [() => clipOf(start, { me, line: Infinity, title: null }), later];
   }
   const goal = by((i) => cars[i].end);
   const gone = cars.map((c, i) => (c.out ? 3.5 + dice(i, 4) * 3 : Infinity));
