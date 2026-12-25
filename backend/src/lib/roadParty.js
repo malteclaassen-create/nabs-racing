@@ -7,7 +7,7 @@
 // `w` is the world and everybody in it: what a career keeps for itself is in
 // w.players[i], what they share (teams, other drivers, the year, the dice) in w.
 // Everybody picks, and when all have, the world takes one step:
-//   offers -> event -> raceday -> call (once or twice) -> recap -> offers ... over
+//   offers -> event -> raceday -> call (once per big race) -> recap -> offers ... over
 // They climb the ladder together, a year in each junior series, so they always
 // meet on the track.
 // ---------------------------------------------------------------------------
@@ -18,7 +18,7 @@ import { begin, inner, rankOf, scoreOf, totalsOf, viewOf } from "./roadToF1.js";
 
 const {
   PLANS, PROJECTS, roll, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
+  entryOf, f1Entry, juniorEntry, bigRaces, hasLights, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
 } = inner;
 
 export const LADDER = ["kart", "f4", "f3", "f2", "f1", "f1", "f1", "f1", "f1", "f1"];
@@ -27,6 +27,9 @@ export const MAX_PLAYERS = 4;
 // Ten seasons are short: everybody learns faster than in a career alone. How
 // much makes up for what a style is worth over so few years.
 const LEARN = { aggressive: 1.27, technical: 1.25, consistent: 1.28 };
+// Fewer big races than alone: everybody waits for everybody, and it should fit
+// into one evening.
+const BIG_RACES = 2;
 const AWAY_AFTER = 2; // steps somebody slept through before nobody waits for them
 
 const SHARED = new Set(["dice", "year", "teams", "drivers", "past", "regs", "shaken", "crew"]);
@@ -91,7 +94,7 @@ export function pickFor(w, i, step, option, start) {
   if (step !== w.step || p.picked != null) return false;
   if (!Number.isInteger(option) || option < 0 || option >= optionsOf(w, i)) throw new RangeError("no such option");
   p.picked = option;
-  p.start = w.phase === "raceday" && w.series !== "kart" ? start : undefined;
+  p.start = w.phase === "raceday" && w.day.lights ? start : undefined;
   return true;
 }
 export function leaveParty(w, i) {
@@ -245,7 +248,7 @@ function decide(w) {
     ...w.players.map((p) => juniorEntry(w, { name: p.mate, country: null }, p.contract.team, p.contract.car)),
     ...Array.from({ length: s.field - own.length * 2 }, () => juniorEntry(w, newcomer(w, taken), pick(w, s.teams), 72 + roll(w) * 18)),
   ];
-  w.run = { field: field.map((d) => ({ ...d, points: 0, wins: 0, podiums: 0, poles: 0, out: 0, places: [] })), big: bigRaces(w, s.rounds), rounds: [] };
+  w.run = { field: field.map((d) => ({ ...d, points: 0, wins: 0, podiums: 0, poles: 0, out: 0, places: [] })), big: bigRaces(w, s.rounds, series === "kart" ? 1 : BIG_RACES), rounds: [] };
   raceOn(w);
 }
 
@@ -262,7 +265,7 @@ function raceOn(w) {
     const grid = gridOf(w);
     if (big.includes(rounds.length)) {
       w.phase = "raceday";
-      w.day = { wet, grid, plans: PLANS.filter((x) => x.wet == null || x.wet === wet).map((x) => x.id) };
+      w.day = { wet, grid, lights: hasLights(w), plans: PLANS.filter((x) => x.wet == null || x.wet === wet).map((x) => x.id) };
       return;
     }
     score(w, wet, grid, grid.map((k, i) => ({ d: field[k], out: retires(w, field[k], wet), v: valueOf(w, field[k], i, wet, wet ? 4.2 : 2.8) })));
@@ -385,7 +388,7 @@ function filmOf(w) {
   const { field, rounds } = w.run;
   const [name, country, circuit] = venue(w, rounds.length);
   return {
-    round: rounds.length + 1, name, country, circuit, wet: w.day.wet,
+    round: rounds.length + 1, name, country, circuit, wet: w.day.wet, lights: !!w.day.lights,
     cars: w.day.grid.map((k) => {
       const { name: who, team, color, p } = field[k];
       return { name: who, team, color, p, mid: w.day.half.indexOf(k) + 1 };

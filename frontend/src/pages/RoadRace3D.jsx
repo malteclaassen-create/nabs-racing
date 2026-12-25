@@ -5,7 +5,8 @@ import { KART_TRACK, paintOf, windowOf } from "./roadRace.mjs";
 import { ordinal } from "./gamesPage.mjs";
 
 // ---------------------------------------------------------------------------
-// A big race of Road to F1 as a broadcast in 3D, with a start you make yourself.
+// A big race of Road to F1 as a broadcast in 3D. In the last one of a year you
+// make the start yourself (`film.lights`); the others are joined halfway.
 // The scene is utils/roadScene3d.js; this is what lies over the picture.
 //
 //   stage "grid"   the field waits, the lights are yours: onStart(ms | null for too early)
@@ -31,7 +32,8 @@ export default function RoadRace3D({ film, stage, load, onStart, onDone, onFail 
   const [lit, setLit] = useState(0);
   const [phase, setPhase] = useState("wait"); // wait -> lights -> out -> gone
   const [tele, setTele] = useState(null);
-  const [cut, setCut] = useState({ on: false, title: "" }); // the title card between two clips
+  // The title card between two clips. A race that is joined halfway begins with it.
+  const [cut, setCut] = useState(film.lights ? { on: false, title: "" } : { on: true, title: "Halfway" });
   const lights = useRef({ timers: [], outAt: null, phase: "wait" });
   const calls = useRef({});
   calls.current = { onStart, onDone, onFail };
@@ -72,7 +74,7 @@ export default function RoadRace3D({ film, stage, load, onStart, onDone, onFail 
 
   useEffect(() => {
     if (!ready || !racing) return;
-    scene.current.play(cars, { half: stage === "last" ? 1 : 0, duel: film.duel }, () => calls.current.onDone?.());
+    scene.current.play(cars, { half: stage === "last" ? 1 : 0, duel: film.duel, start: film.lights }, () => calls.current.onDone?.());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, stage]);
 

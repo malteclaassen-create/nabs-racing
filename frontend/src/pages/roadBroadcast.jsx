@@ -6,7 +6,8 @@ import { has3D } from "./review/Object3D.jsx";
 // ---------------------------------------------------------------------------
 // When a big race of Road to F1 is shown in 3D (RoadRace3D.jsx), alone and
 // together. One picture stays up from the grid to the flag while the steps of
-// the career change below it. Karts, lite graphics and devices without 3D keep
+// the career change below it. Only the last race of a year begins on the grid
+// (`day.lights`), the others are joined halfway. Karts, lite graphics and devices without 3D keep
 // the flat film (RoadRace.jsx), and so does whoever switches this off.
 // ---------------------------------------------------------------------------
 
@@ -65,8 +66,8 @@ export function useBroadcast({ career, step, live, deadline, onChoose }) {
       } catch { /* private mode: for this visit only */ }
       setWant(!want);
     },
-    // The plan for a big race: in 3D it is followed by the lights.
-    plan: (option) => (soon ? setArmed({ step, option, sent: false }) : onChoose(option)),
+    // The plan for a big race: in the last one of the year it is followed by the lights.
+    plan: (option) => (soon && day.lights ? setArmed({ step, option, sent: false }) : onChoose(option)),
     view: shown && (
       <RoadRace3D
         key={`${year}-${picture.round}`}

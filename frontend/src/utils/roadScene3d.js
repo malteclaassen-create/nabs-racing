@@ -589,7 +589,7 @@ export function createRoadScene(stage, { path, wet, cars, template, onFrame, onC
       half = options.half;
       onDone = done;
       // Off the grid it simply goes on; later it is a cut to somewhere else.
-      if (half) curtain();
+      if (half || !options.start) curtain();
       else next();
     },
     skip() {

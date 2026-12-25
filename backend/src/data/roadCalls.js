@@ -180,6 +180,103 @@ export const CALLS = [
       { label: "The hard ones", note: "Slow to warm up, but they last.", pace: 0.3, risk: 0.8, text: "You were nowhere at first and strong at the end." },
     ] },
 
+  // --- more of what a season brings, five times a year
+  { id: "vsc", when: { kart: false }, title: "Everybody slows down", text: "Virtual safety car. The whole field crawls, and a stop costs half of what it usually does. It could be over any second.",
+    options: [
+      { label: "Dive into the pits", odds: 0.55, pace: 2.8, lose: -2.5, text: "In and out while the others were still crawling. A stop at half price.", bad: "It ended just as you stopped, and you paid the full price after all." },
+      { label: "Stay on the road", note: "Nothing won, nothing lost.", pace: 0, text: "You kept to the speed on the display and went back to racing." },
+    ] },
+  { id: "early", when: { wet: false, kart: false, front: false }, title: "A gap in the traffic", text: "There is a hole in the traffic right where you would come out. It is five laps earlier than planned.",
+    options: [
+      { label: "Stop now", odds: 0.55, pace: 2.6, lose: -2.3, text: "A clear road and new tyres. Everybody who waited was behind a train.", bad: "The clear road was lovely. The last five laps on those tyres were not." },
+      { label: "Stick to the lap you planned", note: "Fresher tyres at the end.", pace: 0.2, text: "You stopped when the folder said so, and the tyres lasted." },
+    ] },
+  { id: "radio", when: { kart: false }, title: "Silence on the radio", text: "The radio is dead. No gaps, no plan, only the engine and you.",
+    options: [
+      { label: "Make your own strategy", odds: 0.5, pace: 2.7, lose: -2.3, text: "You stopped when it felt right. The strategist asked for your notes afterwards.", bad: "It felt right. It was three laps too late." },
+      { label: "Read the pit board", note: "One message a lap, like in the old days.", pace: 0.1, text: "Two numbers and an arrow every lap. It turns out that is enough." },
+    ] },
+  { id: "limits", when: { street: false }, title: "Last warning", text: "Three times over the white line. Once more, and it is five seconds.",
+    options: [
+      { label: "Keep using all of the road", odds: 0.55, pace: 2, lose: -2.3, text: "A finger's width inside the line, every lap to the end.", bad: "It was one centimetre. They measured it." },
+      { label: "Stay well inside", note: "Slower out of three corners.", pace: -0.2, risk: 0.7, text: "You left the line alone, and the stewards left you alone." },
+    ] },
+  { id: "redflag", when: { kart: false }, title: "Red flag", text: "The race is stopped and everybody stands in the pit lane. You may change tyres before it goes on.",
+    options: [
+      { label: "The softest they have", odds: 0.5, pace: 3, lose: -2.5, text: "You were two cars further up before the others had warm tyres.", bad: "Great for four laps. There were more than four laps." },
+      { label: "Something that lasts", note: "Slow at the restart, better later.", pace: 0.3, risk: 0.8, text: "You held on at the restart and got stronger with every lap." },
+    ] },
+  { id: "outside", when: { front: false, back: false }, title: "Side by side", text: "You have been next to the car in front for three corners. The next one goes the other way, and you are on the outside.",
+    options: [
+      { label: "Stay on the outside", duel: ["past", "ahead"], odds: 0.5, pace: 2.8, lose: -2, risk: 1.7, text: "Around the outside. They will show that one again.", bad: "You ran out of road before you ran out of courage." },
+      { label: "Drop back in behind", note: "There will be another corner.", pace: 0.2, risk: 0.8, text: "You tucked in, waited for a mistake, and got one." },
+    ] },
+  { id: "fuel", when: { kart: false }, title: "Thirsty", text: "You are using more fuel than planned. If you go on like this, you will be walking the last kilometre.",
+    options: [
+      { label: "Save it from now on", note: "Off the throttle early, everywhere.", pace: -0.5, risk: 0.5, text: "You rolled into every corner and had a cupful left at the flag." },
+      { label: "Race now, save later", odds: 0.5, pace: 2.3, lose: -2.4, text: "You made your places first and had enough air behind you to save.", bad: "Later came sooner than you thought." },
+    ] },
+  { id: "cramp", title: "Cramp", text: "Your left leg has cramped up. It is the one you brake with.",
+    options: [
+      { label: "Brake through it", note: "It hurts, and it is not very precise.", pace: 0.9, risk: 2, text: "You shouted into your helmet at every corner. Nobody heard, and you lost nothing." },
+      { label: "Brake early for a few laps", note: "Until it goes away.", pace: -0.4, risk: 0.6, text: "Five gentle laps, and the leg belonged to you again." },
+    ] },
+  { id: "lowsun", when: { wet: false }, title: "Straight into the sun", text: "The sun is low, right at the end of the straight. The board that tells you where to brake is somewhere in there.",
+    options: [
+      { label: "Brake from memory", note: "You have done it all weekend.", pace: 1.2, risk: 2, text: "You counted to three and braked. It was right every time." },
+      { label: "Brake a little early", note: "Once a lap, to be on the safe side.", pace: -0.2, risk: 0.5, text: "You gave away a metre a lap and always found the corner." },
+    ] },
+  { id: "faster", when: { front: true, kart: false }, title: "Quicker, and right behind you", text: "The car in your mirrors has newer tyres and is a second a lap quicker. It will be here in two laps.",
+    options: [
+      { label: "Defend every corner", note: "Hard work, for as long as it lasts.", pace: 1.1, risk: 2, text: "You put the car exactly where they wanted to go, lap after lap." },
+      { label: "Save the tyres, hit back later", odds: 0.5, pace: 2.4, lose: -2, text: "Their tyres went off before yours did, and you were still there.", bad: "They were gone, and there was no later." },
+    ] },
+  { id: "allstop", when: { back: true, kart: false }, title: "They all stop at once", text: "Half of the field turns into the pits together. If you stay out, you are suddenly a long way up.",
+    options: [
+      { label: "Stay out and hope", odds: 0.45, pace: 3.8, lose: -2.5, text: "A safety car, ten laps later. You got your stop almost for free.", bad: "Nothing happened. They all came by again, one at a time." },
+      { label: "Go in with them", note: "Watch your elbows in the pit lane.", pace: 0.2, text: "You came out in the middle of the pack, on new tyres." },
+    ] },
+  { id: "electrics", when: { wet: true }, title: "Water in the electrics", text: "The display goes dark, comes back, and shows you a language you do not speak.",
+    options: [
+      { label: "Switch it off and on again", odds: 0.6, pace: 1.6, lose: -2.6, text: "It came back before the next corner, better than before.", bad: "It took its time coming back. Several cars went by to look." },
+      { label: "Drive without it", note: "Shift by ear.", pace: 0, risk: 1.2, text: "You shifted by the sound of the engine, like your grandfather would have." },
+    ] },
+  { id: "doublestop", when: { f1: true }, title: "One pit crew, two cars", text: "The team has to stop both cars on the same lap. One of you will have to wait behind the other.",
+    options: [
+      { label: "Say that you go first", note: "The whole garage will hear it.", pace: 1.1, trust: -1, text: "You were in and out. {mate} stood behind you and counted." },
+      { label: "Let {mate} go first", note: "The crew will not forget it.", pace: -0.8, trust: 1.6, text: "Four long seconds behind {mate}. The crew thanked you one by one." },
+    ] },
+  { id: "backup", when: { street: true, front: false }, title: "Nobody can pass here", text: "The road is so narrow that you could drive at walking pace and still keep your place. That gives your strategist an idea.",
+    options: [
+      { label: "Hold them all up", odds: 0.55, pace: 2.4, lose: -1.8, text: "You drove slowly on purpose, made a gap, and stopped into it.", bad: "Somebody found a way past after all. It was not even close." },
+      { label: "Just drive", note: "No tricks.", pace: 0.2, text: "You drove your laps and let the walls do the defending." },
+    ] },
+  { id: "smoke", when: { rival: true, kart: false }, title: "Smoke from {rival}", text: "There is a thin blue line of smoke behind {rival}. It could be oil, and it could be the end of that engine.",
+    options: [
+      { label: "Get past before it blows", duel: ["past", "rival"], note: "Close to a car that may stop any second.", pace: 1.5, risk: 1.9, text: "Out of the smoke, down the inside, and gone." },
+      { label: "Keep your distance", note: "Oil on the visor helps nobody.", pace: 0, risk: 0.6, text: "You stayed out of the smoke and drove your own race." },
+    ] },
+  { id: "bag", when: { kart: false }, title: "A plastic bag", text: "There is a shopping bag stuck to your front wing. It is costing you downforce, and it is on television.",
+    options: [
+      { label: "Shake it off over the kerbs", note: "Hard on the car.", pace: 1.2, risk: 1.9, text: "Third kerb, and off it flew. The crowd cheered for the bag." },
+      { label: "Leave it for the pit crew", note: "They will take it off at the stop.", pace: -0.3, risk: 0.7, text: "The mechanic pulled it off, folded it and put it in his pocket." },
+    ] },
+  { id: "pressure", when: { wet: false }, title: "A slow puncture", text: "The rear left is losing a little air. Not much. The team can see it, and so can you, in every right-hander.",
+    options: [
+      { label: "Drive on and watch it", odds: 0.5, pace: 2.6, lose: -2.6, risk: 1.4, text: "It lost air so slowly that it reached the flag before the rim did.", bad: "Then it lost all of it at once, at the far end of the lap." },
+      { label: "Change it now", note: "Better now than on three wheels.", pace: 0, risk: 0.6, text: "New tyre, clear head, and off you went after them." },
+    ] },
+  { id: "lapped", when: { front: true }, title: "Blue flags", text: "Four slow cars in front of you, about to be lapped and busy with each other. None of them is looking in the mirrors.",
+    options: [
+      { label: "Straight through the middle", note: "Quick, if they all stay where they are.", pace: 1.4, risk: 2, text: "Four cars in two corners. One of them waved." },
+      { label: "Wait for the straight", note: "Costs a second or two.", pace: 0, risk: 0.7, text: "You let them see you first and went by without a scratch." },
+    ] },
+  { id: "lastbig", when: { last: true, kart: false }, title: "They want to tell you the points", text: "The engineer has the championship table in front of him and asks if you want to know how it stands.",
+    options: [
+      { label: "Tell me everything", odds: 0.55, pace: 2.6, lose: -2, text: "You did the sums on the straight and drove like it.", bad: "You did the sums on the straight and missed the corner after it." },
+      { label: "Tell me after the flag", note: "One lap at a time.", pace: 0.4, risk: 0.8, text: "You asked for silence and drove to the flag." },
+    ] },
+
   // --- the last race, and karts
   { id: "finale", when: { last: true, kart: false }, title: "The last laps of the year", text: "The season is nearly over. Whatever you save now, you will never need again.",
     options: [
