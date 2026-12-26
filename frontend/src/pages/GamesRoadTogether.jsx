@@ -10,7 +10,7 @@ import { TeamCar } from "./RoadRace.jsx";
 import { TrophyCabinet } from "./RoadTrophies.jsx";
 import { useBroadcast } from "./roadBroadcast.jsx";
 import { DriverStrip, NewDriver, RoadTabs, STEPS } from "./GamesRoad.jsx";
-import { SkillsCard } from "./RoadTraining.jsx";
+import { ScoreCard, SkillsCard } from "./RoadTraining.jsx";
 import { motionOff } from "../hooks/motion.js";
 import { mergeParty, ordinal, partyText } from "./gamesPage.mjs";
 
@@ -326,7 +326,8 @@ function Race({ room, busy, error, onAct }) {
       </div>
       <div className="min-w-0 space-y-5">
         <Table room={told} now={room} />
-        <SkillsCard skills={career.skills} type={career.me.type} />
+        <SkillsCard career={career} />
+        <ScoreCard score={told.career.score} />
         <TrophyCabinet history={told.career.history} />
       </div>
     </>
@@ -388,7 +389,7 @@ function Table({ room, now }) {
           );
         })}
       </ol>
-      <p className="border-t border-border px-4 py-3 text-xs leading-relaxed text-light sm:px-5">The number is the career score: 100 for a world title, 20 for a constructors&apos; title, 10 for a win.</p>
+      <p className="border-t border-border px-4 py-3 text-xs leading-relaxed text-light sm:px-5">The number is the career score. Yours is broken down below.</p>
     </section>
   );
 }

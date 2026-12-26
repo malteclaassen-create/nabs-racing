@@ -57,6 +57,7 @@ export function Training({ career, busy, picked, onChoose }) {
       <button type="button" className="btn-primary h-11 w-full px-6 sm:w-auto" disabled={busy || option < 0} onClick={() => onChoose(option)}>
         {picked != null ? "Training is set" : "Train"}
       </button>
+      <div className="rounded-xl border border-border"><HowItWorks career={career} /></div>
     </>
   );
 }
@@ -67,7 +68,47 @@ const Step = ({ label, Icon, ...rest }) => (
   </button>
 );
 
-export function SkillsCard({ skills, type }) {
+// What each number does, in the words of the server, which knows the rules.
+function HowItWorks({ career }) {
+  return (
+    <details>
+      <summary className="cursor-pointer px-4 py-3 text-sm font-bold text-dark sm:px-5">What each stat does</summary>
+      <dl className="space-y-3 px-4 pb-4 text-xs leading-relaxed sm:px-5">
+        {[...career.skills.map((s) => ({ label: s.label, text: s.more })), ...career.rules].map((x) => (
+          <div key={x.label}>
+            <dt className="font-bold text-dark">{x.label}</dt>
+            <dd className="text-medium">{x.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+// The career score so far and what it is made of; the same sum decides the
+// list of best careers.
+export function ScoreCard({ score }) {
+  return (
+    <section className="card">
+      <CardBar title="Career score" right={<span className="font-mono text-sm font-bold tabular-nums text-dark">{score.total}</span>} />
+      <ul className="divide-y divide-border">
+        {score.parts.map((p) => (
+          <li key={p.label} className="flex items-center gap-3 px-4 py-2 sm:px-5">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-dark">{p.label}</span>
+              <span className="block text-xs tabular-nums text-light">{p.per > 1 ? `${p.count}, ${p.worth} for every ${p.per}` : `${p.count} × ${p.worth}`}</span>
+            </span>
+            <span className={`font-mono text-sm font-bold tabular-nums ${p.score ? "text-dark" : "text-light"}`}>{p.score}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-border px-4 py-3 text-xs leading-relaxed text-light sm:px-5">Only Formula 1 counts, apart from the junior titles.</p>
+    </section>
+  );
+}
+
+export function SkillsCard({ career }) {
+  const { skills, me: { type } } = career;
   return (
     <section className="card">
       <CardBar title="Your driver" right={type && <span className="text-xs font-bold text-accent">{type}</span>} />
@@ -78,10 +119,12 @@ export function SkillsCard({ skills, type }) {
               <span className="font-bold text-dark">{s.label}</span>
               <span className="font-mono font-bold tabular-nums text-dark">{s.level}</span>
             </div>
+            <p className="text-xs text-light">{s.text}</p>
             <Level level={s.level} most={10} />
           </li>
         ))}
       </ul>
+      <div className="border-t border-border"><HowItWorks career={career} /></div>
       <p className="border-t border-border px-4 py-3 text-xs leading-relaxed text-light sm:px-5">Trained every winter. From 33 on, speed and fitness fade a little each year.</p>
     </section>
   );

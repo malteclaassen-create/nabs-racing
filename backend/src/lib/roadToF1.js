@@ -14,7 +14,7 @@
 import { CALENDAR, JUNIOR_CALENDAR, F1_DRIVERS, F1_TEAMS, FIRST_YEAR, NEW_NAMES, PAST_TITLES, SERIES } from "../data/roadToF1.js";
 import { EVENTS } from "../data/roadEvents.js";
 import { CALLS, TRACKS } from "../data/roadCalls.js";
-import { MOST, SKILLS, aged, beginner, edgeOf, labelOf, oddsFor, plansFor, riskFor, skillsOf, trained, typeOf } from "./roadSkills.js";
+import { MOST, SKILLS, aged, beginner, edgeOf, explained, labelOf, oddsFor, plansFor, riskFor, skillsOf, trained, typeOf } from "./roadSkills.js";
 
 export const STYLES = ["aggressive", "technical", "consistent"];
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -417,16 +417,21 @@ const changeOf = (fx, by = {}) => [
 
 // --- a season
 
+// How much of the pace is the car; the rest is the driver.
+const CAR_F1 = 0.6;
+const CAR_JUNIOR = 0.45;
+const LIKES = 1.8; // points of skill, for a car that suits the style or fights it
+
 // The driver of this career as an entry in the field.
 function entryOf(c) {
   const { me } = c;
   const quirks = { aggressive: { quali: 1.6, spread: 1.15, risk: 1.5 }, technical: { quali: 0.3, spread: 1, risk: 1 }, consistent: { quali: -0.3, spread: 0.75, risk: 0.55 } }[me.style];
   const { quali, steady, ...edge } = edgeOf(skillsOf(c));
   const own = { me: true, name: me.name, country: me.country, ...quirks, quali: quirks.quali + quali, risk: quirks.risk * (1 + c.now.risk) * steady, ...edge };
-  if (c.series !== "f1") return { ...own, team: c.contract.team, color: null, pace: (c.contract.car + c.now.car) * 0.45 + (me.ovr + c.now.form) * 0.55 };
+  if (c.series !== "f1") return { ...own, team: c.contract.team, color: null, pace: (c.contract.car + c.now.car) * CAR_JUNIOR + (me.ovr + c.now.form) * (1 - CAR_JUNIOR) };
   const t = teamOf(c, c.team);
-  const fit = [-1.8, 0, 1.8][fitOf(me.style, t.trait) + 1];
-  return { ...own, team: t.name, color: t.color, pace: (t.car + c.now.car) * 0.6 + (me.ovr + c.now.form + fit) * 0.4 };
+  const fit = [-LIKES, 0, LIKES][fitOf(me.style, t.trait) + 1];
+  return { ...own, team: t.name, color: t.color, pace: (t.car + c.now.car) * CAR_F1 + (me.ovr + c.now.form + fit) * (1 - CAR_F1) };
 }
 function f1Entry(c, d) {
   const t = teamOf(c, d.team);
@@ -860,10 +865,16 @@ export function totalsOf(c) {
   };
 }
 
+// What a career is worth: how often, and for how many of them (`per`) there is
+// how much (`worth`). All but the junior titles are from Formula 1.
+const WORTH = [
+  ["titles", "World titles", 100], ["teamTitles", "Constructors' titles", 20], ["wins", "Wins", 10], ["podiums", "Podiums", 3], ["poles", "Poles", 3],
+  ["points", "Race points", 1, 20], ["juniorTitles", "Junior titles", 10], ["races", "Races", 1, 10],
+];
 // The number careers are compared by.
-export function scoreOf(t) {
-  return Math.round(t.titles * 100 + t.teamTitles * 20 + t.wins * 10 + t.podiums * 3 + t.poles * 3 + t.points / 20 + t.juniorTitles * 10 + t.races / 10);
-}
+export const scoreOf = (t) => Math.round(WORTH.reduce((sum, [key, , worth, per = 1]) => sum + (t[key] * worth) / per, 0));
+// And how it comes together, for the page.
+export const scoreParts = (t) => WORTH.map(([key, label, worth, per = 1]) => ({ label, count: t[key], worth, per, score: tenth((t[key] * worth) / per) }));
 
 const RANKS = [[1500, "The greatest of all time"], [900, "All-time legend"], [500, "Hall of Famer"], [250, "Grand Prix great"], [100, "Race winner"], [30, "Points hunter"], [8, "Formula 1 driver"]];
 export function rankOf(t, score = scoreOf(t)) {
@@ -944,17 +955,25 @@ export function viewOf(c) {
       fit: fitOf(me.style, t.trait), trait: t.trait, role: o.role ?? null, mate: o.mate ?? null, renewal: !!o.renewal, promised: !!o.promised, promise: !!o.promise,
     };
   }) : null;
+  const totals = totalsOf({ ...c, history: c.history.length ? c.history : [{ ovr: 50 }] });
+  const more = explained(1 - CAR_F1);
   const titles = [...c.drivers, ...c.past, { name: me.name, country: me.country, titles: totalsOf(c).titles, me: true }].filter((d) => d.titles).sort(by((d) => d.titles));
   return {
     phase: c.phase, year: c.year,
     me: { name: me.name, number: me.number, country: me.country, style: me.style, age: me.age, ovr: tenth(me.ovr), fame: Math.round(me.fame), known: fameOf(me.fame),
       // Last season's form is gone once the contracts are on the table.
       form: c.phase === "offers" ? 0 : tenth(c.now.form), team: seat?.name ?? c.team ?? null, color: seat?.color ?? null, kart: !c.series || c.series === "kart", type: typeOf(skillsOf(c)) },
-    skills: SKILLS.map(({ key, label, text }) => ({ label, text, level: skillsOf(c)[key] })),
+    skills: SKILLS.map(({ key, label, text }) => ({ label, text, more: more[key], level: skillsOf(c)[key] })),
+    rules: [
+      { label: "Pace", text: `In Formula 1 the car is ${percent(CAR_F1)}% of your pace and you are ${percent(1 - CAR_F1)}%. Before that it is ${percent(CAR_JUNIOR)}% and ${percent(1 - CAR_JUNIOR)}%. Your part is Skill plus Form.` },
+      { label: "Skill", text: `Grows by itself every winter, most of all when you are young, faster in a team that teaches well, and through decisions. It is not the same as Speed. A Formula 1 car that suits your style adds ${LIKES} to it, one that fights it takes ${LIKES} off.` },
+      { label: "Big races", text: more.choices },
+    ],
     training: c.phase === "training" ? { most: MOST, points: plansFor(skillsOf(c))[0].reduce((a, b) => a + b, 0), plans: plansFor(skillsOf(c)) } : null,
     goal: ["offers", "recap", "over"].includes(c.phase) || !c.contract?.goal ? null : goalText(c.contract.goal),
     field: SERIES[c.series]?.field ?? null,
-    totals: totalsOf({ ...c, history: c.history.length ? c.history : [{ ovr: 50 }] }),
+    totals,
+    score: { total: scoreOf(totals), parts: scoreParts(totals) },
     title: c.title, text: c.text, offers,
     event: c.event && { title: c.event.title, text: c.event.text, options: c.phase === "event" ? c.event.options : null, picked: c.event.picked, outcome: c.event.outcome, change: c.event.change },
     day: c.phase === "raceday" ? dayView(c) : c.phase === "call" ? callView(c) : null,
