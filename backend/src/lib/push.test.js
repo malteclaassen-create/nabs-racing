@@ -90,7 +90,7 @@ describe("the admin's numbers", () => {
     await p.savePushDevice(prisma, "bad", sub("x"), p.PUSH_TOPICS);
     const s = await p.pushStats(prisma);
     expect(s).toMatchObject({ accounts: 3, members: 2, devices: 3, newDevices: 3 });
-    expect(Object.fromEntries(s.topics.map((t) => [t.key, t.members]))).toEqual({ races: 1, results: 0, personal: 0, daily: 1, games: 0, news: 0 });
+    expect(Object.fromEntries(s.topics.map((t) => [t.key, t.members]))).toEqual({ races: 1, results: 0, personal: 0, newgames: 0, daily: 1, games: 0, news: 0 });
     expect(Object.fromEntries(s.platforms.map((t) => [t.key, t.devices]))).toEqual({ apple: 1, google: 2, windows: 0, firefox: 0 });
     expect(JSON.stringify(s)).not.toContain("ann");
   });

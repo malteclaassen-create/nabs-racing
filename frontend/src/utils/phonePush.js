@@ -6,11 +6,20 @@ import { api } from "../api/client.js";
 
 const ON_KEY = "nabs_push_on"; // this browser was switched on by its owner
 
-const TOPICS_KEY = "nabs_push_topics"; // its switches, for when it has to sign up anew
+const TOPICS_KEY = "nabs_push_topics"; // its switches, as last saved
 
-// The server knows a device by its address. A new address would start with the
-// standard switches, so the ones that were set go along with it.
-const save = async (sub, topics) => {
+const lastTopics = () => {
+  try {
+    return JSON.parse(localStorage.getItem(TOPICS_KEY)) || undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+// The server knows a device by its address, and browsers change that without
+// telling anyone. A new address would start with the standard switches, so the
+// ones that were set always go along.
+const save = async (sub, topics = lastTopics()) => {
   const answer = await api.pushSave(sub.toJSON(), topics);
   try {
     localStorage.setItem(TOPICS_KEY, JSON.stringify(answer.topics));
@@ -18,13 +27,6 @@ const save = async (sub, topics) => {
     /* no storage: a new address starts with the standard switches */
   }
   return answer.topics;
-};
-const lastTopics = () => {
-  try {
-    return JSON.parse(localStorage.getItem(TOPICS_KEY)) || undefined;
-  } catch {
-    return undefined;
-  }
 };
 
 const remembered = () => {
@@ -161,6 +163,7 @@ export async function switchPushOff() {
 export async function dropPush() {
   remember(false);
   try {
+    localStorage.removeItem(TOPICS_KEY); // nor their switches
     if ("serviceWorker" in navigator) await (await currentSubscription())?.unsubscribe();
   } catch {
     /* nothing to end */
@@ -174,8 +177,7 @@ export async function syncPush() {
   if (synced || !remembered() || pushSupport() !== "ready" || Notification.permission !== "granted") return;
   synced = true;
   try {
-    const had = await currentSubscription();
-    await save(await subscribe(), had ? undefined : lastTopics());
+    await save(await subscribe());
   } catch {
     /* the next visit tries again */
   }

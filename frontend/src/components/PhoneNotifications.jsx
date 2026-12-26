@@ -9,7 +9,8 @@ const TOPICS = [
   { key: "races", label: "Race reminders", hint: "Race day, sign-up open" },
   { key: "results", label: "Results", hint: "Results and photos are up" },
   { key: "personal", label: "Just for you", hint: "Replies, reports, seats, unlocks" },
-  { key: "daily", label: "Daily games", hint: "At 18:00 German time, if you have games left" },
+  { key: "newgames", label: "New daily games", hint: "At midnight German time, when they come out" },
+  { key: "daily", label: "Daily games reminder", hint: "At 18:00 German time, if you have games left" },
   { key: "games", label: "Chess and duels", hint: "Challenges and your move" },
   { key: "news", label: "League news", hint: "Articles, downloads, announcements" },
 ];

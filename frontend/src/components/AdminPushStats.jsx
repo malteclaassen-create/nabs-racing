@@ -8,7 +8,7 @@ import { ErrorBox } from "./ui.jsx";
 
 const TOPICS = {
   races: "Race reminders", results: "Results", personal: "Just for you",
-  daily: "Daily games", games: "Chess and duels", news: "League news",
+  newgames: "New daily games", daily: "Daily games reminder", games: "Chess and duels", news: "League news",
 };
 // The push service only tells who made the browser, not the exact device.
 const PLATFORMS = {

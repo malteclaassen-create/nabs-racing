@@ -4,11 +4,11 @@ const w = vi.hoisted(() => ({ devices: [], plays: [], jobs: [], settings: new Ma
 vi.mock("../lib/members.js", () => ({ getBannedSet: async () => new Set(["bad"]) }));
 vi.mock("../lib/push.js", () => ({
   PUSH_ENABLED: true,
-  devicesWith: async () => w.devices.map((discordId) => ({ discordId })),
+  devicesWith: async (_p, topic) => (w.topic = topic, w.devices).map((discordId) => ({ discordId })),
   sendToAll: async (_p, jobs) => (w.jobs.push(...jobs), jobs.length),
 }));
 vi.mock("./gamesService.js", () => ({ getToday: async () => ({ games: w.games }) }));
-const { sendGameReminders } = await import("./gameReminder.js");
+const { sendGameReminders, sendNewGames } = await import("./gameReminder.js");
 
 const ALL = ["driver", "track", "lights", "draw", "billion", "chess"];
 const prisma = {
@@ -54,5 +54,27 @@ describe("the evening reminder", () => {
     played("ann", ALL.filter((g) => g !== "draw"));
     await sendGameReminders(prisma, at(17));
     expect(w.jobs).toHaveLength(0);
+  });
+});
+
+describe("the new games at midnight", () => {
+  it("rings once after midnight league time, on its own switch", async () => {
+    await sendNewGames(prisma, at(22)); // 23:05
+    await sendNewGames(prisma, at(1, 29)); // 02:05
+    expect(w.jobs).toHaveLength(0);
+    await sendNewGames(prisma, at(23)); // 00:05 on the 29th
+    await sendNewGames(prisma, at(0, 29)); // 01:05
+    expect(w.topic).toBe("newgames");
+    expect(w.jobs.map((j) => j.message)).toEqual([
+      { title: "Today's games are out", body: "6 new ones to play.", link: "/games", tag: "daily-games" },
+    ]);
+  });
+  it("leaves the evening reminder to come, and whoever is playing already alone", async () => {
+    w.devices = ["ann", "bob"];
+    played("bob", ["driver"], "2026-12-29");
+    await sendNewGames(prisma, at(23));
+    expect(w.jobs.map((j) => j.device.discordId)).toEqual(["ann"]);
+    await sendGameReminders(prisma, at(17, 29));
+    expect(w.jobs).toHaveLength(3);
   });
 });

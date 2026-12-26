@@ -85,7 +85,7 @@ import { ensureDownloadTables } from "./lib/downloads.js";
 import { ensureAppSchema } from "./lib/ensureSchema.js";
 import { refreshArchiveIndex, migrateArchiveLayout } from "./lib/resultsArchive.js";
 import { TRACK_EDITOR_ENABLED } from "./lib/features.js";
-import { sendGameReminders } from "./services/gameReminder.js";
+import { sendGameReminders, sendNewGames } from "./services/gameReminder.js";
 import { backfillCardIntro, announceFeatures, ensureRaceReminders, retractArchiveRoundBells } from "./lib/notifications.js";
 import { recomputeStintsOnce } from "./lib/stintRecompute.js";
 import { syncAllRostersToTransfers } from "./services/driverTransfers.js";
@@ -1031,6 +1031,7 @@ startDbMaintenance(prisma, {
 const REMINDER_TICK_MS = 5 * 60 * 1000;
 setInterval(() => {
   sendGameReminders(prisma).catch((e) => console.error("[game reminders]", e?.message || e));
+  sendNewGames(prisma).catch((e) => console.error("[new games]", e?.message || e));
   ensureRaceReminders(prisma).catch((e) => console.error("[reminders]", e?.message || e));
 }, REMINDER_TICK_MS).unref();
 

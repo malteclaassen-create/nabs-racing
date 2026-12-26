@@ -32,8 +32,9 @@ const SEND_DELAY_MS = 4000;
 export const PUSH_ENABLED = IS_DEPLOYED || process.env.PUSH_ON === "1";
 
 // What a member can switch per device, and what a new device starts with.
-// "daily" is the evening reminder about the daily games (services/gameReminder.js).
-export const PUSH_TOPICS = ["races", "results", "personal", "daily", "games", "news"];
+// "newgames" says at midnight that the daily games are out, "daily" is the evening
+// reminder about the ones still open (services/gameReminder.js).
+export const PUSH_TOPICS = ["races", "results", "personal", "newgames", "daily", "games", "news"];
 export const PUSH_DEFAULT_TOPICS = ["races", "results", "personal"];
 
 export function sanitizeTopics(input) {
