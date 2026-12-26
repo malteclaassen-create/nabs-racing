@@ -12,7 +12,7 @@ import { SignIn } from "./GamesGuess.jsx";
 import { Circuit, RaceFilm, RaceResult, SeasonSoFar, TeamCar, TitleParty } from "./RoadRace.jsx";
 import { useBroadcast } from "./roadBroadcast.jsx";
 import { RoadLogo } from "./RoadLogo.jsx";
-import { GoalResult, SkillsCard, Training } from "./RoadTraining.jsx";
+import { GoalResult, ScoreCard, SkillsCard, Training } from "./RoadTraining.jsx";
 import { RivalCard, TrophyCabinet } from "./RoadTrophies.jsx";
 import { motionOff } from "../hooks/motion.js";
 import SlidingTabs from "../components/SlidingTabs.jsx";
@@ -109,7 +109,8 @@ export default function RoadGame({ canPlay }) {
         )}
       </div>
       <div className="min-w-0 space-y-5">
-        {playing && <SkillsCard skills={career.skills} type={career.me.type} />}
+        {playing && <SkillsCard career={career} />}
+        {playing && <ScoreCard score={told.score} />}
         {playing && <TrophyCabinet history={told.history} />}
         {playing && told.rival && <RivalCard rival={told.rival} />}
         {playing && <Records career={told} />}
@@ -715,7 +716,7 @@ function BestCareers({ data }) {
       )}
       {more}
       <div className="space-y-2 border-t border-border px-5 py-4 text-xs leading-relaxed text-light sm:px-6">
-        <p>Titles count most, then wins, podiums and poles. Only your best career is on the list, and it gives no points on the daily leaderboard.</p>
+        <p>A world title is 100, a constructors' title 20, a win 10, a podium or a pole 3, and every 20 race points are 1 more. Only your best career is on the list, and it gives no points on the daily leaderboard.</p>
         <p>A fan game with made-up results. It has nothing to do with Formula 1, its teams or its drivers.</p>
       </div>
     </section>

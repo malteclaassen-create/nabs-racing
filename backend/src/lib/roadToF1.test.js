@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { EVENTS } from "../data/roadEvents.js";
 import { CALLS, TRACKS } from "../data/roadCalls.js";
 import { CALENDAR, F1_DRIVERS, F1_TEAMS, SERIES } from "../data/roadToF1.js";
-import { STARTS, begin, choose, ordinal, rankOf, scoreOf, viewOf } from "./roadToF1.js";
+import { STARTS, begin, choose, ordinal, rankOf, scoreOf, scoreParts, viewOf } from "./roadToF1.js";
 
 const ME = { name: "Test", number: 7, country: "de", style: "consistent" };
 // A whole career; `look` sees every step.
@@ -176,6 +176,18 @@ describe("Road to F1", () => {
     expect(rankOf({ ...none, races: 300, wins: 50, podiums: 90 })).toBe("The best without a title");
     expect(scoreOf({ ...none, titles: 1 })).toBeGreaterThan(scoreOf({ ...none, wins: 9 }));
     expect([1, 2, 3, 11, 12, 21].map(ordinal)).toEqual(["1st", "2nd", "3rd", "11th", "12th", "21st"]);
+  });
+
+  it("shows how the score comes together", () => {
+    const t = { races: 100, wins: 12, podiums: 30, poles: 9, points: 1850, titles: 2, teamTitles: 1, juniorTitles: 1 };
+    const parts = scoreParts(t);
+    expect(scoreOf(t)).toBe(570); // 200 + 20 + 120 + 90 + 27 + 92.5 + 10 + 10
+    expect(parts.reduce((n, p) => n + p.score, 0)).toBeCloseTo(569.5);
+    expect(parts.find((p) => p.label === "Race points")).toEqual({ label: "Race points", count: 1850, worth: 1, per: 20, score: 92.5 });
+    live(5, () => 0, (c, v) => {
+      if (v.end) expect(v.score.total).toBe(v.end.score);
+      for (const s of v.skills) expect(s.more, s.label).toBeTruthy();
+    });
   });
 
   it("stops for the big races, and the film shows the result that counted", () => {

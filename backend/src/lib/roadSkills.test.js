@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MOST, POINTS_A_WINTER, SKILLS, aged, beginner, oddsFor, plansFor, riskFor, skillsOf, trained, typeOf } from "./roadSkills.js";
+import { MOST, POINTS_A_WINTER, SKILLS, aged, beginner, explained, oddsFor, plansFor, riskFor, skillsOf, trained, typeOf } from "./roadSkills.js";
 import { CALLS } from "../data/roadCalls.js";
 
 const at = (n) => Object.fromEntries(SKILLS.map((s) => [s.key, n]));
@@ -24,6 +24,13 @@ describe("the winter training", () => {
     expect(oddsFor(at(9), 0.5)).toBe(0.5);
     expect(riskFor(at(9), 0.5, "wet")).toBe(0.5);
     for (const c of CALLS) if (c.skill) expect(SKILLS.some((s) => s.key === c.skill), c.id).toBe(true);
+  });
+
+  it("puts the numbers into words", () => {
+    const say = explained(0.4);
+    expect(say.speed).toContain("1.3 points of Skill");
+    expect(say.duels).toContain("30% more than the others, at level 10 70% less");
+    expect(say.fitness).toContain("35% more often than the others, at level 10 60% less");
   });
 
   it("knows a career from before there was training, and what kind of driver it is", () => {
