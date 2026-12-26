@@ -224,9 +224,9 @@ export function choose(old, option, { start } = {}) {
     const o = EVENTS.find((e) => e.id === c.event.id).options[option];
     if (!o) throw new RangeError("no such option");
     const out = o.odds == null || roll(c) < o.odds ? o.then : o.else;
-    apply(c, out);
+    const by = apply(c, out);
     c.phase = "outcome";
-    c.event = { ...c.event, picked: o.label, outcome: fill(out.text, c.event), change: changeOf(out) };
+    c.event = { ...c.event, picked: o.label, outcome: fill(out.text, c.event), change: changeOf(out, by) };
     return c;
   }
   if (c.phase === "raceday") {
@@ -352,17 +352,22 @@ function nextEvent(c, sure = false) {
 }
 
 function apply(c, { ovr = 0, fame = 0, trust = 0, car = 0, form = 0, risk = 0 }) {
+  const { ovr: skill, fame: known } = c.me;
   c.me.ovr = clamp(c.me.ovr + ovr, 40, Math.max(c.me.ovr, c.me.best + 3));
   c.me.fame = clamp(c.me.fame + fame, 0, 100);
   c.me.trust = clamp(c.me.trust + trust, -6, 6);
   c.now.car += car;
   c.now.form += form;
   c.now.risk += risk;
+  // What really came of it: skill and fame have a ceiling.
+  return { ovr: tenth(c.me.ovr - skill), form: tenth(form), fame: tenth(c.me.fame - known) };
 }
-// What the page says about it: which way each thing went, not by how much.
+const tenth = (n) => Math.round(n * 10) / 10 || 0;
+// What the page says about it: which way each thing went, and by how much for
+// the three that stand at the top of the page.
 const LABELS = { ovr: "Skill", form: "Form", car: "Car", fame: "Fame", trust: "Team" };
-const changeOf = (fx) => [
-  ...Object.entries(LABELS).filter(([k]) => fx[k]).map(([k, label]) => ({ label, up: fx[k] > 0 })),
+const changeOf = (fx, by = {}) => [
+  ...Object.entries(LABELS).filter(([k]) => fx[k]).map(([k, label]) => ({ label, up: fx[k] > 0, ...(k in by ? { by: by[k] } : {}) })),
   ...(fx.risk ? [{ label: "Reliability", up: fx.risk < 0 }] : []),
 ];
 
@@ -861,7 +866,9 @@ export function viewOf(c) {
   const titles = [...c.drivers, ...c.past, { name: me.name, country: me.country, titles: totalsOf(c).titles, me: true }].filter((d) => d.titles).sort(by((d) => d.titles));
   return {
     phase: c.phase, year: c.year,
-    me: { name: me.name, number: me.number, country: me.country, style: me.style, age: me.age, ovr: Math.round(me.ovr), fame: fameOf(me.fame), team: seat?.name ?? c.team ?? null, color: seat?.color ?? null, kart: !c.series || c.series === "kart" },
+    me: { name: me.name, number: me.number, country: me.country, style: me.style, age: me.age, ovr: tenth(me.ovr), fame: Math.round(me.fame), known: fameOf(me.fame),
+      // Last season's form is gone once the contracts are on the table.
+      form: c.phase === "offers" ? 0 : tenth(c.now.form), team: seat?.name ?? c.team ?? null, color: seat?.color ?? null, kart: !c.series || c.series === "kart" },
     field: SERIES[c.series]?.field ?? null,
     totals: totalsOf({ ...c, history: c.history.length ? c.history : [{ ovr: 50 }] }),
     title: c.title, text: c.text, offers,

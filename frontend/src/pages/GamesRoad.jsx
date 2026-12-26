@@ -202,11 +202,39 @@ export function DriverStrip({ career }) {
         <RoadLogo team={me.team} size={30} />
       </div>
       <dl className="flex flex-wrap gap-x-5 gap-y-2">
-        <Stat label="Rating" value={me.ovr} />
-        <Stat label="Fame" value={me.fame} />
         <Stat label="F1 wins" value={totals.wins} />
         <Stat label="Titles" value={totals.titles} />
       </dl>
+      <div className="w-full">
+        <dl className="grid grid-cols-3 gap-x-4 sm:gap-x-6">
+          <Meter label="Skill" value={me.ovr.toFixed(1)} to={me.ovr} />
+          <Meter label="Form" value={signed(me.form)} from={50} to={50 + me.form * 8} bad={me.form < 0} />
+          <Meter label="Fame" value={me.fame} note={me.known} to={me.fame} />
+        </dl>
+        <p className="mt-2 text-xs leading-relaxed text-light">Form is added to your skill in the races and starts at zero every season. Fame brings better offers.</p>
+      </div>
+    </div>
+  );
+}
+
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : "0");
+
+// A value and its bar, out of 100. Form begins in the middle and goes both ways.
+function Meter({ label, value, note, from = 0, to, bad }) {
+  const end = Math.max(0, Math.min(100, to));
+  return (
+    <div className="min-w-0">
+      <dt className="font-mono text-[10px] font-bold uppercase tracking-wide text-light">{label}</dt>
+      <dd>
+        <span className="flex flex-wrap items-baseline gap-x-1.5 text-sm font-bold leading-tight tabular-nums text-dark">
+          {value}
+          {note && <span className="text-xs font-normal text-light">{note}</span>}
+        </span>
+        <span className="relative mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface2 ring-1 ring-inset ring-border" aria-hidden="true">
+          <span className={`absolute inset-y-0 transition-all duration-500 motion-reduce:transition-none ${bad ? "bg-bad" : "bg-accent"}`} style={{ left: `${Math.min(from, end)}%`, width: `${Math.abs(end - from)}%` }} />
+          {from > 0 && <span className="absolute inset-y-0 w-px bg-light" style={{ left: `${from}%` }} />}
+        </span>
+      </dd>
     </div>
   );
 }
@@ -362,10 +390,11 @@ export function Outcome({ event }) {
       <p className="text-xs font-bold text-light">{event.picked}</p>
       <p className="mt-1.5 text-sm leading-relaxed text-dark">{event.outcome}</p>
       <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold">
-        {event.change.map(({ label, up }) => (
+        {event.change.map(({ label, up, by }) => (
           <li key={label} className={`inline-flex items-center gap-1 ${up ? "text-ok" : "text-bad"}`}>
             {up ? <ArrowUp className="h-3.5 w-3.5" aria-label="up" /> : <ArrowDown className="h-3.5 w-3.5" aria-label="down" />}
             {label}
+            {by != null && <span className="tabular-nums">{by ? signed(by) : "at its limit"}</span>}
           </li>
         ))}
       </ul>
@@ -569,7 +598,7 @@ function Recap({ career, live, busy, next, air, onChoose, onShown }) {
 function TheEnd({ career, onAgain }) {
   const { end, me, history } = career;
   const t = end.totals;
-  const cells = [["World titles", t.titles], ["Wins", t.wins], ["Podiums", t.podiums], ["Poles", t.poles], ["Races", t.races], ["Constructors' titles", t.teamTitles], ["Junior titles", t.juniorTitles], ["Best rating", t.best]];
+  const cells = [["World titles", t.titles], ["Wins", t.wins], ["Podiums", t.podiums], ["Poles", t.poles], ["Races", t.races], ["Constructors' titles", t.teamTitles], ["Junior titles", t.juniorTitles], ["Best skill", t.best]];
   return (
     <>
       <div className="flex items-start justify-between gap-4">

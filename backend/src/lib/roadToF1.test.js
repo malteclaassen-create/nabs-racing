@@ -112,6 +112,25 @@ describe("Road to F1", () => {
     }
   });
 
+  it("shows skill, form and fame, and what a decision did to them", () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      let last = null;
+      live(seed, (n, i) => (i * 7 + seed) % n, (c, v) => {
+        const { ovr, form, fame } = v.me;
+        expect(fame).toBeGreaterThanOrEqual(0);
+        expect(fame).toBeLessThanOrEqual(100);
+        if (v.phase === "offers") expect(form).toBe(0);
+        if (v.phase === "outcome") {
+          const by = (label) => v.event.change.find((x) => x.label === label)?.by ?? 0;
+          expect(Math.abs(ovr - last.ovr - by("Skill"))).toBeLessThan(0.16);
+          expect(form - last.form).toBeCloseTo(by("Form"), 5);
+          expect(Math.abs(fame - last.fame - by("Fame"))).toBeLessThan(1.1);
+        }
+        last = v.me;
+      });
+    }
+  }, 30000);
+
   it("ranks a career", () => {
     const none = { races: 0, wins: 0, podiums: 0, poles: 0, points: 0, titles: 0, teamTitles: 0, juniorTitles: 0 };
     expect(rankOf(none)).toBe("The one who nearly made it");

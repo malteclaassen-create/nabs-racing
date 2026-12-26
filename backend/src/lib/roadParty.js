@@ -235,8 +235,8 @@ function decide(w) {
     if (!p.event) continue;
     const o = EVENTS.find((e) => e.id === p.event.id).options[p.picked];
     const out = o.odds == null || roll(w) < o.odds ? o.then : o.else;
-    apply(as(w, p), out);
-    p.event = { ...p.event, picked: p.event.options[p.picked].label, outcome: fill(out.text, p.event), change: changeOf(out) };
+    const by = apply(as(w, p), out);
+    p.event = { ...p.event, picked: p.event.options[p.picked].label, outcome: fill(out.text, p.event), change: changeOf(out, by) };
   }
   const series = seriesOf(w);
   w.series = series;
