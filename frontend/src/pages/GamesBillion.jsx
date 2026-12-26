@@ -92,7 +92,8 @@ export default function BillionGame({ pack = "nabs", state, day, data, canPlay, 
         ) : (
           !diving && (
             <div className="content-in relative mx-3 mb-3 mt-auto space-y-4 rounded-xl bg-[#060e1e]/85 p-4">
-              {state.done ? texts?.total || <Total state={state} day={day} last={last} /> : <Verdict round={last} />}
+              <Verdict round={last} />
+              {state.done && <div className="border-t border-white/15 pt-4">{texts?.total || <Total state={state} day={day} />}</div>}
               {state.lost && (
                 <p className="text-sm font-bold">
                   {rounds.length > 1 ? `This run is over: ${rounds.length - 1} right in a row, ${state.score} points.` : "This run is over before it began."}
@@ -246,13 +247,10 @@ function Verdict({ round }) {
   );
 }
 
-function Total({ state, day, last }) {
+function Total({ state, day }) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" role="status">
       <div>
-        <div className="text-sm text-white/75">
-          Last question: {last.tier || "no answer"}, {last.points}
-        </div>
         <div className="font-display text-3xl font-extrabold tabular-nums tracking-tight">{state.score} of 700</div>
         <div className="text-sm text-white/75">
           {state.points} {state.points === 1 ? "point" : "points"} on the leaderboard
