@@ -63,7 +63,7 @@ describe("Road to F1 lobbies", () => {
     expect(tick.career).toBeUndefined();
     expect(tick.players.map((p) => p.state)).toEqual(["thinking", "ready"]);
     const next = await S.pickInParty(prisma, "annie", code, { step: 0, option: 0 });
-    expect(next).toMatchObject({ phase: "event", step: 1 });
+    expect(next).toMatchObject({ phase: "training", step: 1 });
     expect(await S.getParty(prisma, "carl", code)).toMatchObject({ phase: "closed" });
   });
 
@@ -71,14 +71,14 @@ describe("Road to F1 lobbies", () => {
     vi.useFakeTimers();
     const code = await begun();
     await vi.advanceTimersByTimeAsync(46_000);
-    expect(await S.getParty(prisma, "annie", code)).toMatchObject({ phase: "event" });
-    await vi.advanceTimersByTimeAsync(41_000);
+    expect(await S.getParty(prisma, "annie", code)).toMatchObject({ phase: "training" });
+    await vi.advanceTimersByTimeAsync(46_000);
     const asleep = await S.getParty(prisma, "annie", code);
     expect(asleep).toMatchObject({ step: 1, leftMs: null });
     const before = writes;
     await vi.advanceTimersByTimeAsync(3600_000);
     expect(writes).toBe(before);
-    expect(await S.pickInParty(prisma, "bob", code, { step: 1, option: 0 })).toMatchObject({ step: 2, phase: "raceday" });
+    expect(await S.pickInParty(prisma, "bob", code, { step: 1, option: 0 })).toMatchObject({ step: 2, phase: "event" });
     await vi.advanceTimersByTimeAsync(26 * 3600_000);
     await expect(S.getParty(prisma, "annie", code)).rejects.toMatchObject({ status: 404 });
   });

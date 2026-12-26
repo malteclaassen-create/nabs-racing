@@ -3,7 +3,7 @@ import { LADDER, advance, beginParty, isDeserted, leaveParty, openFor, partyView
 import { SERIES } from "../data/roadToF1.js";
 
 const FOUR = [["Ann", "aggressive"], ["Bob", "technical"], ["Cid", "consistent"], ["Dee", "aggressive"]].map(([name, style], i) => ({ name, style, number: i + 1, country: "de" }));
-const count = (v) => (v.career.offers || v.career.day?.options || (v.career.phase === "event" && v.career.event?.options) || [1]).length;
+const count = (v) => (v.career.offers || v.career.training?.plans || v.career.day?.options || (v.career.phase === "event" && v.career.event?.options) || [1]).length;
 
 // A whole party; `how(n, step, i)` picks, `look(w, views)` sees every step.
 function play(n, seed, how, look = () => {}) {

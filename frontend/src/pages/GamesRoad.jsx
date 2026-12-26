@@ -12,6 +12,7 @@ import { SignIn } from "./GamesGuess.jsx";
 import { Circuit, RaceFilm, RaceResult, SeasonSoFar, TeamCar, TitleParty } from "./RoadRace.jsx";
 import { useBroadcast } from "./roadBroadcast.jsx";
 import { RoadLogo } from "./RoadLogo.jsx";
+import { GoalResult, SkillsCard, Training } from "./RoadTraining.jsx";
 import { RivalCard, TrophyCabinet } from "./RoadTrophies.jsx";
 import { motionOff } from "../hooks/motion.js";
 import SlidingTabs from "../components/SlidingTabs.jsx";
@@ -32,7 +33,7 @@ const STYLE = {
 const FIT = { 1: ["Suits your style", "text-ok"], 0: ["Neutral to drive", "text-light"], "-1": ["Fights your style", "text-bad"] };
 const KIND = { win: "Winning team", balanced: "Balanced team", learn: "Teaching team" };
 
-export const STEPS = { offers: Offers, event: Story, outcome: Story, raceday: RaceDay, call: Call, recap: Recap, over: TheEnd };
+export const STEPS = { offers: Offers, training: Training, event: Story, outcome: Story, raceday: RaceDay, call: Call, recap: Recap, over: TheEnd };
 
 export default function RoadGame({ canPlay }) {
   const loaded = useApi(useCallback(() => api.road(), []));
@@ -44,10 +45,10 @@ export default function RoadGame({ canPlay }) {
   const head = useRef(null);
   const now = step || loaded.data;
   const career = now?.career;
-  // While a season is still playing, everything around it stands as before: the
-  // list of years would give away how it ends.
+  // While a race is still playing, everything around it stands as before: the
+  // form or the list of years would give away how it ends.
   const [before, setBefore] = useState(null);
-  const told = before && career?.phase === "recap" ? before : career;
+  const told = before && career?.film ? before : career;
   const reveal = useCallback(() => setBefore(null), []);
 
   const send = async (call) => {
@@ -55,7 +56,7 @@ export default function RoadGame({ canPlay }) {
     setError(null);
     try {
       const next = await call();
-      setBefore(next.career.phase === "recap" && !motionOff() ? career : null);
+      setBefore(next.career.film && next.career.phase !== "call" && !motionOff() ? career : null);
       setStep(next);
       setFresh(false);
       if (next.career.phase === "over") reload();
@@ -108,6 +109,7 @@ export default function RoadGame({ canPlay }) {
         )}
       </div>
       <div className="min-w-0 space-y-5">
+        {playing && <SkillsCard skills={career.skills} type={career.me.type} />}
         {playing && <TrophyCabinet history={told.history} />}
         {playing && told.rival && <RivalCard rival={told.rival} />}
         {playing && <Records career={told} />}
@@ -212,6 +214,7 @@ export function DriverStrip({ career }) {
           <Meter label="Fame" value={me.fame} note={me.known} to={me.fame} />
         </dl>
         <p className="mt-2 text-xs leading-relaxed text-light">Form is added to your skill in the races and starts at zero every season. Fame brings better offers.</p>
+        {career.goal && <p className="mt-1.5 text-xs font-bold text-dark"><span className="font-normal text-light">The team wants: </span>{career.goal}</p>}
       </div>
     </div>
   );
@@ -284,7 +287,7 @@ function Offer({ o }) {
   const f1 = o.trait != null;
   const trend = o.trend == null ? null : trendOf(o.trend);
   const Arrow = o.trend > 0 ? ArrowUp : o.trend < 0 ? ArrowDown : ArrowRight;
-  const tag = o.promised ? "As promised" : o.renewal ? "Renewal" : o.again ? "Stay" : o.reserve ? "Reserve driver" : null;
+  const tag = o.parts ? "Renewal, with new parts on the car" : o.promised ? "As promised" : o.renewal ? "Renewal" : o.again ? "Stay" : o.reserve ? "Reserve driver" : null;
   return (
     <>
       <span className="flex items-start justify-between gap-3">
@@ -316,6 +319,7 @@ function Offer({ o }) {
           {o.note}
         </span>
       )}
+      {o.goal && <span className="mt-2 block text-xs font-bold text-dark"><span className="font-normal text-light">They want: </span>{o.goal}</span>}
     </>
   );
 }
@@ -370,7 +374,7 @@ function Story({ career, busy, picked, onChoose }) {
           {event.options.map((o, i) => (
             <button key={i} type="button" className={optionClass(picked === i)} disabled={busy} onClick={() => onChoose(i)}>
               <span className="block text-sm font-bold text-dark">{o.label}</span>
-              <span className="mt-1 block text-xs text-light">{o.gamble ? "A gamble. It can go wrong." : "No risk"}</span>
+              <span className="mt-1 block text-xs text-light">{o.gamble ? `A gamble. It works ${o.chance} times out of 100.` : "No risk"}</span>
             </button>
           ))}
         </div>
@@ -429,9 +433,12 @@ function useShow(career, live, rounds, air) {
 }
 
 // A big race: where you stand, and how you want to drive it.
-function RaceDay({ career, live, busy, picked, news, air }) {
+function RaceDay({ career, live, busy, picked, news, air, onShown }) {
   const { day } = career;
   const show = useShow(career, live, day.rounds, air);
+  useEffect(() => {
+    if (show.open) onShown();
+  }, [show.open, onShown]);
   if (air.grid) return null;
   return (
     <>
@@ -509,6 +516,11 @@ const Options = ({ list, busy, picked, onChoose }) => (
       <button key={i} type="button" className={optionClass(picked === i)} disabled={busy} onClick={() => onChoose(i)}>
         <span className="block text-sm font-bold text-dark">{o.label}</span>
         <span className="mt-1 block text-xs text-light">{o.gamble && "A gamble. "}{o.note}</span>
+        <span className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-light">
+          {o.chance != null && <span>Works <b className="font-mono tabular-nums text-dark">{o.chance}%</b></span>}
+          <span>Out of the race <b className={`font-mono tabular-nums ${o.out >= 10 ? "text-bad" : "text-dark"}`}>{o.out}%</b></span>
+          {o.skill && <span>Your {o.skill} <b className="font-mono tabular-nums text-dark">{o.level}</b></span>}
+        </span>
       </button>
     ))}
   </div>
@@ -554,6 +566,7 @@ function Recap({ career, live, busy, next, air, onChoose, onShown }) {
           {season}
         </>
       )}
+      {s.goal && <GoalResult goal={s.goal} />}
       <p className="text-sm text-medium">
         {s.title ? "Nobody scored more than you." : s.mate?.name === s.champion ? `Your teammate ${s.champion} is champion with ${s.mate.points} points.` : `${s.champion} is champion.`}
         {s.mate && s.mate.name !== s.champion && ` Your teammate ${s.mate.name} came ${ordinal(s.mate.position)} with ${s.mate.points} points.`}

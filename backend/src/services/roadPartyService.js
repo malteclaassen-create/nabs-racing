@@ -25,7 +25,7 @@ const ROOMS_MAX = 60;
 const LOBBY_MS = 10 * 60_000; // a lobby whose people have not been seen for that long
 const KEEP_MS = 24 * 3600_000; // a race that is over, or stands still
 // How long there is for a step, with what there is to watch before it.
-const LIMIT_MS = { offers: 45_000, event: 40_000, raceday: 65_000, call: 60_000, recap: 60_000 };
+const LIMIT_MS = { offers: 45_000, training: 45_000, event: 40_000, raceday: 65_000, call: 60_000, recap: 60_000 };
 const SAVED_AT = new Set(["offers", "recap", "over"]);
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 

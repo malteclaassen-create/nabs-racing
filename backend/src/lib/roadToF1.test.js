@@ -11,7 +11,7 @@ function live(seed, pick, look = () => {}) {
   for (let i = 0; c.phase !== "over"; i++) {
     if (i > 600) throw new Error("this career never ends");
     look(c, viewOf(c));
-    const n = c.phase === "offers" ? c.offers.length : c.phase === "event" ? c.event.options.length : c.phase === "raceday" ? c.day.plans.length : c.phase === "call" ? viewOf(c).day.options.length : 1;
+    const n = c.phase === "offers" ? c.offers.length : c.phase === "training" ? viewOf(c).training.plans.length : c.phase === "event" ? c.event.options.length : c.phase === "raceday" ? c.day.plans.length : c.phase === "call" ? viewOf(c).day.options.length : 1;
     c = choose(c, pick(n, i));
   }
   look(c, viewOf(c));
@@ -130,6 +130,44 @@ describe("Road to F1", () => {
       });
     }
   }, 30000);
+
+  it("judges the goal of the team, and takes the seat away after two missed in a row", () => {
+    let met = 0, sacked = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      let two = null;
+      live(seed, (n, i) => (i * 7 + seed) % n, (c, v) => {
+        if (v.phase === "offers") {
+          if (two && c.history.at(-1).series === "f1") {
+            sacked += 1;
+            expect(v.offers.some((o) => o.renewal)).toBe(false);
+          }
+          two = null;
+        }
+        if (v.phase !== "recap" || !v.season.goal) return;
+        const { goal, position, mate } = v.season;
+        const top = goal.text.match(/top (\d+)/);
+        expect(goal.met).toBe(top ? position <= Number(top[1]) : !mate || position < mate.position);
+        met += goal.met;
+        two = goal.misses > 1;
+      });
+    }
+    expect(met).toBeGreaterThan(50);
+    expect(sacked).toBeGreaterThan(5);
+  }, 30000);
+
+  it("goes on with a career from before there was training", () => {
+    let c = begin(ME, 4);
+    while (c.series !== "f1" || c.phase !== "raceday") c = choose(c, 0);
+    delete c.me.skills;
+    delete c.contract.goal;
+    for (const d of c.run.field) for (const k of ["dry", "rain", "climb"]) delete d[k];
+    for (let i = 0; c.phase !== "offers"; i++) {
+      expect(JSON.stringify(viewOf(c))).not.toMatch(/undefined|NaN|null%/);
+      c = choose(c, 0);
+    }
+    expect(c.history.at(-1).position).toBeGreaterThan(0);
+    expect(viewOf(c).skills.every((s) => s.level > 0)).toBe(true);
+  });
 
   it("ranks a career", () => {
     const none = { races: 0, wins: 0, podiums: 0, poles: 0, points: 0, titles: 0, teamTitles: 0, juniorTitles: 0 };

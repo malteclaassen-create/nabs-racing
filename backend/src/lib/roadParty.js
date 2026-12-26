@@ -7,18 +7,19 @@
 // `w` is the world and everybody in it: what a career keeps for itself is in
 // w.players[i], what they share (teams, other drivers, the year, the dice) in w.
 // Everybody picks, and when all have, the world takes one step:
-//   offers -> event -> raceday -> call (once per big race) -> recap -> offers ... over
+//   offers -> training -> event -> raceday -> call (once per big race) -> recap -> offers ... over
 // They climb the ladder together, a year in each junior series, so they always
 // meet on the track.
 // ---------------------------------------------------------------------------
 import { SERIES } from "../data/roadToF1.js";
 import { EVENTS } from "../data/roadEvents.js";
 import { CALLS } from "../data/roadCalls.js";
+import { beginner, oddsFor, plansFor, riskFor, skillsOf, trained } from "./roadSkills.js";
 import { begin, inner, rankOf, scoreOf, totalsOf, viewOf } from "./roadToF1.js";
 
 const {
   PLANS, PROJECTS, roll, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, hasLights, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats, POINTS,
+  entryOf, f1Entry, juniorEntry, bigRaces, hasLights, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, momentum, goalFor, wanted, NEW_PARTS, ageDriver, ageWorld, fillSeats, POINTS,
 } = inner;
 
 export const LADDER = ["kart", "f4", "f3", "f2", "f1", "f1", "f1", "f1", "f1", "f1"];
@@ -48,7 +49,7 @@ export function beginParty(drivers, seed) {
   // The same talent for all: who wins is up to the choices.
   const best = 91 + Math.round(roll(w) * 4);
   w.players = drivers.map((d) => ({
-    me: { ...d, age: 15, ovr: 50, best, fame: 0, trust: 0 }, series: null, team: null, history: [], seen: [], now: { car: 0, form: 0, risk: 0 }, picked: null, missed: 0, left: false,
+    me: { ...d, age: 15, ovr: 50, best, fame: 0, trust: 0, skills: beginner() }, series: null, team: null, history: [], seen: [], now: { car: 0, form: 0, risk: 0 }, picked: null, missed: 0, left: false,
   }));
   market(w);
   return w;
@@ -59,6 +60,7 @@ export function beginParty(drivers, seed) {
 const optionsOf = (w, i) => {
   const p = w.players[i];
   if (w.phase === "offers") return p.offers.length;
+  if (w.phase === "training") return plansFor(skillsOf(p)).length;
   if (w.phase === "event") return p.event ? p.event.options.length : 0;
   if (w.phase === "raceday") return w.day.plans.length;
   if (w.phase === "call") return callOf(w, i).options.length;
@@ -71,6 +73,12 @@ const isAway = (p) => p.left || p.missed >= AWAY_AFTER;
 function safeOption(w, i) {
   const p = w.players[i];
   if (w.phase === "offers") return p.offers.reduce((b, o, k) => ((carOf(w, o) ?? 0) > (carOf(w, p.offers[b]) ?? 0) ? k : b), 0);
+  if (w.phase === "training") {
+    // A bit of everything: the plan that leaves the lowest skill highest.
+    const evenness = (plan) => -Object.values(trained(skillsOf(p), plan)).reduce((a, n) => a + n * n, 0);
+    const plans = plansFor(skillsOf(p));
+    return plans.reduce((b, plan, k) => (evenness(plan) > evenness(plans[b]) ? k : b), 0);
+  }
   if (w.phase === "event") return Math.max(0, p.event.options.findIndex((o) => !o.gamble));
   if (w.phase === "raceday") return w.day.plans.indexOf("own");
   if (w.phase === "call") {
@@ -112,7 +120,7 @@ export function advance(w) {
     if (p.picked == null && optionsOf(w, i)) p.picked = safeOption(w, i);
   });
   w.film = null;
-  ({ offers: sign, event: decide, raceday: firstHalf, call: secondHalf, recap: nextYear })[w.phase](w);
+  ({ offers: sign, training: train, event: decide, raceday: firstHalf, call: secondHalf, recap: nextYear })[w.phase](w);
   for (const p of w.players) p.picked = null;
   w.step += 1;
   return true;
@@ -150,11 +158,11 @@ function f1Offers(w, p, c) {
   const offer = (t, extra) => {
     const human = humansAt(w, t.id).find((x) => x !== p);
     const mate = human?.me ?? seatsOf(w, t.id).sort(by((d) => d.ovr))[0];
-    return { series: "f1", team: t.id, mate: mate?.name ?? null, role: !mate || p.me.ovr >= mate.ovr ? 1 : 2, ...extra };
+    return { series: "f1", team: t.id, mate: mate?.name ?? null, role: !mate || p.me.ovr >= mate.ovr ? 1 : 2, goal: goalFor(w, t, mate?.name), ...extra };
   };
   const others = w.teams.filter((t) => t !== own && seatsOf(w, t.id).length);
   const open = others.filter((t) => wants(t.car) <= value + bell(w, 1.5) && (own || t.car < 85 || value > 87)).sort(by((t) => t.car + bell(w, 4)));
-  const list = own && wants(own.car) - 4 <= value ? [offer(own, { renewal: true })] : [];
+  const list = own && wanted(p) && wants(own.car) - 4 <= value ? [offer(own, { renewal: true, parts: !!p.earned })] : [];
   for (const t of open.slice(0, 3 - list.length)) list.push(offer(t));
   // Nobody is left without a seat while the others drive.
   for (const t of [...others].sort((a, b) => a.car - b.car)) if (list.length < 2 && !list.some((o) => o.team === t.id)) list.push(offer(t));
@@ -169,14 +177,22 @@ function sign(w) {
     if (series !== "f1") Object.assign(p, { contract: wish[i], team: wish[i].team });
     p.series = series;
     p.offers = null;
-    p.now = { car: 0, form: 0, risk: 0 };
+    p.now = { car: p.contract.parts ? NEW_PARTS : 0, form: 0, risk: 0 };
+    if (!p.contract.renewal) p.misses = 0;
   });
   if (series === "f1") {
     fillSeats(w);
     shakeUp(w);
   }
+  w.phase = "training";
+}
+
+function train(w) {
+  const series = seriesOf(w);
   w.phase = "event";
   for (const p of w.players) {
+    const plan = plansFor(skillsOf(p))[p.picked];
+    if (plan) p.me.skills = trained(skillsOf(p), plan);
     const other = w.players.filter((x) => x !== p && (series !== "f1" || x.team !== p.team));
     p.rival = other.length ? { name: pick(w, other).me.name, player: true } : null;
     p.partner = series === "f1" ? humansAt(w, p.team).find((x) => x !== p)?.me ?? null : null;
@@ -309,7 +325,8 @@ function firstHalf(w) {
   const { field } = w.run;
   const did = w.players.map((p) => {
     const plan = PLANS.find((x) => x.id === plans[p.picked]);
-    return { plan, lucky: plan.odds == null || roll(w) < plan.odds, start: startOf(p.start) };
+    const skills = skillsOf(p);
+    return { plan, risk: riskFor(skills, plan.risk, plan.skill), lucky: plan.odds == null || roll(w) < oddsFor(skills, plan.odds, plan.skill), start: startOf(p.start) };
   });
   const cars = grid.map((k, i) => {
     const d = field[k];
@@ -325,7 +342,7 @@ function firstHalf(w) {
     const call = nextCall(w, p, situationOf(w, w.run.rounds.length, wet, placeOf(i) + 1, near != null));
     return { id: call.id, names: { rival: near != null ? w.players[near].me.name : null, mate: mate?.name } };
   });
-  w.day = { ...w.day, half, calls, v: cars.map((x) => x.v), risk: did.map((x) => x.plan.risk) };
+  w.day = { ...w.day, half, calls, v: cars.map((x) => x.v), risk: did.map((x) => x.risk) };
   w.phase = "call";
   w.film = filmOf(w);
   for (const car of w.film.cars) if (car.p != null) car.start = startView(w.players[car.p].start);
@@ -354,14 +371,16 @@ function secondHalf(w) {
   const { wet, grid, v, risk, calls } = w.day;
   const { field } = w.run;
   const did = w.players.map((p, i) => {
-    const call = callOf(w, i).options[p.picked];
-    return { call, lucky: call.odds == null || roll(w) < call.odds };
+    const { options, skill } = callOf(w, i);
+    const call = options[p.picked];
+    const skills = skillsOf(p);
+    return { call, risk: riskFor(skills, call.risk, skill), lucky: call.odds == null || roll(w) < oddsFor(skills, call.odds, skill) };
   });
   const order = grid.map((k, i) => {
     const d = field[k];
     const x = did[d.p];
     return {
-      d, out: retires(w, d, wet, x ? Math.max(risk[d.p], 0.15) * (x.call.risk ?? 1) : 1),
+      d, out: retires(w, d, wet, x ? Math.max(risk[d.p], 0.15) * x.risk : 1),
       v: v[i] + bell(w, (wet ? 1.8 : 1.3) * d.spread) + (x ? (x.lucky ? x.call.pace : x.call.lose) : 0),
     };
   });
@@ -373,8 +392,13 @@ function secondHalf(w) {
   });
   film.duels = duelsOf(w, did, film);
   w.film = film;
+  const moods = w.players.map((p, i) => {
+    const at = order.findIndex((o) => o.d.p === i);
+    return momentum(as(w, p), order[at].d, field, order[at].out ? null : at + 1);
+  });
   w.players.forEach((p, i) => {
     const { call, lucky } = did[i];
+    p.mood = moods[i];
     p.me.trust = clamp(p.me.trust + (call.trust || 0), -6, 6);
     p.tale = order.find((o) => o.d.p === i).out ? "It ended early, with the car beside the track." : fill(lucky ? call.text : call.bad, calls[i]);
     p.event = null; // told by now
@@ -429,8 +453,8 @@ export function partyView(w, i) {
     ...p, ...Object.fromEntries([...SHARED].map((k) => [k, w[k]])), phase: w.phase, rival: null,
     past: [...w.past, ...w.players.filter((x) => x !== p).map((x) => ({ name: x.me.name, country: x.me.country, titles: totalsOf(x).titles }))],
     run: w.run && { field: w.run.field.map(mine), rounds: roundsOf(w.run.rounds, i) },
-    day: w.day && { ...w.day, call: w.day.calls?.[i].id, names: w.day.calls?.[i].names },
-    film: w.film && { ...w.film, duels: undefined, duel: w.film.duels?.[i] ?? undefined, text: p.tale, cars: w.film.cars.map((car) => ({ ...car, p: undefined, me: car.p === i, player: car.p != null && car.p !== i })) },
+    day: w.day && { ...w.day, call: w.day.calls?.[i].id, risk: w.day.risk?.[i], names: w.day.calls?.[i].names },
+    film: w.film && { ...w.film, duels: undefined, duel: w.film.duels?.[i] ?? undefined, text: p.tale, form: w.phase === "call" ? undefined : p.mood, cars: w.film.cars.map((car) => ({ ...car, p: undefined, me: car.p === i, player: car.p != null && car.p !== i })) },
   };
   const waiting = new Set(openFor(w));
   return {

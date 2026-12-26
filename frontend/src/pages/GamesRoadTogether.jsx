@@ -10,6 +10,7 @@ import { TeamCar } from "./RoadRace.jsx";
 import { TrophyCabinet } from "./RoadTrophies.jsx";
 import { useBroadcast } from "./roadBroadcast.jsx";
 import { DriverStrip, NewDriver, RoadTabs, STEPS } from "./GamesRoad.jsx";
+import { SkillsCard } from "./RoadTraining.jsx";
 import { motionOff } from "../hooks/motion.js";
 import { mergeParty, ordinal, partyText } from "./gamesPage.mjs";
 
@@ -52,7 +53,7 @@ function Lobbies({ canPlay }) {
         <div className="space-y-5 p-4 sm:p-6">
           <RoadTabs value="together" />
           <p className="text-sm leading-relaxed text-medium">
-            Two to four of you start in karts in the same year and race each other for ten seasons. Everybody picks at the same time, there is a clock, and the best career wins. Allow about 20 minutes.
+            Two to four of you start in karts in the same year and race each other for ten seasons. Everybody picks at the same time, there is a clock, and the best career wins. Allow about 25 minutes.
           </p>
           {data?.mine && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand bg-brand/10 p-4">
@@ -283,7 +284,7 @@ function Race({ room, busy, error, onAct }) {
   const live = key !== first && !motionOff();
   // Nothing around a season tells how it ends while it is still playing.
   const [shown, setShown] = useState(room);
-  const hide = room.phase === "recap" && live && shown.step !== step;
+  const hide = room.phase !== "call" && !!career.film && live && shown.step !== step;
   const showIt = useRef(null);
   showIt.current = () => setShown(room);
   const onShown = useCallback(() => showIt.current(), []);
@@ -325,6 +326,7 @@ function Race({ room, busy, error, onAct }) {
       </div>
       <div className="min-w-0 space-y-5">
         <Table room={told} now={room} />
+        <SkillsCard skills={career.skills} type={career.me.type} />
         <TrophyCabinet history={told.career.history} />
       </div>
     </>

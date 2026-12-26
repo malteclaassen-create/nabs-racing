@@ -199,6 +199,7 @@ export function RaceResult({ film }) {
           {!out && moved !== 0 && <span className="font-normal text-white/70">, {moved > 0 ? `${moved} up` : `${-moved} down`} from the grid</span>}
         </div>
         <p className="mt-0.5 text-sm leading-relaxed text-white/80">{film.text}</p>
+        {!!film.form && <p className="mt-1 text-xs font-bold text-white/80">{film.form > 0 ? "Better than the car. Your form goes up" : "Below what the car can do. Your form goes down"} by {Math.abs(film.form)} for the rest of the season.</p>}
       </div>
     </div>
   );

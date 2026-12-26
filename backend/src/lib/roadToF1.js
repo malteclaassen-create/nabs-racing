@@ -8,12 +8,13 @@
 // the option picked and returns the next one, `viewOf` is what the page may see:
 // not the dice, not how good somebody can still get.
 //
-// phase: "offers" -> ("event" -> "outcome") -> "raceday" -> "call" (once per big race) -> "recap"
+// phase: "offers" -> "training" -> ("event" -> "outcome") -> "raceday" -> "call" (once per big race) -> "recap"
 // -> "offers" ... "over"
 // ---------------------------------------------------------------------------
 import { CALENDAR, JUNIOR_CALENDAR, F1_DRIVERS, F1_TEAMS, FIRST_YEAR, NEW_NAMES, PAST_TITLES, SERIES } from "../data/roadToF1.js";
 import { EVENTS } from "../data/roadEvents.js";
 import { CALLS, TRACKS } from "../data/roadCalls.js";
+import { MOST, SKILLS, aged, beginner, edgeOf, labelOf, oddsFor, plansFor, riskFor, skillsOf, trained, typeOf } from "./roadSkills.js";
 
 export const STYLES = ["aggressive", "technical", "consistent"];
 const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
@@ -82,7 +83,7 @@ const seatsOf = (c, id) => c.drivers.filter((d) => d.team === id);
 export function begin({ name, number, country, style, rival }, seed) {
   const c = {
     dice: seed | 0,
-    me: { name, number, country, style, age: START_AGE, ovr: 50, best: 0, fame: 0, trust: 0 },
+    me: { name, number, country, style, age: START_AGE, ovr: 50, best: 0, fame: 0, trust: 0, skills: beginner() },
     year: FIRST_YEAR,
     series: null, // where the last season was
     teams: F1_TEAMS.map((t) => ({ ...t, trend: 0 })),
@@ -108,15 +109,41 @@ export function begin({ name, number, country, style, rival }, seed) {
 // --- contracts
 
 const PROJECTS = [
-  { kind: "win", car: 88, grow: 0.85, note: "The best kit in the field. Win with it, or people will ask why not." },
-  { kind: "balanced", car: 81, grow: 1.05, note: "A decent car and people who have time for you." },
-  { kind: "learn", car: 74, grow: 1.35, note: "A slow car and the best teachers. You leave as a better driver." },
+  { kind: "win", car: 88, grow: 0.85, top: 3, note: "The best kit in the field. Win with it, or people will ask why not." },
+  { kind: "balanced", car: 81, grow: 1.05, top: 7, note: "A decent car and people who have time for you." },
+  { kind: "learn", car: 74, grow: 1.35, top: 11, note: "A slow car and the best teachers. You leave as a better driver." },
 ];
 
 function juniorOffers(c, series, projects = PROJECTS) {
   const teams = shuffled(c, SERIES[series].teams);
-  return projects.map((p, i) => ({ series, team: teams[i], ...p, car: p.car + int(c, 5) - 2 }));
+  // Who did what the last team asked for gets the better car of each kind.
+  return projects.map((p, i) => ({ series, team: teams[i], ...p, car: p.car + int(c, 5) - 2 + (c.earned ? NEW_PARTS : 0), goal: { top: p.top } }));
 }
+
+// --- what a team expects
+
+const NEW_PARTS = 2; // on the car, for a goal that was reached
+const PATIENCE = 2; // goals missed in a row before the seat is gone
+// Asked of a driver in F1: a place that fits the car, or to beat the teammate.
+function goalFor(c, team, mate) {
+  const rank = c.teams.filter((t) => t.car > team.car).length + 1;
+  return mate && int(c, 3) === 0 ? { mate } : { top: rank === 1 ? 2 : Math.min(18, rank * 2) };
+}
+const goalText = (g) => (g.mate ? `Finish ahead of ${g.mate}` : g.top === 1 ? "Win the championship" : `Finish in the top ${g.top}`);
+// How it went, at the end of a season. It follows the driver into the winter.
+function judge(c, position, mate) {
+  const goal = c.contract?.goal;
+  c.earned = false;
+  c.judged = null;
+  if (!goal) return;
+  const met = goal.mate ? !mate || position < mate : position <= goal.top;
+  c.earned = met;
+  c.misses = met ? 0 : (c.misses || 0) + 1;
+  c.me.trust = clamp(c.me.trust + (met ? 2 : -1.5), -6, 6);
+  c.me.fame = clamp(c.me.fame + (met ? 2 : 0), 0, 100);
+  c.judged = { text: goalText(goal), met, misses: c.misses };
+}
+const wanted = (c) => (c.misses || 0) < PATIENCE;
 
 // What the paddock thinks of the driver: how good, how the last year went
 // against what the car could do, and what the last boss says.
@@ -127,7 +154,7 @@ function f1Offer(c, team, extra = {}) {
   const mates = seatsOf(c, team.id).sort(by((d) => d.ovr));
   // Whoever is the weaker of the two has to go, unless the seat is your own.
   const mate = mates[0];
-  return { series: "f1", team: team.id, mate: mate?.name ?? null, role: !mate || c.me.ovr >= mate.ovr ? 1 : 2, ...extra };
+  return { series: "f1", team: team.id, mate: mate?.name ?? null, role: !mate || c.me.ovr >= mate.ovr ? 1 : 2, goal: goalFor(c, team, mate?.name), ...extra };
 }
 
 function f1Offers(c) {
@@ -138,7 +165,7 @@ function f1Offers(c) {
     .filter((t) => t !== own && wants(t.car) <= w + bell(c, 1.5) && (!rookie || t.car < 85 || w > 87))
     .sort(by((t) => t.car + bell(c, 4)));
   const list = [];
-  if (own && wants(own.car) - 4 <= w) list.push(f1Offer(c, own, { renewal: true }));
+  if (own && wanted(c) && wants(own.car) - 4 <= w) list.push(f1Offer(c, own, { renewal: true, parts: !!c.earned }));
   for (const t of open.slice(0, 3 - list.length)) list.push(f1Offer(c, t));
   return list;
 }
@@ -168,6 +195,7 @@ function openMarket(c) {
       c.title = `The market of ${c.year}`;
       c.text = c.offers.length > 1 ? "The phone rings. Think about where a team is going, not only where it is." : "The phone is quiet this winter.";
     }
+    if (last.series === "f1" && !wanted(c)) c.text = `${teamOf(c, c.team).name} do not go on with you after two goals missed in a row. ${c.text}`;
     if (!c.offers.length) {
       c.title = "No race seat";
       c.text = "All the seats are taken. A year on the bench keeps you in the paddock.";
@@ -220,6 +248,12 @@ export function choose(old, option, { start } = {}) {
     if (o.retire) return finish(c, null);
     return sign(c, o);
   }
+  if (c.phase === "training") {
+    const plan = plansFor(skillsOf(c))[option];
+    if (!plan) throw new RangeError("no such option");
+    c.me.skills = trained(skillsOf(c), plan);
+    return prepared(c);
+  }
   if (c.phase === "event") {
     const o = EVENTS.find((e) => e.id === c.event.id).options[option];
     if (!o) throw new RangeError("no such option");
@@ -248,7 +282,8 @@ export function choose(old, option, { start } = {}) {
 
 function sign(c, o) {
   c.offers = null;
-  c.now = { car: 0, form: 0, risk: 0 };
+  c.now = { car: o.parts ? NEW_PARTS : 0, form: 0, risk: 0 };
+  if (!o.renewal) c.misses = 0;
   c.contract = o;
   if (o.series === "f1") {
     // The seat is made free, and whoever had it takes yours or goes home.
@@ -269,6 +304,13 @@ function sign(c, o) {
     keepUp(c);
   }
   if (o.series === "f1" || o.series === "reserve") shakeUp(c);
+  if (!plansFor(skillsOf(c)).length) return prepared(c);
+  c.phase = "training";
+  return c;
+}
+
+// Fit for the season: a decision, or straight to the track.
+function prepared(c) {
   const e = nextEvent(c);
   if (!e) return race(c);
   c.phase = "event";
@@ -348,8 +390,10 @@ function nextEvent(c, sure = false) {
   if (c.rival && (c.rival.player || c.series !== "f1" || c.drivers.some((d) => d.rival && d.team !== c.team))) names.rival = c.rival.name;
   c.mate = names.mate;
   const ev = { id: e.id, names };
-  return { ...ev, title: fill(e.title, ev), text: fill(e.text, ev), options: e.options.map((o) => ({ label: fill(o.label, ev), gamble: o.odds != null })) };
+  return { ...ev, title: fill(e.title, ev), text: fill(e.text, ev), options: e.options.map((o) => ({ label: fill(o.label, ev), gamble: o.odds != null, ...(o.odds != null ? { chance: percent(o.odds) } : {}) })) };
 }
+
+const percent = (x) => Math.round(x * 100);
 
 function apply(c, { ovr = 0, fame = 0, trust = 0, car = 0, form = 0, risk = 0 }) {
   const { ovr: skill, fame: known } = c.me;
@@ -377,7 +421,8 @@ const changeOf = (fx, by = {}) => [
 function entryOf(c) {
   const { me } = c;
   const quirks = { aggressive: { quali: 1.6, spread: 1.15, risk: 1.5 }, technical: { quali: 0.3, spread: 1, risk: 1 }, consistent: { quali: -0.3, spread: 0.75, risk: 0.55 } }[me.style];
-  const own = { me: true, name: me.name, country: me.country, ...quirks, risk: quirks.risk * (1 + c.now.risk) };
+  const { quali, steady, ...edge } = edgeOf(skillsOf(c));
+  const own = { me: true, name: me.name, country: me.country, ...quirks, quali: quirks.quali + quali, risk: quirks.risk * (1 + c.now.risk) * steady, ...edge };
   if (c.series !== "f1") return { ...own, team: c.contract.team, color: null, pace: (c.contract.car + c.now.car) * 0.45 + (me.ovr + c.now.form) * 0.55 };
   const t = teamOf(c, c.team);
   const fit = [-1.8, 0, 1.8][fitOf(me.style, t.trait) + 1];
@@ -471,18 +516,43 @@ function standings(field) {
 // How the driver goes about a big race. `pace` and `risk` are for that day only;
 // a gamble (`odds`) pays off with `pace`, or costs `lose`.
 const PLANS = [
-  { id: "attack", label: "Attack from the first corner", note: "Quicker, but it can end in the wall.", pace: 2.2, risk: 2.6, text: "You went for every gap." },
+  { id: "attack", label: "Attack from the first corner", skill: "duels", note: "Quicker, but it can end in the wall.", pace: 2.2, risk: 2.6, text: "You went for every gap." },
   { id: "own", label: "Drive your own race", note: "No heroics. See what comes.", pace: 0, risk: 1, text: "You drove your own race." },
   { id: "home", label: "Bring it home", note: "A little slower, and you will see the flag.", pace: -1.4, risk: 0.15, text: "You kept it clean, lap after lap." },
-  { id: "stop", wet: false, label: "Stop once less than the others", note: "Will the tyres last? Nobody knows.", gamble: true, odds: 0.5, pace: 4, lose: -4, risk: 1, text: "The tyres lasted. The others stopped, and you did not.", bad: "The tyres gave up ten laps too soon." },
-  { id: "slicks", wet: true, label: "Slicks on a wet track", note: "If it dries, you are a genius.", gamble: true, odds: 0.45, pace: 6, lose: -4.5, risk: 1.5, text: "The track dried, and you were on the right tyres.", bad: "It did not dry. You skated around for an hour." },
+  { id: "stop", wet: false, label: "Stop once less than the others", skill: "tyres", note: "Will the tyres last? Nobody knows.", gamble: true, odds: 0.5, pace: 4, lose: -4, risk: 1, text: "The tyres lasted. The others stopped, and you did not.", bad: "The tyres gave up ten laps too soon." },
+  { id: "slicks", wet: true, label: "Slicks on a wet track", skill: "wet", note: "If it dries, you are a genius.", gamble: true, odds: 0.45, pace: 6, lose: -4.5, risk: 1.5, text: "The track dried, and you were on the right tyres.", bad: "It did not dry. You skated around for an hour." },
 ];
 
 // Everybody's race as a number, best first at the end; `mine` is what the driver
 // makes of it.
 const raceValue = (c, d, i, wet, sd, mine) =>
-  d.pace - i * 0.16 + bell(c, sd * d.spread) + (wet && d.me && c.me.style === "technical" ? 2.5 : 0) + (d.me ? mine : 0);
-const isOut = (c, d, wet, risk = 1) => roll(c) < 0.055 * Math.max(0.2, d.risk) * (wet ? 1.6 : 1) * (d.me ? risk : 1);
+  d.pace - i * 0.16 * (d.climb ?? 1) + ((wet ? d.rain : d.dry) ?? 0) + bell(c, sd * d.spread) + (wet && d.me && c.me.style === "technical" ? 2.5 : 0) + (d.me ? mine : 0);
+const outOdds = (d, wet, risk = 1) => 0.055 * Math.max(0.2, d.risk) * (wet ? 1.6 : 1) * (d.me ? risk : 1);
+const isOut = (c, d, wet, risk = 1) => roll(c) < outOdds(d, wet, risk);
+
+// A choice in a race as the page shows it: how likely it is to work for this
+// very driver, how likely the race ends there, and which skill it hangs on.
+function choiceView(c, own, wet, o, key, soFar = 1) {
+  const skills = skillsOf(c);
+  const risk = soFar * riskFor(skills, o.risk, key);
+  const matters = key && (o.odds != null || o.risk > 1);
+  return {
+    label: o.label, note: o.note, gamble: o.odds != null, out: percent(Math.min(1, outOdds(own, wet, risk))),
+    ...(o.odds != null ? { chance: percent(oddsFor(skills, o.odds, key)) } : {}), ...(matters ? { skill: labelOf(key), level: skills[key] } : {}),
+  };
+}
+
+// A big race goes on in the head: better or worse than the car, and the rest of
+// the season feels it. Returns what it did to the form.
+const MOMENTUM = 0.9;
+function momentum(c, own, field, place) {
+  const due = field.filter((d) => d.pace > own.pace).length + 1;
+  const by = tenth(place ? clamp((due - place) / 6, -1, 1) * MOMENTUM : -MOMENTUM);
+  const form = clamp(c.now.form + by, -8, 8);
+  own.pace += (form - c.now.form) * (c.series === "f1" ? 0.4 : 0.55);
+  c.now.form = form;
+  return by;
+}
 
 function runRace(c, wet, start) {
   const { field } = c.run;
@@ -561,14 +631,15 @@ function firstHalf(c, plan, sent) {
   const start = startOf(ms);
   const { wet, grid } = c.day;
   const { field } = c.run;
-  const lucky = plan.odds == null || roll(c) < plan.odds;
+  const skills = skillsOf(c);
+  const lucky = plan.odds == null || roll(c) < oddsFor(skills, plan.odds, plan.skill);
   const cars = grid.map((k, i) => ({ k, v: raceValue(c, field[k], i, wet, wet ? 3.8 : 2.5, (lucky ? plan.pace : plan.lose) + start.pace), i }));
   const half = [...cars].sort(by((x) => x.v - x.i * 0.3)).map((x) => x.k);
   const at = half.findIndex((k) => field[k].me);
   const near = half.findIndex((k) => field[k].rival);
   const names = { rival: c.rival?.name, mate: mateOf(c)?.name };
   const call = nextCall(c, c, situationOf(c, c.run.rounds.length, wet, at + 1, near >= 0 && Math.abs(near - at) <= 3));
-  c.day = { ...c.day, risk: plan.risk, v: cars.map((x) => x.v), half, call: call.id, names };
+  c.day = { ...c.day, risk: riskFor(skills, plan.risk, plan.skill), v: cars.map((x) => x.v), half, call: call.id, names };
   c.phase = "call";
   c.film = filmOf(c, plan.odds == null || lucky ? plan.text : plan.bad);
   if (ms !== undefined) c.film.cars[grid.findIndex((k) => field[k].me)].start = startView(ms);
@@ -590,19 +661,23 @@ export function duelOf({ grid, half }, field, i, call, lucky, names) {
 function secondHalf(c, call) {
   const { wet, grid, v, risk, names } = c.day;
   const { field } = c.run;
-  const lucky = call.odds == null || roll(c) < call.odds;
+  const { skill } = CALLS.find((x) => x.id === c.day.call);
+  const skills = skillsOf(c);
+  const lucky = call.odds == null || roll(c) < oddsFor(skills, call.odds, skill);
   const order = grid.map((k, i) => ({
-    d: field[k], out: isOut(c, field[k], wet, Math.max(risk, 0.15) * (call.risk ?? 1)),
+    d: field[k], out: isOut(c, field[k], wet, Math.max(risk, 0.15) * riskFor(skills, call.risk, skill)),
     v: v[i] + bell(c, (wet ? 1.8 : 1.3) * field[k].spread) + (field[k].me ? (lucky ? call.pace : call.lose) : 0),
   }));
   const film = filmOf(c, null);
   const duel = duelOf(c.day, field, grid.findIndex((k) => field[k].me), call, lucky, names);
   if (duel) film.duel = duel;
   score(c, wet, grid, order, true);
-  const out = order.find((o) => o.d.me).out;
+  const at = order.findIndex((o) => o.d.me);
+  const { out } = order[at];
+  const form = momentum(c, order[at].d, field, out ? null : at + 1);
   c.me.trust = clamp(c.me.trust + (call.trust || 0), -6, 6);
   c.film = {
-    ...film, text: out ? "It ended early, with the car beside the track." : fill(lucky ? call.text : call.bad, { names }),
+    ...film, form, text: out ? "It ended early, with the car beside the track." : fill(lucky ? call.text : call.bad, { names }),
     cars: film.cars.map((x, i) => {
       const at = order.findIndex((o) => o.d === field[grid[i]]);
       return { ...x, end: at + 1, out: order[at].out };
@@ -674,6 +749,7 @@ function closeSeason(c, { field, rounds, table, teams, own }) {
   const big = c.series === "f1" ? 1 : { kart: 0.15, f4: 0.25, f3: 0.4, f2: 0.6 }[c.series];
   c.me.fame = clamp(c.me.fame + big * ((position === 1 ? 22 : position <= 3 ? 9 : position <= 8 ? 3 : -2) + Math.min(10, own.wins * 1.5)), 0, 100);
   if (mate) c.me.trust = clamp(c.me.trust * 0.6 + (own.points >= mate.points ? 1.5 : -1.5), -6, 6);
+  judge(c, position, mate && table.indexOf(mate) + 1);
   c.headline = headline(c, position, own, mate);
   return c;
 }
@@ -685,6 +761,8 @@ function sitOut(c) {
   const order = [...c.drivers].sort(by((d) => teamOf(c, d.team).car * 0.6 + d.ovr * 0.4 + bell(c, 1.2)));
   order[0].titles += 1;
   c.swing = 0;
+  c.earned = false;
+  c.judged = null;
   c.history.push({ year: c.year, age: c.me.age, series: "reserve", team: t.name, color: t.color, promise: c.contract.promise ? t.id : null, ovr: Math.round(c.me.ovr) });
   c.season = { champion: order[0].name };
   c.headline = "A year behind the pit wall. You know every button on the car and have raced none of them.";
@@ -729,6 +807,7 @@ function ageDriver(c, pace = c.me.style === "technical" ? 1.12 : 1) {
   // Good years help, but nobody gets much further than they were made to.
   me.ovr = clamp(me.ovr + (g > 0 ? g * grow : g) + (me.ovr < me.best ? boost : Math.min(0, boost)) + bell(c, 0.4), 40, Math.max(me.ovr, me.best + 2));
   me.age += 1;
+  me.skills = aged(skillsOf(c), me.age);
   c.season = null;
   c.headline = null;
   c.mate = null;
@@ -808,9 +887,10 @@ function finish(c, text) {
 function callView(c) {
   const call = CALLS.find((x) => x.id === c.day.call);
   const say = (t) => fill(t, c.day);
+  const own = c.run.field.find((d) => d.me);
   return {
     title: say(call.title), text: say(call.text), place: c.day.half.findIndex((k) => c.run.field[k].me) + 1,
-    options: call.options.map((o) => ({ label: say(o.label), note: o.note ?? "It works, or it really does not.", gamble: o.odds != null })),
+    options: call.options.map((o) => choiceView(c, own, c.day.wet, { ...o, label: say(o.label), note: o.note ?? "It works, or it really does not." }, call.skill, Math.max(c.day.risk ?? 1, 0.15))),
   };
 }
 
@@ -846,7 +926,7 @@ function dayView(c) {
       const { name: who, team, color, me: own, rival, p } = field[k];
       return { name: who, team, color, me: !!own, rival: !!rival, ...(p != null && !own ? { player: true } : {}) };
     }),
-    options: c.day.plans.map((id) => PLANS.find((p) => p.id === id)).map(({ label, note, gamble }) => ({ label, note, gamble: !!gamble })),
+    options: c.day.plans.map((id) => PLANS.find((p) => p.id === id)).map((p) => choiceView(c, me, c.day.wet, p, p.skill)),
     rounds,
   };
 }
@@ -856,10 +936,11 @@ export function viewOf(c) {
   const seat = c.series === "f1" || c.series === "reserve" ? teamOf(c, c.team) : null;
   const offers = c.phase === "offers" ? c.offers.map((o) => {
     if (o.retire) return { retire: true };
-    if (o.series !== "f1" && o.series !== "reserve") return { series: SERIES[o.series].name, team: o.team, stars: starsOf(o.car), kart: o.series === "kart", kind: o.kind, note: o.again ? "One more year, in a car that can win the title." : o.note, again: !!o.again };
+    const goal = o.goal ? goalText(o.goal) : null;
+    if (o.series !== "f1" && o.series !== "reserve") return { goal, series: SERIES[o.series].name, team: o.team, stars: starsOf(o.car), kart: o.series === "kart", kind: o.kind, note: o.again ? "One more year, in a car that can win the title." : o.note, again: !!o.again };
     const t = teamOf(c, o.team);
     return {
-      series: SERIES.f1.name, reserve: o.series === "reserve", team: t.name, color: t.color, stars: c.unknown ? null : starsOf(t.car), trend: c.unknown ? null : t.trend,
+      goal, parts: !!o.parts, series: SERIES.f1.name, reserve: o.series === "reserve", team: t.name, color: t.color, stars: c.unknown ? null : starsOf(t.car), trend: c.unknown ? null : t.trend,
       fit: fitOf(me.style, t.trait), trait: t.trait, role: o.role ?? null, mate: o.mate ?? null, renewal: !!o.renewal, promised: !!o.promised, promise: !!o.promise,
     };
   }) : null;
@@ -868,7 +949,10 @@ export function viewOf(c) {
     phase: c.phase, year: c.year,
     me: { name: me.name, number: me.number, country: me.country, style: me.style, age: me.age, ovr: tenth(me.ovr), fame: Math.round(me.fame), known: fameOf(me.fame),
       // Last season's form is gone once the contracts are on the table.
-      form: c.phase === "offers" ? 0 : tenth(c.now.form), team: seat?.name ?? c.team ?? null, color: seat?.color ?? null, kart: !c.series || c.series === "kart" },
+      form: c.phase === "offers" ? 0 : tenth(c.now.form), team: seat?.name ?? c.team ?? null, color: seat?.color ?? null, kart: !c.series || c.series === "kart", type: typeOf(skillsOf(c)) },
+    skills: SKILLS.map(({ key, label, text }) => ({ label, text, level: skillsOf(c)[key] })),
+    training: c.phase === "training" ? { most: MOST, points: plansFor(skillsOf(c))[0].reduce((a, b) => a + b, 0), plans: plansFor(skillsOf(c)) } : null,
+    goal: ["offers", "recap", "over"].includes(c.phase) || !c.contract?.goal ? null : goalText(c.contract.goal),
     field: SERIES[c.series]?.field ?? null,
     totals: totalsOf({ ...c, history: c.history.length ? c.history : [{ ovr: 50 }] }),
     title: c.title, text: c.text, offers,
@@ -876,7 +960,7 @@ export function viewOf(c) {
     day: c.phase === "raceday" ? dayView(c) : c.phase === "call" ? callView(c) : null,
     rival: c.rival ? rivalView(c) : null,
     film: c.film ?? null,
-    season: c.phase === "recap" ? { ...c.season, ...c.history.at(-1), seriesName: SERIES[c.series]?.name ?? "Formula 1 reserve", headline: c.headline } : null,
+    season: c.phase === "recap" ? { ...c.season, ...c.history.at(-1), seriesName: SERIES[c.series]?.name ?? "Formula 1 reserve", headline: c.headline, goal: c.judged ?? null } : null,
     history: c.history.map(({ ovr: _o, promise: _p, ...h }) => ({ ...h, seriesName: SERIES[h.series]?.name ?? "Reserve" })),
     records: titles.slice(0, 6).map(({ name, country, titles: n, me: own }) => ({ name, country, titles: n, me: !!own })),
     end: c.end ?? null,
@@ -886,5 +970,5 @@ export function viewOf(c) {
 // The same rules for several drivers in one world: lib/roadParty.js.
 export const inner = {
   PLANS, POINTS, PROJECTS, roll, int, pick, bell, by, clamp, newcomer, juniorOffers, worth, wants, teamOf, seatsOf, rememberTitles, shakeUp, nextEvent, apply, changeOf, fill,
-  entryOf, f1Entry, juniorEntry, bigRaces, hasLights, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, ageDriver, ageWorld, fillSeats,
+  entryOf, f1Entry, juniorEntry, bigRaces, hasLights, venue, gridOf, standings, raceValue, isOut, startOf, startView, duelOf, situationOf, nextCall, tablesOf, closeSeason, momentum, goalFor, wanted, NEW_PARTS, ageDriver, ageWorld, fillSeats,
 };
