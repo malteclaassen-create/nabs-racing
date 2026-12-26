@@ -4,6 +4,7 @@ import { Copy, Eraser, Undo2 } from "lucide-react";
 import { api } from "../api/client.js";
 import { DriverAvatar, Notice } from "../components/ui.jsx";
 import Flag from "../components/Flag.jsx";
+import { useApi } from "../hooks/useApi.js";
 import { useFold } from "./GamesBoard.jsx";
 import { drawText, lightsText, roadInFrame, thinned } from "./gamesPage.mjs";
 
@@ -482,7 +483,38 @@ function DrawResult({ state, day }) {
         </div>
         <CopyButton label="Copy picture" onCopy={copy} />
       </div>
+      {day !== "endless" && <OthersDrew outline={outline} />}
     </>
+  );
+}
+
+// What the others handed in today. Tomorrow the drawings are gone.
+function OthersDrew({ outline }) {
+  const { data } = useApi(useCallback(() => api.drawOthers(), []));
+  const { shown, more } = useFold(data?.drawings, 6, "mt-3 rounded-lg border border-border");
+  if (!data) return null;
+  const box = outline.view;
+  return (
+    <section className="border-t border-border pt-5">
+      <h3 className="text-sm font-bold text-dark">What the others drew</h3>
+      <p className="mt-0.5 text-xs text-light">{shown.length ? "Only today. Tomorrow they are gone." : "Nobody else has handed one in yet."}</p>
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {shown.map((d, i) => (
+          <li key={i} className="min-w-0">
+            <svg viewBox={box.join(" ")} className="block aspect-square w-full rounded-lg border border-border bg-surface2 text-dark" fill="none" role="img" aria-label={`The drawing by ${d.name}`}>
+              <path d={outline.path} stroke="currentColor" strokeWidth={ROAD * box[2]} opacity={0.2} strokeLinejoin="round" />
+              <path d={d.drawing} className="stroke-accent" strokeWidth={LINE * 1.6 * box[2]} strokeLinejoin="round" />
+            </svg>
+            <div className="mt-1.5 flex items-center gap-2 text-xs">
+              <DriverAvatar name={d.name} photoUrl={d.photoUrl} color="#4251a8" size={20} />
+              <span className="min-w-0 flex-1 truncate text-medium">{d.name}</span>
+              <span className="font-mono font-bold tabular-nums text-dark">{d.pct}%</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {more}
+    </section>
   );
 }
 

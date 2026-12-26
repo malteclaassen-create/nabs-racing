@@ -4,7 +4,7 @@ import { Router } from "express";
 import prisma from "../lib/prisma.js";
 import { optionalUser, requireUser } from "../middleware/auth.js";
 import { isPuzzle } from "../lib/games.js";
-import { getToday, makeGuess, startLights, finishLights, handInDrawing, nextBillion, answerBillion, playChessPuzzle, getLeaderboard } from "../services/gamesService.js";
+import { getToday, makeGuess, startLights, finishLights, handInDrawing, todaysDrawings, nextBillion, answerBillion, playChessPuzzle, getLeaderboard } from "../services/gamesService.js";
 import {
   getChessLobby, getChessGame, getChessOpponents, challenge, acceptChallenge, declineChallenge, makeMove, resign, draw, chessWaitingFor,
 } from "../services/chessService.js";
@@ -57,6 +57,9 @@ router.post("/lights/finish", requireUser, play((id, req) => finishLights(prisma
 
 // POST /api/games/draw/hand-in { day, points: [[x, y], ...] } -> the game
 router.post("/draw/hand-in", requireUser, play((id, req) => handInDrawing(prisma, id, req.body?.day, req.body?.points)));
+
+// GET /api/games/draw/others -> { drawings } of today, once you have handed in yours
+router.get("/draw/others", requireUser, play((id) => todaysDrawings(prisma, id)));
 
 // POST /api/games/billion/next { day } -> the game with its next question open
 router.post("/billion/next", requireUser, play((id, req) => nextBillion(prisma, id, req.body?.day)));

@@ -464,7 +464,7 @@ export function drawView(answer, play) {
     track: trackView(answer),
     pct: own?.pct ?? null,
     points: own ? drawPoints(own.pct) : 0,
-    drawing: own ? `M${own.points.map((p) => p.join(",")).join(" L")} Z` : null,
+    drawing: own ? lineOf(own.points) : null,
     start: OUTLINES[answer.id].start ? pad.start : null,
     frame: pad.frame,
     outline: own ? { ...OUTLINES[answer.id], start: startOf(answer.id), view: pad.view, outer: pad.outer } : null,
@@ -594,8 +594,43 @@ export async function handInDrawing(prisma, discordId, day, raw) {
     guesses: [own], points: drawPoints(own.pct), finished: true,
   });
   if (!saved) throw fail(409, "You have already handed one in today.");
+  await forgetDrawings(prisma, day).catch((e) => console.error("games: old drawings not cleared:", e?.message || e));
   return drawView(answer, { guesses: [own] });
 }
+
+// A drawing is kept for its day only. After that the line goes and the score
+// stays: the first one handed in on a day clears those from before.
+let forgotten = null;
+export async function forgetDrawings(prisma, today) {
+  if (forgotten === today) return;
+  await prisma.$executeRawUnsafe(
+    `UPDATE "GamePlay" SET "guesses" = json_array(json_object('pct', json_extract("guesses", '$[0].pct')))
+     WHERE "game" = 'draw' AND "day" < ? AND json_extract("guesses", '$[0].points') IS NOT NULL`, today
+  );
+  forgotten = today;
+}
+
+// What the others drew today, best first. Only for somebody who has handed in
+// their own: a drawing gives the circuit away.
+export async function todaysDrawings(prisma, discordId) {
+  const day = dayOf();
+  const [rows, banned] = await Promise.all([
+    prisma.$queryRawUnsafe(`SELECT "discordId","guesses" FROM "GamePlay" WHERE "game" = 'draw' AND "day" = ? AND "finishedAt" IS NOT NULL`, day),
+    getBannedSet(prisma),
+  ]);
+  if (!rows.some((r) => r.discordId === discordId)) throw fail(403, "Hand in your own drawing first.");
+  const others = rows.filter((r) => r.discordId !== discordId && !banned.has(r.discordId));
+  const members = await membersByDiscord(prisma, others.map((r) => r.discordId));
+  return {
+    drawings: others
+      .map((r) => {
+        const [{ pct, points }] = JSON.parse(r.guesses);
+        return { ...(members.get(r.discordId) || { name: "Member", photoUrl: null, handle: null }), pct, drawing: lineOf(points) };
+      })
+      .sort((a, b) => b.pct - a.pct),
+  };
+}
+const lineOf = (points) => `M${points.map((p) => p.join(",")).join(" L")} Z`;
 
 // --- the chess puzzle ------------------------------------------------------------------
 

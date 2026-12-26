@@ -1148,6 +1148,7 @@ export const api = {
   lightsStart: (day) => request("/games/lights/start", { method: "POST", body: { day }, userAuth: true }),
   lightsFinish: (day, ms) => request("/games/lights/finish", { method: "POST", body: { day, ms }, userAuth: true }),
   drawHandIn: (day, points) => request("/games/draw/hand-in", { method: "POST", body: { day, points }, userAuth: true }),
+  drawOthers: () => request("/games/draw/others", { userAuth: true }),
   billionNext: (day) => request("/games/billion/next", { method: "POST", body: { day }, userAuth: true }),
   billionAnswer: (day, id) => request("/games/billion/answer", { method: "POST", body: { day, id }, userAuth: true }),
   chessPuzzleMove: (day, move) => request("/games/chess/puzzle", { method: "POST", body: { day, move }, userAuth: true }),
