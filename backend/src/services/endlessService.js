@@ -19,7 +19,7 @@
 import { randomInt } from "node:crypto";
 import { GAMES, dayOf } from "../lib/games.js";
 import { HOLD_MS, bestStart } from "../lib/skillGames.js";
-import { puzzleAfter, legalInPuzzle } from "../lib/chess.js";
+import { puzzleAfter, legalInPuzzle, triedInPuzzle } from "../lib/chess.js";
 import { PACKS, PACK_GAMES, f1Pools, mixedPools } from "../lib/f1Pack.js";
 import { countryNameOf } from "../lib/raceCountries.js";
 import { getBannedSet } from "../lib/members.js";
@@ -235,7 +235,7 @@ export async function playEndless(prisma, discordId, round, body) {
   let over;
   if (game === "chess") {
     if (!legalInPuzzle(now, body.move)) throw fail(400, "That move is not allowed.");
-    if (now.wrong.some((w) => w.move === body.move)) throw fail(400, "You already tried that one.");
+    if (triedInPuzzle(now, body.move)) throw fail(400, "You already tried that one.");
     guesses = [...state.guesses, body.move];
     ({ solved, done: over } = puzzleAfter(answer, guesses));
   } else {

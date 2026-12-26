@@ -33,7 +33,7 @@ import {
 import {
   QUESTIONS, ANSWER_MS, LATE_MS, WRONG_MAX, rarityOf, tierName, billionPoints, buildQuestions, drawQuestions,
 } from "../lib/billion.js";
-import { puzzleAfter, legalInPuzzle } from "../lib/chess.js";
+import { puzzleAfter, legalInPuzzle, triedInPuzzle } from "../lib/chess.js";
 import { getPrivateSeasonIds } from "./seasonService.js";
 import { getCardRatings } from "./cardRatingService.js";
 import { withClassifiedPositions } from "./penalisedResults.js";
@@ -648,7 +648,7 @@ export async function playChessPuzzle(prisma, discordId, day, move) {
   const state = puzzleAfter(puzzle, before);
   if (state.done) throw fail(409, "You have already played this one today.");
   if (!legalInPuzzle(state, move)) throw fail(400, "That move is not allowed.");
-  if (state.wrong.some((w) => w.move === move)) throw fail(400, "You already tried that one.");
+  if (triedInPuzzle(state, move)) throw fail(400, "You already tried that one.");
   const guesses = [...before, move];
   const next = puzzleAfter(puzzle, guesses);
   const saved = await savePlay(prisma, discordId, "chess", day, play, {

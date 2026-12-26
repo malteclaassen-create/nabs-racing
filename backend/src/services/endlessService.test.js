@@ -61,6 +61,18 @@ describe("endless mode", () => {
     }
   });
 
+  it("lets a chess move that was wrong before be the right one later", async () => {
+    const { n } = await e.nextEndless(prisma, "ann", "chess");
+    const row = JSON.parse(db.prepare(`SELECT "state" FROM "GameEndless"`).get().state);
+    db.prepare(`UPDATE "GameEndless" SET "state" = ?`).run(JSON.stringify({ ...row, answer: "O6nwQ" }));
+    const play = (move) => e.playEndless(prisma, "ann", "chess", { n, move });
+    const { moves } = CHESS_POOL.find("O6nwQ");
+    expect((await play(moves[2])).state.left).toBe(2);
+    await expect(play(moves[2])).rejects.toThrow("already tried");
+    await play(moves[0]);
+    expect((await play(moves[2])).state).toMatchObject({ found: 2, left: 2 });
+  });
+
   it("plays a chess puzzle through", async () => {
     const { n } = await e.nextEndless(prisma, "ann", "chess");
     const { moves } = CHESS_POOL.find(answerOf("ann", "chess"));

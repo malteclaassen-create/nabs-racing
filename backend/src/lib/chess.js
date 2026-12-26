@@ -39,7 +39,7 @@ export function puzzleAfter(puzzle, tried, over = false) {
     if (!move) continue;
     const mate = board.isCheckmate();
     if (m !== puzzle.moves[at] && !mate) {
-      wrong.push({ move: m, san: move.san });
+      wrong.push({ move: m, san: move.san, after: line.length });
       board.undo();
       continue;
     }
@@ -78,6 +78,8 @@ export function puzzleAfter(puzzle, tried, over = false) {
 }
 
 export const legalInPuzzle = (state, m) => isMove(m) && !!play(new Chess(state.fen), m);
+// Only in the position on the board: what was wrong a move ago can be right now.
+export const triedInPuzzle = (state, m) => state.wrong.some((w) => w.move === m && w.after === state.line.length);
 
 // --- a game between two members -------------------------------------------------
 
