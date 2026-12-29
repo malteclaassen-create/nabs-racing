@@ -261,7 +261,7 @@ function SystemTab({ jumpView, jumpKey, onJump }) {
 // Switching either one remounts the whole page (App keys on the season and the
 // series). The tab survives that on its own (see `lastTab` below), so this row
 // only has to point the selection somewhere else.
-function AdminScope() {
+function AdminScope({ label = "Editing" }) {
   const { seasons, season, setSeason, current } = useSeason();
   const { seriesList, current: series, setSlug } = useSeries();
   if (!seasons?.length && seriesList.length <= 1) return null;
@@ -276,7 +276,7 @@ function AdminScope() {
     // else.
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
       <span className="hidden font-mono text-[10px] font-bold uppercase tracking-wider text-faint sm:inline">
-        Editing
+        {label}
       </span>
       {seriesList.length > 1 && (
         <select
@@ -343,6 +343,9 @@ function replaceQuery(params) {
   const q = params.toString();
   window.history.replaceState(window.history.state, "", `${window.location.pathname}${q ? `?${q}` : ""}${window.location.hash}`);
 }
+
+// The pages a member without admin rights can have here, by the tab they are.
+const MEMBER_DESKS = { racecontrol: "Race control", content: "Graphics" };
 
 export default function Admin() {
   // Two ways in: the PIN admin token, or a designated Discord admin (their user
@@ -499,36 +502,46 @@ export default function Admin() {
     return () => window.removeEventListener("nabs-admin-unauthorized", onUnauth);
   }, []);
 
-  // Race control members are not admins but get an admin area of their own
-  // with only their page in it. Asked only for a signed-in non-admin.
-  const [rcOnly, setRcOnly] = useState(null);
+  // Race control and graphics members are not admins but get an admin area of
+  // their own with only their page in it. Asked only for a signed-in non-admin.
+  const [desks, setDesks] = useState(null);
   useEffect(() => {
     if (authed || !user?.discordId) {
-      setRcOnly(false);
+      setDesks([]);
       return undefined;
     }
     let alive = true;
-    api
-      .raceControlMe()
-      .then((r) => alive && setRcOnly(!!r?.canPair))
-      .catch(() => alive && setRcOnly(false));
+    Promise.all([
+      api.raceControlMe().then((r) => !!r?.canPair).catch(() => false),
+      api.graphicsMe().then((r) => !!r?.allowed).catch(() => false),
+    ]).then(([rc, graphics]) => {
+      if (alive) setDesks([...(rc ? ["racecontrol"] : []), ...(graphics ? ["content"] : [])]);
+    });
     return () => {
       alive = false;
     };
   }, [authed, user?.discordId]);
 
-  if (!authed && user?.discordId && rcOnly === null) return <TabSkeleton />;
-  if (!authed && rcOnly)
+  if (!authed && user?.discordId && desks === null) return <TabSkeleton />;
+  if (!authed && desks?.length) {
+    const desk = desks.includes(tab) ? tab : desks[0];
     return (
       <div className="content-in">
-        <div className="mb-4 sm:mb-6">
-          <PageHeader eyebrow="League Office" title="Race control" />
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 sm:mb-6">
+          <PageHeader eyebrow="League Office" title={MEMBER_DESKS[desk]} />
+          {desk === "content" && <AdminScope label="Showing" />}
         </div>
+        {desks.length > 1 && (
+          <div className="mb-5">
+            <SlidingTabs items={desks.map((k) => ({ key: k, label: MEMBER_DESKS[k] }))} value={desk} onChange={setTab} />
+          </div>
+        )}
         <Suspense fallback={<TabSkeleton />}>
-          <RaceControlDesk />
+          {desk === "content" ? <AdminContent readOnly /> : <RaceControlDesk />}
         </Suspense>
       </div>
     );
+  }
 
   if (!authed)
     return (

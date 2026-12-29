@@ -40,7 +40,8 @@ const KINDS = [
 
 // `division` 2 draws Division 2's tables (its drivers, its teams as one table);
 // the Content area's Division switch sets it.
-export default function AdminStandingsGraphic({ race, division = 1, artVersion = 0, onArtChange = null }) {
+// `readOnly`: see AdminResultGraphic.
+export default function AdminStandingsGraphic({ race, division = 1, artVersion = 0, onArtChange = null, readOnly = false }) {
   const { data: teams } = useApi(useCallback(() => api.teams(), []));
   const [art, setArt] = useState(null);
   const [table, setTable] = useState(null);
@@ -65,9 +66,11 @@ export default function AdminStandingsGraphic({ race, division = 1, artVersion =
   const [framing, setFraming] = useState(DEFAULT_FRAMING);
   const frameTimer = useRef(null);
   const loadArt = useCallback(() => {
-    api.teamArt().then(setArt).catch((e) => setError(e.message));
-    api.posterFraming().then((f) => setFraming(cleanFraming(f))).catch(() => {});
-  }, []);
+    (readOnly ? api.graphicsTeamArt() : api.teamArt()).then(setArt).catch((e) => setError(e.message));
+    (readOnly ? api.graphicsPosterFraming() : api.posterFraming())
+      .then((f) => setFraming(cleanFraming(f)))
+      .catch(() => {});
+  }, [readOnly]);
   useEffect(loadArt, [loadArt, artVersion]);
   useEffect(() => () => clearTimeout(frameTimer.current), []);
 
@@ -76,6 +79,7 @@ export default function AdminStandingsGraphic({ race, division = 1, artVersion =
   function setFrameWidth(frameWidth) {
     const next = { ...framing, frameWidth };
     setFraming(next);
+    if (readOnly) return;
     clearTimeout(frameTimer.current);
     frameTimer.current = setTimeout(() => {
       api
@@ -93,6 +97,7 @@ export default function AdminStandingsGraphic({ race, division = 1, artVersion =
   function setSwitch(key, on) {
     const next = { ...framing, [key]: on ? "on" : "off" };
     setFraming(next);
+    if (readOnly) return;
     api
       .setPosterFraming({ [key]: next[key] })
       .then(() => onArtChange?.())
@@ -535,16 +540,16 @@ export default function AdminStandingsGraphic({ race, division = 1, artVersion =
                 : "The season as it stands. Pick a championship round at the top to freeze the table after that round."}
               {!isTeams && standings.length > 0 && ` Showing ${first} to ${last} of ${standings.length}.`}
             </p>
-            <p className="text-xs text-light">
+            {!readOnly && <p className="text-xs text-light">
               {isTeams
                 ? "Both tiers on one sheet. The rows use each team's wide logo, uploaded below."
                 : "Which sheets actually go out is chosen under Discord post."}
-            </p>
+            </p>}
           </div>
         </div>
       </div>
 
-      {isTeams ? (
+      {readOnly ? null : isTeams ? (
         <PosterFlags
           title="Team flags"
           idKey="id"
@@ -561,7 +566,7 @@ export default function AdminStandingsGraphic({ race, division = 1, artVersion =
         />
       )}
 
-      <PosterTeamArt
+      {!readOnly && <PosterTeamArt
         teams={teamsOnPoster}
         art={art}
         busy={busy}
@@ -569,7 +574,7 @@ export default function AdminStandingsGraphic({ race, division = 1, artVersion =
         onClear={clearArt}
         kinds={["mark"]}
         noteOf={(t) => noteFor(sheetNotes?.teams, t.id)}
-      />
+      />}
     </div>
   );
 }

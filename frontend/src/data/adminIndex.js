@@ -546,6 +546,12 @@ export const ADMIN_INDEX = [
     keywords: "steward stewards judge incident reports access role marshal official permission",
   },
   {
+    tab: "members",
+    title: "Let somebody make the graphics",
+    hint: "They open and download the result and standings graphics, and get no other admin access.",
+    keywords: "graphics graphic designer poster content standings result access role permission download",
+  },
+  {
     tab: "reports",
     title: "Incident watch",
     hint: "Who keeps crashing: contacts, wall hits, cuts and in-game penalties per race, with the reports that named them.",

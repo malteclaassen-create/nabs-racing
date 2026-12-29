@@ -88,3 +88,10 @@ test("race control members get a way to their page, admins already have theirs",
   assert.ok(!admin.elsewhere.some((e) => e.key === "racecontrol"));
   assert.ok(admin.elsewhere.some((e) => e.key === "admin"));
 });
+
+test("the graphics role gets a way to its page, nobody else does", () => {
+  const has = (o) => profileNav({ cockpitTabs: COCKPIT, ...o }).elsewhere.some((e) => e.key === "graphics");
+  assert.ok(has({ graphics: true }));
+  assert.ok(!has({}));
+  assert.ok(!has({ graphics: true, isAdmin: true }));
+});

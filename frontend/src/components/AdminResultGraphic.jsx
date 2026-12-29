@@ -78,7 +78,11 @@ function Slider({ label, value, format, limits, disabled, onChange }) {
 // `onArtChange` fires whenever the artwork or a driver's flag is edited here,
 // because the message next door draws its own copy of this poster and would
 // otherwise keep sending the version from before the fix.
-export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange = null }) {
+//
+// `readOnly` is for members with the graphics role: the same poster and the
+// same sliders, but what they set stays on their screen instead of being saved
+// for the league, and the flag and artwork lists are left out.
+export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange = null, readOnly = false }) {
   const { data: teams } = useApi(useCallback(() => api.teams(), []));
   const [art, setArt] = useState(null);
   const [result, setResult] = useState(null);
@@ -116,12 +120,11 @@ export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange
   // picture from before until the round was changed. `artVersion` is the Content
   // area's own count of those edits, and this is what makes them arrive.
   const loadArt = useCallback(() => {
-    api.teamArt().then(setArt).catch((e) => setError(e.message));
+    (readOnly ? api.graphicsTeamArt() : api.teamArt()).then(setArt).catch((e) => setError(e.message));
     // A framing that will not load is not a reason to show no poster: the
     // default draws every car whole, which is what it did before there was a
     // slider at all.
-    api
-      .posterFraming()
+    (readOnly ? api.graphicsPosterFraming() : api.posterFraming())
       .then((f) => {
         setPresets(Array.isArray(f?.presets) ? f.presets : []);
         // Never over a drag of your own. Our save is what bumps the count that
@@ -130,7 +133,7 @@ export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange
         if (!pendingFraming.current) setFraming(cleanFraming(f));
       })
       .catch(() => {});
-  }, []);
+  }, [readOnly]);
   useEffect(loadArt, [loadArt, artVersion]);
   useEffect(() => () => clearTimeout(saveTimer.current), []);
 
@@ -142,6 +145,7 @@ export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange
     const next = cleanFraming({ ...framing, ...patch });
     setFraming(next);
     pendingFraming.current = true;
+    if (readOnly) return;
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       api
@@ -515,7 +519,7 @@ export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange
 
               <p className="text-xs text-light">
                 {classified.length > 0 && `Showing ${first} to ${last} of ${classified.length}. `}
-                Which sheets actually go out is chosen under Discord post.
+                {!readOnly && "Which sheets actually go out is chosen under Discord post."}
               </p>
             </div>
 
@@ -538,7 +542,7 @@ export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange
             <div className="space-y-2 border-t border-border pt-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-medium">Presets</span>
-                {naming === null ? (
+                {readOnly ? null : naming === null ? (
                   <button
                     type="button"
                     disabled={!result}
@@ -608,7 +612,7 @@ export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange
                           >
                             {p.name}
                           </button>
-                          <button
+                          {!readOnly && <button
                             type="button"
                             aria-label={`Delete the preset ${p.name}`}
                             title="Delete"
@@ -618,7 +622,7 @@ export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange
                             <svg viewBox="0 0 24 24" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" aria-hidden="true">
                               <path d="M6 6l12 12M18 6L6 18" />
                             </svg>
-                          </button>
+                          </button>}
                         </span>
                       </li>
                     );
@@ -650,21 +654,21 @@ export default function AdminResultGraphic({ raceId, artVersion = 0, onArtChange
         </div>
       </div>
 
-      <PosterFlags
+      {!readOnly && <PosterFlags
         drivers={onPoster}
         busy={busy}
         onSet={setCountry}
         noteOf={(d) => noteFor(sheetNotes?.drivers, d.driverId)}
-      />
+      />}
 
-      <PosterTeamArt
+      {!readOnly && <PosterTeamArt
         teams={teamsInGraphic}
         art={art}
         busy={busy}
         onUpload={upload}
         onClear={clearArt}
         noteOf={(t) => noteFor(sheetNotes?.teams, t.id)}
-      />
+      />}
     </div>
   );
 }

@@ -1719,6 +1719,8 @@ export const api = {
   // Reads every incident report, and nothing else.
   setMemberRaceControl: (discordId, isRaceControl) =>
     request(`/admin/members/${discordId}/race-control`, { method: "POST", body: { isRaceControl }, auth: true }),
+  setMemberGraphics: (discordId, isGraphics) =>
+    request(`/admin/members/${discordId}/graphics`, { method: "POST", body: { isGraphics }, auth: true }),
   setMemberSteward: (discordId, isSteward) =>
     request(`/admin/members/${discordId}/steward`, { method: "POST", body: { isSteward }, auth: true }),
   createDriverFromMember: (discordId, body) =>
@@ -1945,6 +1947,10 @@ export const api = {
 
   // Cars and wide wordmarks for the shareable result graphic, per team.
   teamArt: () => request("/admin/team-art", { auth: true }),
+  // The same two reads for members with the graphics role, who are no admins.
+  graphicsMe: () => request("/graphics/me", { userAuth: true }),
+  graphicsTeamArt: () => request("/graphics/team-art", { userAuth: true }),
+  graphicsPosterFraming: () => request("/graphics/poster-framing", { userAuth: true }),
   uploadTeamArt: async (teamId, kind, file) => {
     const fd = new FormData();
     fd.append("file", await wholeFile(file));
