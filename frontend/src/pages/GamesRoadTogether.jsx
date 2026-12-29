@@ -9,7 +9,7 @@ import { SignIn } from "./GamesGuess.jsx";
 import { TeamCar } from "./RoadRace.jsx";
 import { TrophyCabinet } from "./RoadTrophies.jsx";
 import { useBroadcast } from "./roadBroadcast.jsx";
-import { DriverStrip, NewDriver, RoadTabs, STEPS } from "./GamesRoad.jsx";
+import { DriverStrip, NewDriver, RoadTabs, STEPS, UNDER_MENU } from "./GamesRoad.jsx";
 import { ScoreCard, SkillsCard } from "./RoadTraining.jsx";
 import { motionOff } from "../hooks/motion.js";
 import { mergeParty, ordinal, partyText } from "./gamesPage.mjs";
@@ -277,7 +277,7 @@ function Lobby({ room, busy, canPlay, onAct }) {
 
 function Race({ room, busy, error, onAct }) {
   const { career, step, picked } = room;
-  const head = useRef(null);
+  const top = useRef(null);
   // The step this page came in on is there at once; what follows plays.
   const [first] = useState(room.v.split(".")[0] + step);
   const key = room.v.split(".")[0] + step;
@@ -300,16 +300,16 @@ function Race({ room, busy, error, onAct }) {
   const watching = useRef(false); // the picture of a race looks after itself
   watching.current = !!air.view;
   useEffect(() => {
-    if (!watching.current && head.current && head.current.getBoundingClientRect().top < 0) head.current.scrollIntoView({ block: "start" });
+    if (!watching.current && top.current && top.current.getBoundingClientRect().top < UNDER_MENU) top.current.scrollIntoView({ block: "start" });
   }, [step]);
   const waiting = room.players.filter((p) => p.state === "thinking" && !p.me);
   return (
     <>
       <div className="min-w-0 space-y-5">
-        <section className="card scroll-mt-24" ref={head}>
+        <section className="card">
           <CardBar title="Road to F1" right={<span className="font-mono text-xs font-bold tabular-nums text-light">Season {room.season} of {room.seasons}</span>} />
           <DriverStrip career={told.career} />
-          <div className="space-y-5 p-4 sm:p-6">
+          <div className="scroll-mt-20 space-y-5 p-4 sm:p-6" ref={top}>
             {!over && <StepClock room={room} waiting={waiting} />}
             {air.view}
             {career.phase === "event" && room.note && <Notice kind="warn">{room.note}</Notice>}

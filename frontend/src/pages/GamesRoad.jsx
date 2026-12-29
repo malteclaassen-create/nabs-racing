@@ -33,6 +33,9 @@ const STYLE = {
 const FIT = { 1: ["Suits your style", "text-ok"], 0: ["Neutral to drive", "text-light"], "-1": ["Fights your style", "text-bad"] };
 const KIND = { win: "Winning team", balanced: "Balanced team", learn: "Teaching team" };
 
+// A step that starts higher up than this (px) is behind the menu: scroll-mt-24.
+export const UNDER_MENU = 96;
+
 export const STEPS = { offers: Offers, training: Training, event: Story, outcome: Story, raceday: RaceDay, call: Call, recap: Recap, over: TheEnd };
 
 export default function RoadGame({ canPlay }) {
@@ -42,7 +45,7 @@ export default function RoadGame({ canPlay }) {
   const [fresh, setFresh] = useState(false); // the form for a new career is open
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const head = useRef(null);
+  const top = useRef(null);
   const now = step || loaded.data;
   const career = now?.career;
   // While a race is still playing, everything around it stands as before: the
@@ -70,12 +73,13 @@ export default function RoadGame({ canPlay }) {
   };
   const choose = (option, start) => send(() => api.roadChoose(now.n, option, start));
   const air = useBroadcast({ career: fresh ? null : career, step: now?.n, live: !!step && !motionOff(), onChoose: choose });
-  // The next step begins at its top, not where the last button was.
+  // The next step begins at its top, not where the last button was, and not above
+  // the driver either: with a race to plan, the choices would be out of sight.
   const n = step?.n;
   const watching = useRef(false); // the picture of a race looks after itself
   watching.current = !!air.view;
   useEffect(() => {
-    if (n && !watching.current && head.current && head.current.getBoundingClientRect().top < 0) head.current.scrollIntoView({ block: "start" });
+    if (n && !watching.current && top.current && top.current.getBoundingClientRect().top < UNDER_MENU) top.current.scrollIntoView({ block: "start" });
   }, [n]);
 
   let body;
@@ -90,13 +94,15 @@ export default function RoadGame({ canPlay }) {
   return (
     <>
       <div className="min-w-0 space-y-5">
-        <section className="card scroll-mt-24" ref={head}>
+        <section className="card">
           <CardBar title="Road to F1" right={playing && <span className="font-mono text-xs font-bold tabular-nums text-light">{career.year}</span>} />
           {playing && <DriverStrip career={told} />}
           <div className="space-y-5 p-4 sm:p-6">
             <RoadTabs value="alone" />
-            {air.view}
-            {body}
+            <div className="scroll-mt-24 space-y-5" ref={top}>
+              {air.view}
+              {body}
+            </div>
             {error && <Notice kind="error">{error}</Notice>}
             {now && !canPlay && <SignIn />}
           </div>

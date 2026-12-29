@@ -231,35 +231,38 @@ export function SeasonSoFar({ rounds, total, field, from, onDone }) {
   const x = (i) => 4 + (i / Math.max(1, total - 1)) * 292;
   const y = (p) => 6 + ((p - 1) / (field - 1)) * 62;
   const last = shown.at(-1);
+  // Side by side where there is room, so that what comes below is in sight.
   return (
     <div className="space-y-3">
-      {line && shown.length > 0 && (
-        <div>
-          <div className="flex items-baseline justify-between gap-3 text-xs text-light">
-            <span>Championship position</span>
-            <span className="font-mono text-base font-bold tabular-nums text-dark">{ordinal(last.pos)}</span>
+      <div className={line ? "grid items-center gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : undefined}>
+        {line && (
+          <div>
+            <div className="flex items-baseline justify-between gap-3 text-xs text-light">
+              <span>Championship position</span>
+              <span className="font-mono text-base font-bold tabular-nums text-dark">{last && ordinal(last.pos)}</span>
+            </div>
+            <svg viewBox="0 0 300 74" className="mt-1 block w-full" role="img" aria-label={`Championship position after each round${last ? `, now ${ordinal(last.pos)}` : ""}`}>
+              {[1, Math.round(field / 2), field].map((p) => (
+                <line key={p} x1="0" x2="300" y1={y(p)} y2={y(p)} className="stroke-border" strokeWidth="0.6" />
+              ))}
+              <polyline points={shown.map((r, i) => `${x(i)},${y(r.pos)}`).join(" ")} fill="none" className="stroke-accent" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+              {last && <circle cx={x(shown.length - 1)} cy={y(last.pos)} r="3.4" className="fill-accent" />}
+            </svg>
           </div>
-          <svg viewBox="0 0 300 74" className="mt-1 block w-full" role="img" aria-label={`Championship position after each round, now ${ordinal(last.pos)}`}>
-            {[1, Math.round(field / 2), field].map((p) => (
-              <line key={p} x1="0" x2="300" y1={y(p)} y2={y(p)} className="stroke-border" strokeWidth="0.6" />
-            ))}
-            <polyline points={shown.map((r, i) => `${x(i)},${y(r.pos)}`).join(" ")} fill="none" className="stroke-accent" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-            <circle cx={x(shown.length - 1)} cy={y(last.pos)} r="3.4" className="fill-accent" />
-          </svg>
-        </div>
-      )}
-      <ol className="grid grid-cols-6 gap-1.5 sm:grid-cols-8" aria-label="Race by race">
-        {rounds.map((r, i) => (
-          <li
-            key={i}
-            className={`flex flex-col items-center rounded-md px-1 py-1.5 ${i < n ? placeTone(r.place) : "invisible"} ${i >= from && i < n ? "road-cell" : ""}`}
-            title={`${r.name}${r.wet ? " (wet)" : ""}: started ${ordinal(r.grid)}, won by ${r.winner}`}
-          >
-            {r.country ? <Flag code={r.country} title={r.name} w={16} h={11} /> : <span className="font-mono text-[10px] leading-[11px]">{i + 1}</span>}
-            <span className="mt-1 font-mono text-xs font-bold tabular-nums">{r.place ? `P${r.place}` : "Out"}</span>
-          </li>
-        ))}
-      </ol>
+        )}
+        <ol className="grid grid-cols-[repeat(auto-fill,minmax(2.125rem,1fr))] gap-1.5" aria-label="Race by race">
+          {rounds.map((r, i) => (
+            <li
+              key={i}
+              className={`flex flex-col items-center rounded-md py-1.5 ${i < n ? placeTone(r.place) : "invisible"} ${i >= from && i < n ? "road-cell" : ""}`}
+              title={`${r.name}${r.wet ? " (wet)" : ""}: started ${ordinal(r.grid)}, won by ${r.winner}`}
+            >
+              {r.country ? <Flag code={r.country} title={r.name} w={16} h={11} /> : <span className="font-mono text-[10px] leading-[11px]">{i + 1}</span>}
+              <span className="mt-1 font-mono text-xs font-bold tabular-nums">{r.place ? `P${r.place}` : "Out"}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
       {running && (
         <button type="button" className="btn-secondary border border-border" onClick={() => setN(rounds.length)}>
           Skip
