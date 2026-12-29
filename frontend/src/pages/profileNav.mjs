@@ -17,7 +17,7 @@
 // `kind` drives the renderer: "section" swaps the panel and owns ?tab=,
 // "panel" opens an overlay, "page" is a real navigation and is drawn as a link
 // (middle-click, open-in-new-tab, and the right announcement).
-export function profileNav({ isAdmin = false, raceControl = false, tokens = null, reportsOpen = false, widgets = false, cockpitTabs = [] } = {}) {
+export function profileNav({ isAdmin = false, raceControl = false, graphics = false, tokens = null, reportsOpen = false, widgets = false, cockpitTabs = [] } = {}) {
   return {
     sections: [
       { kind: "section", key: "profile", label: "Edit Profile", icon: "profile" },
@@ -60,6 +60,10 @@ export function profileNav({ isAdmin = false, raceControl = false, tokens = null
       // tab behind the link above.
       ...(raceControl && !isAdmin
         ? [{ kind: "page", key: "racecontrol", label: "Race control", icon: "racecontrol", to: "/admin" }]
+        : []),
+      // The result and standings graphics, for members with that role.
+      ...(graphics && !isAdmin
+        ? [{ kind: "page", key: "graphics", label: "Graphics", icon: "graphics", to: "/admin?tab=content" }]
         : []),
     ],
   };

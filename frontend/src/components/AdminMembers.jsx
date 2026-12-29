@@ -81,7 +81,7 @@ const WHY_TEXT = {
 };
 const hasPills = (m) =>
   !!(
-    m.isAdmin || m.isSteward || m.isRaceControl || m.banned || m.mainDiscordId || m.seconds?.length ||
+    m.isAdmin || m.isSteward || m.isRaceControl || m.isGraphics || m.banned || m.mainDiscordId || m.seconds?.length ||
     isNewDriver(m) || m.turnedAwayAt || m.manualLinkAt || !m.driver || !m.driver.isActiveSeason
   );
 
@@ -113,6 +113,7 @@ const MEMBER_FILTERS = [
   { key: "banned", label: "Banned", test: (m) => !!m.banned },
   { key: "steward", label: "Stewards", test: (m) => !!m.isSteward && !m.isAdmin },
   { key: "racecontrol", label: "Race control", test: (m) => !!m.isRaceControl && !m.isAdmin },
+  { key: "graphics", label: "Graphics", test: (m) => !!m.isGraphics && !m.isAdmin },
   { key: "admin", label: "Admins", test: (m) => !!m.isAdmin },
   { key: "new", label: "New drivers", test: isNewDriver },
   { key: "check", label: "To check", test: needsCheck },
@@ -151,6 +152,14 @@ function StatusPills({ m }) {
           title="Watches races live: race control on the TV board and a pairing code for the game app. No other admin access."
         >
           race control
+        </span>
+      )}
+      {m.isGraphics && !m.isAdmin && (
+        <span
+          className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-600"
+          title="Can open and download the result and standings graphics. No other admin access."
+        >
+          graphics
         </span>
       )}
       {m.mainDiscordId && (
@@ -674,6 +683,25 @@ export default function AdminMembers() {
     act(m.discordId, () => api.setMemberRaceControl(m.discordId, next));
   }
 
+  async function toggleGraphics(m) {
+    const next = !m.isGraphics;
+    const name = m.displayName || m.username;
+    const ok = next
+      ? await ask({
+          title: `Give "${name}" the graphics?`,
+          body: "They get an admin area with only the result and standings graphics in it, to look at and download. They cannot upload artwork, change flags or post to Discord.",
+          confirmLabel: "Give graphics",
+        })
+      : await ask({
+          title: `Take the graphics away from "${name}"?`,
+          body: "They can no longer open the result and standings graphics. Takes effect immediately.",
+          danger: true,
+          confirmLabel: "Remove graphics",
+        });
+    if (!ok) return;
+    act(m.discordId, () => api.setMemberGraphics(m.discordId, next));
+  }
+
   async function toggleAdmin(m) {
     const next = !m.isAdmin;
     const name = m.displayName || m.username;
@@ -1047,6 +1075,20 @@ export default function AdminMembers() {
                           }
                         >
                           {m.isRaceControl ? "Remove race control" : "Make race control"}
+                        </button>
+                      )}
+                      {!m.isAdmin && (
+                        <button
+                          className={`py-1.5 text-sm font-semibold ${m.isGraphics ? "text-light hover:text-link" : "text-link hover:underline"}`}
+                          disabled={busy === m.discordId}
+                          onClick={() => toggleGraphics(m)}
+                          title={
+                            m.isGraphics
+                              ? "Stop them opening the result and standings graphics"
+                              : "Let them open and download the result and standings graphics, and nothing else"
+                          }
+                        >
+                          {m.isGraphics ? "Remove graphics" : "Give graphics"}
                         </button>
                       )}
                       {m.mainDiscordId ? (

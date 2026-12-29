@@ -39,14 +39,19 @@ const VIEWS = [
   { key: "news", label: "News" },
 ];
 
+// What a member with the graphics role sees (backend lib/graphicsRole.js).
+const GRAPHICS_VIEWS = VIEWS.filter((v) => v.key === "graphic" || v.key === "standings");
+
 // The views that bring their own round picker; the shared one steps aside.
 const OWN_PICKER = new Set(["recap", "news"]);
 
 const fmtDate = (d) => (d ? fmtDateShort(d) : "no date");
 
-export default function AdminContent({ jumpView = null, jumpKey = null }) {
+export default function AdminContent({ jumpView = null, jumpKey = null, readOnly = false }) {
   const { data: races, error, reload } = useApi(useCallback(() => api.races(), []));
-  const [view, setView] = useJumpView(jumpView, jumpKey, "graphic", "content");
+  const [pickedView, setView] = useJumpView(jumpView, jumpKey, "graphic", "content");
+  const views = readOnly ? GRAPHICS_VIEWS : VIEWS;
+  const view = views.some((v) => v.key === pickedView) ? pickedView : "graphic";
   // Bumped whenever the poster's ingredients change on the Graphic side (a car
   // uploaded, a flag filled in). The message half draws its own copy of the
   // poster, and this is what tells it to go and fetch the new one — otherwise
@@ -129,7 +134,7 @@ export default function AdminContent({ jumpView = null, jumpKey = null }) {
         ) : (
           <span />
         )}
-        <SlidingTabs items={VIEWS} value={view} onChange={setView} btnClassName="px-4 py-1.5 text-xs" />
+        <SlidingTabs items={views} value={view} onChange={setView} btnClassName="px-4 py-1.5 text-xs" />
       </div>
 
       {view === "recap" && <AdminRaceRecap />}
@@ -147,6 +152,7 @@ export default function AdminContent({ jumpView = null, jumpKey = null }) {
               raceId={resultRaceId}
               artVersion={artVersion}
               onArtChange={() => setArtVersion((v) => v + 1)}
+              readOnly={readOnly}
             />
           </div>
           {/* The standings poster is about the same round, read as "the table
@@ -160,11 +166,12 @@ export default function AdminContent({ jumpView = null, jumpKey = null }) {
                 division={shownDivision}
                 artVersion={artVersion}
                 onArtChange={() => setArtVersion((v) => v + 1)}
+                readOnly={readOnly}
               />
             )}
           </div>
           <div className={view === "post" ? "" : "hidden"}>
-            {raceId && <AdminDiscordPost raceId={resultRaceId} race={selectedRace} division={shownDivision} artVersion={artVersion} />}
+            {raceId && !readOnly && <AdminDiscordPost raceId={resultRaceId} race={selectedRace} division={shownDivision} artVersion={artVersion} />}
           </div>
         </>
       )}

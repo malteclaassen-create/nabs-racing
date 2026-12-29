@@ -904,6 +904,7 @@ function MyProfile() {
   const { total: adminAttention, summary: adminSummary } = useAdminAttention();
   const tokenBalance = useTokenBalance();
   const raceControlAccess = useRaceControlAccess();
+  const graphicsAccess = useApi(useCallback(() => api.graphicsMe(), []));
   // The iPhone widgets: admins only until an admin opens them to everyone.
   const widgetsPage = useWidgetsPage();
   // `current` rather than `slug`: the Personal Area sits outside the /s/<slug>
@@ -1049,6 +1050,7 @@ function MyProfile() {
         nav={profileNav({
           isAdmin: !!user?.isAdmin,
           raceControl: raceControlAccess,
+          graphics: !!graphicsAccess.data?.allowed,
           tokens: tokenBalance,
           reportsOpen: REPORTS_OPEN_TO_MEMBERS,
           widgets: widgetsPage.visible,

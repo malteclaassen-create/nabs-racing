@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
-import { Activity, History, MessageSquare, Shield, ShieldAlert, SlidersHorizontal, Smartphone, TrendingUp, Trophy, TriangleAlert, User } from "./icons/filled.jsx";
+import { Activity, Camera, History, MessageSquare, Shield, ShieldAlert, SlidersHorizontal, Smartphone, TrendingUp, Trophy, TriangleAlert, User } from "./icons/filled.jsx";
 import { Modal } from "./overlay.jsx";
 import AttentionDot from "./AttentionDot.jsx";
 import TokenIcon from "./TokenIcon.jsx";
@@ -28,6 +28,7 @@ const ICONS = {
   reports: TriangleAlert,
   admin: Shield,
   racecontrol: ShieldAlert,
+  graphics: Camera,
   widgets: Smartphone,
 };
 

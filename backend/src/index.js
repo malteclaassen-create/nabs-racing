@@ -30,6 +30,7 @@ import teamSignupRoutes from "./routes/teamSignup.js";
 import reportsRoutes from "./routes/reports.js";
 import liveIncidentsRoutes from "./routes/liveIncidents.js";
 import raceControlRoutes from "./routes/raceControl.js";
+import graphicsRoutes from "./routes/graphics.js";
 import { clearReserveSignupsOnce } from "./lib/reserveSignupCleanup.js";
 import { offerDeclinedDivision2SeatsOnce } from "./lib/division2SeatBackfill.js";
 import { rehomeDivisionReportsOnce } from "./lib/reportDivision.js";
@@ -493,6 +494,8 @@ app.get("/api/live/me", optionalUser, async (req, res) => {
 app.use("/api/live/incidents", liveIncidentsRoutes);
 // Race control: pairing code and the game app's collision line.
 app.use("/api/race-control", raceControlRoutes);
+// The posters, read only, for members with the graphics role.
+app.use("/api/graphics", graphicsRoutes);
 
 // Live championship projection: standings as if the RUNNING race ended in the
 // current order. Only active while a league race is on (see the service's

@@ -95,6 +95,7 @@ const RULES = [
   [/^\/members\/[^/]+\/admin/, "members", "Admin access changed"],
   [/^\/members\/[^/]+\/steward/, "members", "Steward role changed"],
   [/^\/members\/[^/]+\/race-control/, "members", "Race control role changed"],
+  [/^\/members\/[^/]+\/graphics/, "members", "Graphics role changed"],
   [/^\/members\/[^/]+\/create-driver/, "members", "Driver created from an account"],
   [/^\/members\/[^/]+\/second-account/, "members", "Second account changed"],
   [/^\/members\/[^/]+\/(un)?link/, "members", "Account link to a driver changed"],
@@ -197,7 +198,7 @@ export function safeFields(path, body) {
 // ---------------------------------------------------------------------------
 
 // "penaltySeconds" -> "Penalty seconds"
-const FIELD_NAMES = { delta: "Amount", isAdmin: "Admin", isSteward: "Steward", isRaceControl: "Race control" };
+const FIELD_NAMES = { delta: "Amount", isAdmin: "Admin", isSteward: "Steward", isRaceControl: "Race control", isGraphics: "Graphics" };
 
 export function fieldLabel(key) {
   if (FIELD_NAMES[key]) return FIELD_NAMES[key];
